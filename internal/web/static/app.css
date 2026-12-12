@@ -29,8 +29,8 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 /* top bar */
 .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 28px 14px; }
 .brand { display: flex; align-items: center; gap: 16px; min-width: 0; flex: 1 1 auto; }
-.wordmark { font: 600 28px/1 var(--serif); letter-spacing: -.01em; white-space: nowrap; }
-.dot { color: var(--yellow); }
+.wordmark { display: inline-flex; align-items: center; gap: 9px; font: 600 19px/1 var(--sans); letter-spacing: -.01em; white-space: nowrap; }
+.mark { width: 30px; height: 30px; flex: none; display: block; }
 select {
   appearance: none; border: 1px solid var(--line-2); background: var(--card); border-radius: 999px; padding: 7px 32px 7px 14px; font: 500 13.5px var(--sans); max-width: 260px; text-overflow: ellipsis;
   background-image: linear-gradient(45deg, transparent 50%, var(--ink) 50%), linear-gradient(135deg, var(--ink) 50%, transparent 50%);
@@ -235,7 +235,7 @@ code { font-size: 12px; background: var(--paper); padding: 1px 6px; border-radiu
 @media (max-width: 640px) {
   .top { padding: 14px 12px 12px; }
   .layout { padding: 0 12px 20px; gap: 14px; }
-  .wordmark { font-size: 22px; }
+  .wordmark .wm { display: none; }
   .brand { gap: 10px; }
   select { max-width: none; min-width: 0; flex: 1 1 auto; width: 0; }
   .top-right { gap: 6px; }
