@@ -19,6 +19,7 @@ func (s *Store) updateShop(ctx context.Context, shopID int64, sql string, args .
 
 // MarkPaid extends the shop's paid time by d. Until the grace runs out it counts on from
 // paid_until, so the grace days are not free; once suspended (or with no paid_until) from now.
+// Reminders held by the suspension are expired, so no old balance goes out weeks later.
 func (s *Store) MarkPaid(ctx context.Context, shopID int64, d time.Duration) error {
 	if d <= 0 {
 		return fmt.Errorf("paid period must be positive, got %s", d)
@@ -38,6 +39,10 @@ func (s *Store) MarkPaid(ctx context.Context, shopID int64, d time.Duration) err
 	from := time.Now()
 	if b := shop.Billing; b.PaidUntil != nil && b.SuspendsAt.After(from) {
 		from = *b.PaidUntil
+	} else if b.PaidUntil != nil {
+		if _, err := tx.Exec(ctx, `UPDATE reminders SET status = 'expired' WHERE shop_id = $1 AND status = 'approved'`, shopID); err != nil {
+			return err
+		}
 	}
 	if _, err := tx.Exec(ctx, `UPDATE shops SET paid_until = $2, plan = 'paid' WHERE id = $1`, shopID, from.Add(d)); err != nil {
 		return err
