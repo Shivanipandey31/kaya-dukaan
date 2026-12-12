@@ -313,11 +313,18 @@ func (s *Server) emailAddVerify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if old != "" && old != email {
+		whatsapp := true
+		if shop, err := s.Store.Shop(r.Context(), x.ShopID); err == nil {
+			whatsapp = !store.IsWebPhone(shop.Phone)
+		}
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), emailSendTimeout)
 		defer cancel()
-		if err := s.Mail.Send(ctx, mail.EmailChanged(old, email)); err != nil {
+		if err := s.Mail.Send(ctx, mail.EmailChanged(old, email, whatsapp)); err != nil {
 			s.Log.Error("email change notice not sent", "shop", x.ShopID, "err", err)
 		}
+	}
+	if old != email && s.Agent != nil {
+		s.Agent.EmailAdded(context.WithoutCancel(r.Context()), x.ShopID, email)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"email": email})
 }

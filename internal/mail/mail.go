@@ -243,15 +243,27 @@ func Code(to, code string, add bool) Message {
 	return Message{To: to, Subject: "Kaya Dukaan code: " + code, Text: text, HTML: body}
 }
 
-// EmailChanged tells the old address that a shop now signs in with another email, so an owner
-// whose session was used by someone else hears about it.
-func EmailChanged(to, now string) Message {
-	shown := now
-	if at := strings.LastIndexByte(now, '@'); at > 1 {
-		shown = now[:1] + strings.Repeat("*", at-1) + now[at:]
+// Mask hides an address but its first letter and domain, as r*****@example.com.
+func Mask(email string) string {
+	if at := strings.LastIndexByte(email, '@'); at > 1 {
+		return email[:1] + strings.Repeat("*", at-1) + email[at:]
 	}
-	hi := []string{"नमस्ते 🙏", "आपकी Kaya Dukaan दुकान अब इस ईमेल से नहीं, " + shown + " से लॉगिन होती है।", "🔒 अगर यह आपने नहीं किया, तो WhatsApp से लॉगिन करके मेन्यू में ईमेल बदलिए और अनजान डिवाइस साइन आउट कीजिए।"}
-	en := []string{"Hello 🙏", "Your Kaya Dukaan shop now signs in with " + shown + " instead of this email.", "🔒 If this wasn't you, sign in with WhatsApp, change the email from the menu and sign out any device you don't know."}
+	return email
+}
+
+// EmailChanged tells the old address that a shop now signs in with another email, so an owner
+// whose session was used by someone else hears about it. whatsapp is false for a shop with no
+// WhatsApp, whose owner cannot sign in another way.
+func EmailChanged(to, now string, whatsapp bool) Message {
+	shown := Mask(now)
+	hiAct := "🔒 अगर यह आपने नहीं किया, तो WhatsApp से लॉगिन करके मेन्यू में ईमेल बदलिए और अनजान डिवाइस साइन आउट कीजिए।"
+	enAct := "🔒 If this wasn't you, sign in with WhatsApp, change the email from the menu and sign out any device you don't know."
+	if !whatsapp {
+		hiAct = "🔒 अगर यह आपने नहीं किया, तो तुरंत अपने Kaya Dukaan चलाने वालों से बात कीजिए: यह ईमेल अब इस दुकान में लॉगिन नहीं करता।"
+		enAct = "🔒 If this wasn't you, contact whoever runs Kaya Dukaan for you right away: this email no longer signs in to the shop."
+	}
+	hi := []string{"नमस्ते 🙏", "आपकी Kaya Dukaan दुकान अब इस ईमेल से नहीं, " + shown + " से लॉगिन होती है।", hiAct}
+	en := []string{"Hello 🙏", "Your Kaya Dukaan shop now signs in with " + shown + " instead of this email.", enAct}
 	text := strings.Join(hi, "\n\n") + "\n\n---\n\n" + strings.Join(en, "\n\n") + "\n"
 	var body strings.Builder
 	body.WriteString(`<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5;color:#16211b;max-width:480px">`)
