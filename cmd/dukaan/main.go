@@ -37,6 +37,16 @@ func envFloat(key string, def float64) float64 {
 	return def
 }
 
+// clockHHMM reads SUMMARY_TIME ("9:00" or "21:00") as the HH:MM the scheduler compares against, so
+// the time Kaya promises is the time the summary goes out.
+func clockHHMM(s string) (string, bool) {
+	t, err := time.Parse("15:04", strings.TrimSpace(s))
+	if err != nil {
+		return "21:00", false
+	}
+	return t.Format("15:04"), true
+}
+
 func digits(s string) string {
 	var b strings.Builder
 	for _, r := range s {
@@ -75,7 +85,10 @@ func main() {
 	}
 	applyDemoPhones(ctx, st, demo.ID, log)
 
-	summaryAt := env("SUMMARY_TIME", "21:00")
+	summaryAt, ok := clockHHMM(env("SUMMARY_TIME", "21:00"))
+	if !ok {
+		log.Warn("SUMMARY_TIME is not HH:MM, using 21:00", "value", env("SUMMARY_TIME", ""))
+	}
 	ag := &agent.Agent{Store: st, Fallback: nlu.Rules{}, SummaryAt: summaryAt, Log: log}
 	srv := &web.Server{Store: st, Agent: ag, Log: log}
 	ag.OnChange = srv.Notify
