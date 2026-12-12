@@ -193,6 +193,12 @@ var (
 		line{"Theek hai, phir se bataiye 🙂", "ठीक है, फिर से बताइए 🙂", "Okay, tell me again 🙂"},
 		line{"Theek hai, phir se bataiye.", "ठीक है, फिर से बताइए।", "Okay, tell me again."},
 	}
+	lHeldCredit  = line{"%s ke %s", "%s के %s रुपये", "%s's %s"}
+	lHeldPaid    = line{"%s ke %s jama", "%s के %s रुपये जमा", "%[2]s paid by %[1]s"}
+	rHeldWaiting = rich{
+		line{"📝 %s abhi likhne baaki hain.", "📝 %s अभी लिखने बाकी हैं।", "📝 Still to write: %s."},
+		line{"%s abhi likhne baaki hain.", "%s अभी लिखने बाकी हैं।", "Still to write: %s."},
+	}
 	rDropHeld = plain(line{"Theek hai, wo nahi likhungi.", "ठीक है, वो नहीं लिखूँगी।", "Okay, I won't write that."})
 	rSwitched = rich{
 		line{"Theek hai 🙂", "ठीक है 🙂", "Sure 🙂"},

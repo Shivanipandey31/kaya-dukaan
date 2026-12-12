@@ -1332,6 +1332,37 @@ func (t *turn) heldNow() heldEntry {
 	return heldEntry{Intent: *t.intent, Said: t.text, AudioID: t.in.AudioID}
 }
 
+// same is the same entry said again, as a repeat or a WhatsApp retry.
+func (h heldEntry) same(o heldEntry) bool {
+	return h.Intent.Type == o.Intent.Type && h.Intent.Amount == o.Intent.Amount && strings.EqualFold(cleanName(h.Intent.Customer), cleanName(o.Intent.Customer))
+}
+
+func (s setupState) holds(h heldEntry) bool {
+	for _, o := range s.Held {
+		if o.same(h) {
+			return true
+		}
+	}
+	return false
+}
+
+// heldList names the entries waiting for setup: "Ramesh ke ₹200, Suresh ke ₹100 jama".
+func heldList(held []heldEntry) line {
+	var out line
+	for i, h := range held {
+		item := lHeldCredit
+		if h.Intent.Type == nlu.Payment {
+			item = lHeldPaid
+		}
+		l := item.f(cleanName(h.Intent.Customer), rupees(h.Intent.Amount))
+		if i > 0 {
+			l = line{", " + l.hi, ", " + l.hiSpeak, ", " + l.en}
+		}
+		out = line{out.hi + l.hi, out.hiSpeak + l.hiSpeak, out.en + l.en}
+	}
+	return out
+}
+
 // onboard sets up a new shop one question at a time: the shop's name, then what to call the owner.
 func (t *turn) onboard(ctx context.Context, s setupState) (*Reply, error) {
 	q := s.question(t.shop)
@@ -1352,9 +1383,11 @@ func (t *turn) onboard(ctx context.Context, s setupState) (*Reply, error) {
 
 func (t *turn) hold(ctx context.Context, s setupState, q string) (*Reply, error) {
 	in := t.intent
-	s.Held = append(s.Held, t.heldNow())
-	if err := t.a.Store.SetPending(ctx, t.shop.ID, "onboard", s); err != nil {
-		return nil, err
+	if h := t.heldNow(); !s.holds(h) {
+		s.Held = append(s.Held, h)
+		if err := t.a.Store.SetPending(ctx, t.shop.ID, "onboard", s); err != nil {
+			return nil, err
+		}
 	}
 	hold := rHoldCredit
 	if in.Type == nlu.Payment {
@@ -1393,6 +1426,9 @@ func (t *turn) askedShop(ctx context.Context, s setupState, q string, switched b
 	if owner := titleCase(strings.TrimSpace(in.OwnerName)); plausibleName(owner) {
 		return t.finishWith(ctx, s, owner, r)
 	}
+	if len(s.Held) > 0 {
+		r = r.then(rHeldWaiting.fl(heldList(s.Held)))
+	}
 	return sayRich(r.then(rAskOwner), t.lang).with("ask", nil), nil
 }
 
@@ -1414,11 +1450,14 @@ func (t *turn) askedOwner(ctx context.Context, s setupState, switched bool) (*Re
 }
 
 // entryAtOwner takes an entry said instead of the owner's name: setup ends without one, the held
-// entries are written, then this one, through the usual checks.
+// entries are written, then this one, through the usual checks, unless it repeats a held one.
 func (t *turn) entryAtOwner(ctx context.Context, s setupState) (*Reply, error) {
 	now := t.heldNow()
 	if err := t.finishSetup(ctx, ""); err != nil {
 		return nil, err
+	}
+	if s.holds(now) {
+		return t.writeHeld(ctx, s.Held)
 	}
 	var out []*Reply
 	if len(s.Held) > 0 {
