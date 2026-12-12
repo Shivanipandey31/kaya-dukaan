@@ -11,6 +11,8 @@ import (
 	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 	"google.golang.org/protobuf/proto"
+
+	kdstore "github.com/dhananjay6561/kaya-dukaan/internal/store"
 )
 
 type Incoming struct {
@@ -32,9 +34,10 @@ type Handler func(ctx context.Context, in Incoming) (*Outgoing, error)
 func (c *Client) onMessage(ctx context.Context, e *events.Message) {
 	info := e.Info
 	c.mu.Lock()
-	cli, own, started := c.raw(), c.sent[info.ID], c.started
+	_, own := c.sent[info.ID]
+	cli, started := c.raw(), c.started
 	c.mu.Unlock()
-	if cli == nil || own || info.IsGroup || info.Chat.Server == types.BroadcastServer || info.Timestamp.Before(started.Add(-time.Minute)) {
+	if cli == nil || own || sentHere(info, cli.Store.ID) || info.IsGroup || info.Chat.Server == types.BroadcastServer || info.Timestamp.Before(started.Add(-time.Minute)) {
 		return
 	}
 	if info.IsFromMe && !c.isSelfChat(ctx, cli, info.Chat) {
@@ -83,6 +86,12 @@ func (c *Client) onMessage(ctx context.Context, e *events.Message) {
 	}
 }
 
+// sentHere reports a message this linked device sent itself, which needs no memory of its id: the
+// owner's phone is device 0, and each linked device has its own number.
+func sentHere(info types.MessageInfo, me *types.JID) bool {
+	return info.IsFromMe && me != nil && me.Device != 0 && info.Sender.Device == me.Device
+}
+
 func (c *Client) isSelfChat(ctx context.Context, cli *whatsmeow.Client, chat types.JID) bool {
 	if cli.Store.ID == nil {
 		return false
@@ -128,10 +137,29 @@ func (c *Client) send(ctx context.Context, to types.JID, m *waE2E.Message) error
 	}
 	id := cli.GenerateMessageID()
 	c.mu.Lock()
-	c.sent[id] = true
+	c.remember(id, time.Now())
 	c.mu.Unlock()
 	_, err := cli.SendMessage(ctx, to, m, whatsmeow.SendRequestExtra{ID: id})
 	return err
+}
+
+// floodWarn says once per flood that a chat's messages are being dropped.
+func (c *Client) floodWarn(chat types.JID) {
+	c.log.Warn("whatsapp chat flooded, dropping its messages until it catches up", "chat", kdstore.MaskPhone(chat.User), "waiting", maxWaiting)
+}
+
+// sentMemory is how long Kaya knows her own message when WhatsApp hands it back in the owner's
+// chat with themselves.
+const sentMemory = 10 * time.Minute
+
+// remember notes a message Kaya sent and forgets the old ones; callers hold c.mu.
+func (c *Client) remember(id types.MessageID, now time.Time) {
+	for old, at := range c.sent {
+		if now.Sub(at) > sentMemory {
+			delete(c.sent, old)
+		}
+	}
+	c.sent[id] = now
 }
 
 func (c *Client) sendVoice(ctx context.Context, to types.JID, ogg []byte, seconds uint32) error {
