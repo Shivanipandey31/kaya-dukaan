@@ -1,0 +1,113 @@
+package units
+
+import "testing"
+
+func TestCanon(t *testing.T) {
+	for in, want := range map[string]string{
+		"kilo": "kg", "KG": "kg", "kgs": "kg", "gram": "g", "gm": "g", "Litre": "l", "ltr": "l", "ml": "ml",
+		"darjan": "dozen", "dozen": "dozen", "katta": "bori", "bag": "bori", "bori": "bori", "carton": "peti",
+		"dabba": "dibba", "packets": "packet", "botal": "bottle", "paav": "paav", "pcs": "piece", "": "", "tokri": "tokri",
+	} {
+		if got := Canon(in); got != want {
+			t.Errorf("Canon(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestConvert(t *testing.T) {
+	bori := Packs{"bori": 50}
+	for _, c := range []struct {
+		qty      float64
+		from, to string
+		packs    Packs
+		want     float64
+		ok       bool
+	}{
+		{2, "kilo", "kilo", nil, 2, true},
+		{3, "", "bori", nil, 3, true},
+		{250, "gram", "kilo", nil, 0.25, true},
+		{1.5, "kg", "gram", nil, 1500, true},
+		{2, "quintal", "kilo", nil, 200, true},
+		{1, "paav", "kilo", nil, 0.25, true},
+		{500, "ml", "litre", nil, 0.5, true},
+		{1, "darjan", "piece", nil, 12, true},
+		{2, "bori", "kilo", bori, 100, true},
+		{2, "katta", "kilo", bori, 100, true},
+		{500, "gram", "kilo", bori, 0.5, true},
+		{2, "kilo", "bori", Packs{"kg": 0.02}, 0.04, true},
+		{250, "gram", "bori", Packs{"kg": 0.02}, 0.005, true},
+		{5, "packet", "dibba", Packs{"packet": 1.0 / 24}, 0.208, true},
+		{2, "kilo", "bori", nil, 0, false},
+		{1, "darjan", "dibba", nil, 0, false},
+		{1, "litre", "kilo", nil, 0, false},
+	} {
+		got, ok := Convert(c.qty, c.from, c.to, c.packs)
+		if got != c.want || ok != c.ok {
+			t.Errorf("Convert(%v %s -> %s, %v) = %v, %v; want %v, %v", c.qty, c.from, c.to, c.packs, got, ok, c.want, c.ok)
+		}
+	}
+}
+
+func TestFormat(t *testing.T) {
+	bori := Packs{"bori": 50}
+	for _, c := range []struct {
+		qty         float64
+		unit        string
+		packs       Packs
+		hi, hiSpeak string
+	}{
+		{2, "kilo", nil, "2 kilo", "2 kilo"},
+		{1.5, "kilo", nil, "1.5 kilo", "डेढ़ kilo"},
+		{0.5, "kilo", nil, "0.5 kilo", "आधा kilo"},
+		{2.5, "kilo", nil, "2.5 kilo", "ढाई kilo"},
+		{3.5, "litre", nil, "3.5 litre", "साढ़े तीन litre"},
+		{2.25, "kilo", nil, "2.25 kilo", "सवा दो kilo"},
+		{1.75, "kilo", nil, "1.75 kilo", "पौने दो kilo"},
+		{0.25, "kilo", nil, "0.25 kilo", "पाव kilo"},
+		{1.2, "kilo", nil, "1.2 kilo", "1.2 kilo"},
+		{98, "kilo", bori, "1 bori 48 kilo", "1 bori 48 kilo"},
+		{100, "kilo", bori, "2 bori", "2 bori"},
+		{48, "kilo", bori, "48 kilo", "48 kilo"},
+		{51.5, "kilo", bori, "1 bori 1.5 kilo", "1 bori डेढ़ kilo"},
+		{0, "kilo", bori, "0 kilo", "0 kilo"},
+		{0.04, "bori", Packs{"kg": 0.02}, "0.04 bori", "0.04 bori"},
+	} {
+		got := Format(c.qty, c.unit, c.packs)
+		if got.Hi != c.hi || got.HiSpeak != c.hiSpeak || got.En != c.hi {
+			t.Errorf("Format(%v %s, %v) = %+v, want %q / %q", c.qty, c.unit, c.packs, got, c.hi, c.hiSpeak)
+		}
+	}
+}
+
+func TestBulk(t *testing.T) {
+	for _, c := range []struct {
+		qty   float64
+		unit  string
+		packs Packs
+		n     float64
+		as    string
+	}{
+		{500, "kilo", Packs{"bori": 50}, 10, "bori"},
+		{520, "kilo", Packs{"bori": 50}, 520, "kilo"},
+		{48, "packet", Packs{"dibba": 24, "peti": 48}, 1, "peti"},
+		{72, "packet", Packs{"dibba": 24, "peti": 48}, 3, "dibba"},
+		{10, "bori", nil, 10, "bori"},
+		{10, "kilo", Packs{"bori": 50}, 10, "kilo"},
+	} {
+		n, as := Bulk(c.qty, c.unit, c.packs)
+		if n != c.n || as != c.as {
+			t.Errorf("Bulk(%v %s, %v) = %v %s, want %v %s", c.qty, c.unit, c.packs, n, as, c.n, c.as)
+		}
+	}
+}
+
+func TestBigger(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		want bool
+	}{{"bori", "kilo", true}, {"kilo", "bori", false}, {"dibba", "packet", true}, {"packet", "dibba", false}, {"tokri", "kilo", true}} {
+		if got := Bigger(c.a, c.b); got != c.want {
+			t.Errorf("Bigger(%s, %s) = %v", c.a, c.b, got)
+		}
+	}
+}
