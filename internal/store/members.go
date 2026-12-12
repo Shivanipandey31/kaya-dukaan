@@ -161,13 +161,6 @@ func (s *Store) Join(ctx context.Context, phone, code string) (*Shop, *Member, e
 		if err != nil {
 			return err
 		}
-		var taken bool
-		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM shop_members WHERE phone = $1 AND removed_at IS NULL)`, phone).Scan(&taken); err != nil {
-			return err
-		}
-		if taken {
-			return ErrPhoneTaken
-		}
 		if _, err := tx.Exec(ctx, `DELETE FROM join_codes WHERE shop_id = $1`, shopID); err != nil {
 			return err
 		}
