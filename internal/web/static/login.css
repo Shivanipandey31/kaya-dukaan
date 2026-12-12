@@ -37,7 +37,7 @@ body.signin {
 .signin .scene .lines { stroke: #d9e6dd; }
 .signin .scene .tick { stroke: #1f8f4e; stroke-dasharray: 60; stroke-dashoffset: 60; animation: kd-tick 2.4s ease-in-out infinite; }
 .signin .scene .rupee { fill: #b26b00; font: 600 26px var(--font); }
-.signin .tag { font-size: clamp(30px, 3.6vw, 46px); line-height: 1.1; font-weight: 600; margin: 0 0 22px; letter-spacing: -.5px; }
+.signin .tag { white-space: pre-line; font-size: clamp(30px, 3.6vw, 46px); line-height: 1.15; font-weight: 600; margin: 0 0 22px; letter-spacing: -.5px; }
 .signin .perks { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
 .signin .perks li { display: flex; align-items: center; gap: 12px; font-size: 16px; }
 .signin .perks span { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border-radius: 10px; background: rgba(255, 255, 255, .14); font-size: 18px; }

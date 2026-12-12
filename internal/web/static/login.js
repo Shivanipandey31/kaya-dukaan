@@ -5,7 +5,7 @@
 
 const T = {
   hi: {
-    tag: "आप बोलिए, काया लिखेगी।",
+    tag: "आप बोलिए,\nकाया लिखेगी।",
     perk1: "उधार, पेमेंट, स्टॉक: बस बोलकर लिखवाइए",
     perk2: "WhatsApp पर भी, ऐप पर भी, एक ही खाता",
     perk3: "रोज़ रात 9 बजे पूरा हिसाब",
@@ -35,7 +35,7 @@ const T = {
     left: (m, s) => `${m}:${String(s).padStart(2, "0")} बाकी`,
   },
   en: {
-    tag: "You speak. Kaya writes.",
+    tag: "You speak.\nKaya writes.",
     perk1: "Credit, payments, stock: just say it",
     perk2: "One khata on WhatsApp, the app and the web",
     perk3: "Your day's summary every night at 9",
