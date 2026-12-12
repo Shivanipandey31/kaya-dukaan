@@ -2,16 +2,27 @@ package db
 
 import (
 	"context"
+	"crypto/sha256"
 	_ "embed"
+	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 //go:embed schema.sql
 var schema string
+
+//go:embed roles.sql
+var roles string
+
+//go:embed rls.sql
+var rls string
 
 func Open(ctx context.Context, url string, log *slog.Logger) (*pgxpool.Pool, error) {
 	var lastErr error
@@ -34,7 +45,100 @@ func Open(ctx context.Context, url string, log *slog.Logger) (*pgxpool.Pool, err
 	return nil, fmt.Errorf("postgres not reachable: %w", lastErr)
 }
 
+// Roles names the two roles row-level security uses in one database: the app role, which only
+// sees the shop set for the transaction, and the system role for the few calls across shops. They
+// are named after the database, so two databases on one server never share them.
+func Roles(database string) (app, system string) {
+	base := strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '_' {
+			return r
+		}
+		return '_'
+	}, strings.ToLower(database))
+	if base != database || len(base) > 40 {
+		sum := sha256.Sum256([]byte(database))
+		base = fmt.Sprintf("%.40s_%x", base, sum[:4])
+	}
+	return base + "_app", base + "_system"
+}
+
+// Migrate creates the tables, the two roles and the row-level security policies. It refuses to
+// finish when the roles cannot be set up, so the app never runs without them.
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
-	_, err := pool.Exec(ctx, schema)
+	var version int
+	var shown string
+	if err := pool.QueryRow(ctx, `SELECT current_setting('server_version_num')::int, current_setting('server_version')`).Scan(&version, &shown); err != nil {
+		return err
+	}
+	if err := checkVersion(version, shown); err != nil {
+		return err
+	}
+	if _, err := pool.Exec(ctx, schema); err != nil {
+		return err
+	}
+	var database, user string
+	if err := pool.QueryRow(ctx, `SELECT current_database(), current_user`).Scan(&database, &user); err != nil {
+		return err
+	}
+	app, system := Roles(database)
+	names := strings.NewReplacer("__APP__", app, "__SYSTEM__", system)
+	if _, err := pool.Exec(ctx, names.Replace(roles)); err != nil {
+		return rolesErr(app, system, user, err)
+	}
+	if err := checkRoles(ctx, pool, app, system, user); err != nil {
+		return err
+	}
+	_, err := pool.Exec(ctx, names.Replace(rls))
 	return err
+}
+
+func checkVersion(num int, shown string) error {
+	if num < 160000 {
+		return fmt.Errorf("kaya dukaan needs Postgres 16 or newer for its row-level security roles, this server is %s", shown)
+	}
+	return nil
+}
+
+func rolesErr(app, system, user string, err error) error {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Detail+pgErr.Hint != "" {
+		err = fmt.Errorf("%w: %s", err, strings.TrimSpace(pgErr.Detail+" "+pgErr.Hint))
+	}
+	return fmt.Errorf("row-level security needs the roles %[1]s and %[2]s, and %[3]s must be "+
+		"a member of both: give %[3]s CREATEROLE, or have a superuser run "+
+		"CREATE ROLE %[1]s NOLOGIN; CREATE ROLE %[2]s NOLOGIN; GRANT %[1]s, %[2]s TO %[3]s WITH INHERIT FALSE: %[4]w", app, system, user, err)
+}
+
+func checkRoles(ctx context.Context, pool *pgxpool.Pool, app, system, user string) error {
+	for _, role := range []string{app, system} {
+		var super, bypass, login bool
+		err := pool.QueryRow(ctx, `SELECT rolsuper, rolbypassrls, rolcanlogin FROM pg_roles WHERE rolname = $1`, role).Scan(&super, &bypass, &login)
+		if err != nil {
+			return rolesErr(app, system, user, err)
+		}
+		if super || bypass || login {
+			return fmt.Errorf("role %[1]s already exists and is a superuser, has BYPASSRLS or can log in, so it is not used: "+
+				"ALTER ROLE %[1]s NOSUPERUSER NOBYPASSRLS NOLOGIN, or drop it", role)
+		}
+	}
+	var inherits bool
+	err := pool.QueryRow(ctx, `
+SELECT NOT u.rolsuper AND pg_has_role(u.oid, s.oid, 'USAGE') FROM pg_roles s, pg_roles u WHERE s.rolname = $1 AND u.rolname = current_user`,
+		system).Scan(&inherits)
+	if err != nil {
+		return rolesErr(app, system, user, err)
+	}
+	if inherits {
+		return fmt.Errorf("%[1]s inherits %[2]s, so it sees every shop without switching roles: "+
+			"REVOKE %[2]s FROM %[1]s; GRANT %[2]s TO %[1]s WITH INHERIT FALSE", user, system)
+	}
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, "SET LOCAL ROLE "+pgx.Identifier{app}.Sanitize()+"; SET LOCAL ROLE "+pgx.Identifier{system}.Sanitize()); err != nil {
+		return rolesErr(app, system, user, err)
+	}
+	return nil
 }
