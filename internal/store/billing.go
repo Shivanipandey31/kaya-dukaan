@@ -40,23 +40,21 @@ func (s *Store) MarkPaid(ctx context.Context, shopID int64, d time.Duration) err
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	shop, err := s.scanShop(tx.QueryRow(ctx, `SELECT `+shopCols+` FROM shops WHERE id = $1 FOR UPDATE`, shopID))
+	grace := s.Periods.Grace.Seconds()
+	if _, err := tx.Exec(ctx, `
+UPDATE reminders SET status = 'expired' WHERE shop_id = $1 AND status = 'approved'
+  AND EXISTS (SELECT 1 FROM shops WHERE id = $1 AND paid_until + make_interval(secs => $2) <= now())`, shopID, grace); err != nil {
+		return err
+	}
+	tag, err := tx.Exec(ctx, `
+UPDATE shops SET plan = 'paid', paid_until = make_interval(secs => $2) +
+  CASE WHEN paid_until + make_interval(secs => $3) > now() THEN paid_until ELSE now() END
+WHERE id = $1`, shopID, d.Seconds(), grace)
 	if err != nil {
 		return err
 	}
-	if shop == nil {
+	if tag.RowsAffected() == 0 {
 		return fmt.Errorf("shop %d not found", shopID)
-	}
-	from := time.Now()
-	if b := shop.Billing; b.PaidUntil != nil && b.SuspendsAt.After(from) {
-		from = *b.PaidUntil
-	} else if b.PaidUntil != nil {
-		if _, err := tx.Exec(ctx, `UPDATE reminders SET status = 'expired' WHERE shop_id = $1 AND status = 'approved'`, shopID); err != nil {
-			return err
-		}
-	}
-	if _, err := tx.Exec(ctx, `UPDATE shops SET paid_until = $2, plan = 'paid' WHERE id = $1`, shopID, from.Add(d)); err != nil {
-		return err
 	}
 	return tx.Commit(ctx)
 }
