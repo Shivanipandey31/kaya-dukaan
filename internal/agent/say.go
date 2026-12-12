@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // line is one reply in Hinglish (shown), Hindi in Devanagari (spoken) and English.
@@ -96,6 +97,28 @@ var (
 	lWhatFor       = line{"Kis baat ke liye? Boliye kya likhna hai.", "किस बात के लिए? बोलिए क्या लिखना है।", "For what? Tell me what to write."}
 	lHello         = line{"Namaste %s!", "नमस्ते %s!", "Hello %s!"}
 )
+
+// speakable drops what a voice cannot say from a chat reply (emojis, circled numbers, card and
+// markdown characters) and joins its lines.
+func speakable(s string) string {
+	var b strings.Builder
+	dropped := false
+	for _, r := range s {
+		switch {
+		case unicode.In(r, unicode.So, unicode.No) || r > 0x7f && unicode.Is(unicode.Sm, r) || strings.ContainsRune("`*_~", r):
+			dropped = true
+			continue
+		case r == 0xFE0F || r == 0x20E3 || r == 0x200D && dropped:
+			continue
+		case r == '\n':
+			b.WriteRune(' ')
+		default:
+			b.WriteRune(r)
+		}
+		dropped = false
+	}
+	return strings.Join(strings.Fields(b.String()), " ")
+}
 
 // rich is a reply laid out for a chat screen (emojis, numbered steps, one thought per line) with a
 // plain form for the voice.

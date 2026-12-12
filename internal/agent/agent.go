@@ -1701,7 +1701,7 @@ func (a *Agent) finish(ctx context.Context, r *Reply) {
 	default:
 		if a.Translate != nil {
 			if text, err := a.translate(ctx, r.Text, r.Lang); err == nil && text != "" {
-				r.Text, r.Speak = text, text
+				r.Text, r.Speak = text, speakable(text)
 				return
 			}
 		}
