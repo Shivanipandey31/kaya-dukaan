@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 type seedCustomer struct {
@@ -90,53 +92,49 @@ func (s *Store) SeedDemo(ctx context.Context) error {
 	if shop, err := s.DemoShop(ctx); err != nil || shop != nil {
 		return err
 	}
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-
-	var shopID int64
-	if err := tx.QueryRow(ctx, `
-INSERT INTO shops (name, lang, onboarded, is_demo) VALUES ('Apna Kirana Store', 'hi', TRUE, TRUE) RETURNING id`).Scan(&shopID); err != nil {
-		return err
-	}
-	now := time.Now()
-	for _, c := range seedCustomers {
-		var id int64
+	return s.inSystem(ctx, func(tx pgx.Tx) error {
+		var shopID int64
 		if err := tx.QueryRow(ctx, `
-INSERT INTO customers (shop_id, name, aliases, created_at) VALUES ($1, $2, $3, $4) RETURNING id`,
-			shopID, c.name, c.aliases, now.AddDate(0, -2, 0)).Scan(&id); err != nil {
+INSERT INTO shops (name, lang, onboarded, is_demo) VALUES ('Apna Kirana Store', 'hi', TRUE, TRUE) RETURNING id`).Scan(&shopID); err != nil {
 			return err
 		}
-		for _, e := range c.entries {
-			at := now.Add(-time.Duration(e.daysAgo * float64(24*time.Hour)))
-			if _, err := tx.Exec(ctx, `
+		now := time.Now()
+		for _, c := range seedCustomers {
+			var id int64
+			if err := tx.QueryRow(ctx, `
+INSERT INTO customers (shop_id, name, aliases, created_at) VALUES ($1, $2, $3, $4) RETURNING id`,
+				shopID, c.name, c.aliases, now.AddDate(0, -2, 0)).Scan(&id); err != nil {
+				return err
+			}
+			for _, e := range c.entries {
+				at := now.Add(-time.Duration(e.daysAgo * float64(24*time.Hour)))
+				if _, err := tx.Exec(ctx, `
 INSERT INTO entries (shop_id, customer_id, kind, amount, items, transcript, source, created_at)
 VALUES ($1, $2, $3, $4, $5, $6, 'seed', $7)`, shopID, id, e.kind, e.amount, e.items, e.said, at); err != nil {
+					return err
+				}
+			}
+		}
+		distIDs := make([]int64, len(seedDistributors))
+		for i, name := range seedDistributors {
+			if err := tx.QueryRow(ctx, `INSERT INTO distributors (shop_id, name) VALUES ($1, $2) RETURNING id`, shopID, name).Scan(&distIDs[i]); err != nil {
 				return err
 			}
 		}
-	}
-	distIDs := make([]int64, len(seedDistributors))
-	for i, name := range seedDistributors {
-		if err := tx.QueryRow(ctx, `INSERT INTO distributors (shop_id, name) VALUES ($1, $2) RETURNING id`, shopID, name).Scan(&distIDs[i]); err != nil {
-			return err
-		}
-	}
-	for _, p := range seedProducts {
-		if _, err := tx.Exec(ctx, `
+		for _, p := range seedProducts {
+			if _, err := tx.Exec(ctx, `
 INSERT INTO products (shop_id, name, aliases, unit, stock, reorder_level, reorder_qty, distributor_id)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`, shopID, p.name, p.aliases, p.unit, p.stock, p.level, p.qty, distIDs[p.distributor]); err != nil {
-			return err
+				return err
+			}
 		}
-	}
-	return tx.Commit(ctx)
+		return nil
+	})
 }
 
 // ResetDemo deletes the demo shop and seeds it again.
 func (s *Store) ResetDemo(ctx context.Context) error {
-	if _, err := s.pool.Exec(ctx, `DELETE FROM shops WHERE is_demo`); err != nil {
+	if _, err := s.system().exec(ctx, `DELETE FROM shops WHERE is_demo`); err != nil {
 		return err
 	}
 	return s.SeedDemo(ctx)
@@ -144,20 +142,22 @@ func (s *Store) ResetDemo(ctx context.Context) error {
 
 // SetDistributorPhone points a distributor at a real WhatsApp number, so confirmed orders are delivered.
 func (s *Store) SetDistributorPhone(ctx context.Context, shopID int64, name, phone string) error {
-	_, err := s.pool.Exec(ctx, `UPDATE distributors SET phone = $3 WHERE shop_id = $1 AND name = $2`, shopID, name, phone)
+	_, err := s.shop(shopID).exec(ctx, `UPDATE distributors SET phone = $3 WHERE shop_id = $1 AND name = $2`, shopID, name, phone)
 	return err
 }
 
 func (s *Store) SetCustomersPhone(ctx context.Context, shopID int64, phone string) error {
-	_, err := s.pool.Exec(ctx, `UPDATE customers SET phone = $2 WHERE shop_id = $1`, shopID, phone)
+	_, err := s.shop(shopID).exec(ctx, `UPDATE customers SET phone = $2 WHERE shop_id = $1`, shopID, phone)
 	return err
 }
 
 // AttachPhone links a WhatsApp number to a shop (used to point the owner's phone at the demo shop).
 func (s *Store) AttachPhone(ctx context.Context, shopID int64, phone string) error {
-	if _, err := s.pool.Exec(ctx, `UPDATE shops SET phone = NULL WHERE phone = $1 AND id <> $2`, phone, shopID); err != nil {
+	return s.inSystem(ctx, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `UPDATE shops SET phone = NULL WHERE phone = $1 AND id <> $2`, phone, shopID); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `UPDATE shops SET phone = $2 WHERE id = $1`, shopID, phone)
 		return err
-	}
-	_, err := s.pool.Exec(ctx, `UPDATE shops SET phone = $2 WHERE id = $1`, shopID, phone)
-	return err
+	})
 }

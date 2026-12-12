@@ -225,6 +225,8 @@ The billing status (`trial`, `active`, `due`, `suspended`) is not stored. It is 
 
 There is no balance column. A balance is credits minus payments over the customer's entries that are not undone.
 
+Index `customers_shop` on `(shop_id)`.
+
 </details>
 
 <details>
@@ -259,6 +261,8 @@ Index `entries_shop_customer` on `(shop_id, customer_id, created_at DESC)`.
 | `data` | `BYTEA` | not null | The recording, played back from the ledger and the chat. |
 | `created_at` | `TIMESTAMPTZ` | not null, default `now()` | |
 
+Index `audio_shop` on `(shop_id)`.
+
 </details>
 
 <details>
@@ -270,6 +274,8 @@ Index `entries_shop_customer` on `(shop_id, customer_id, created_at DESC)`.
 | `shop_id` | `BIGINT` | FK `shops`, cascade | Owning shop. |
 | `name` | `TEXT` | not null | Like "Gupta Traders". |
 | `phone` | `TEXT` | nullable | Where confirmed orders go on WhatsApp. |
+
+Index `distributors_shop` on `(shop_id)`.
 
 </details>
 
@@ -287,6 +293,8 @@ Index `entries_shop_customer` on `(shop_id, customer_id, created_at DESC)`.
 | `reorder_level` | `INT` | not null, default `0` | At or below this, the item is running low. |
 | `reorder_qty` | `INT` | not null, default `0` | The usual order size. |
 | `distributor_id` | `BIGINT` | FK `distributors`, set null | Who supplies it. |
+
+Index `products_shop` on `(shop_id)`.
 
 </details>
 
@@ -306,6 +314,8 @@ Index `entries_shop_customer` on `(shop_id, customer_id, created_at DESC)`.
 | `created_at` | `TIMESTAMPTZ` | not null, default `now()` | |
 | `undone_at` | `TIMESTAMPTZ` | nullable | Set by undo. The dashboard then shows the order as cancelled. |
 
+Index `orders_shop_created` on `(shop_id, created_at DESC)`.
+
 </details>
 
 <details>
@@ -320,6 +330,8 @@ Index `entries_shop_customer` on `(shop_id, customer_id, created_at DESC)`.
 | `transcript` | `TEXT` | not null, default `''` | What was said. |
 | `created_at` | `TIMESTAMPTZ` | not null, default `now()` | |
 | `undone_at` | `TIMESTAMPTZ` | nullable | Set by undo, which also reverses the stock change. |
+
+Index `stock_moves_shop` on `(shop_id)`.
 
 </details>
 
@@ -336,6 +348,8 @@ Index `entries_shop_customer` on `(shop_id, customer_id, created_at DESC)`.
 | `status` | `TEXT` | not null, default `'approved'` | `approved` (owner said yes, waiting for WhatsApp, and held while the shop is suspended), `sent`, `no_phone`, or `expired` (held reminders dropped when the shop pays or the admin lifts the pause). |
 | `created_at` | `TIMESTAMPTZ` | not null, default `now()` | |
 
+Index `reminders_shop_created` on `(shop_id, created_at DESC)`.
+
 </details>
 
 <details>
@@ -351,6 +365,8 @@ Index `entries_shop_customer` on `(shop_id, customer_id, created_at DESC)`.
 | `ref_id` | `BIGINT` | not null, default `0` | Id of that row (0 for `reminder`). Not a foreign key. |
 | `created_at` | `TIMESTAMPTZ` | not null, default `now()` | |
 | `undone_at` | `TIMESTAMPTZ` | nullable | Set when undone. Undo covers `entries`, `orders` and `stock_moves` within 10 minutes. |
+
+Index `actions_shop_id` on `(shop_id, id DESC)`.
 
 </details>
 
@@ -391,11 +407,11 @@ Index `messages_shop` on `(shop_id, id DESC)`.
 - `shops.id` is the only shop key. Every other table except `pending` has its own `BIGSERIAL` id plus a `shop_id` foreign key with `ON DELETE CASCADE`.
 - Ids are global, not per shop, so every query filters by `shop_id`, and a link to another row (a customer, a product, a voice note) is only written when that row belongs to the same shop. This is done in the store, see [`internal/store/store.go`](internal/store/store.go).
 - `pending` uses `shop_id` as its primary key, so a shop has at most one open question.
+- Postgres enforces it too: `shops` and every table with a `shop_id` have row-level security forced on, with a `shop_isolation` policy for `<db>_app` (only rows whose `shop_id`, or `shops.id`, equals the transaction's `app.shop_id`) and a `system_access` policy for `<db>_system` (every row). See [Keeping shops apart](#-keeping-shops-apart).
 
 Known follow-ups:
 
 - **Composite foreign keys** on `(shop_id, id)`, so Postgres itself refuses a link between rows of different shops.
-- **`shop_id` indexes** on `customers`, `audio`, `distributors`, `products`, `orders`, `stock_moves`, `reminders` and `actions`. Today only `entries` and `messages` have one, and `pending` through its primary key.
 
 ## 🔑 Works with no keys, gets better with keys
 
@@ -469,6 +485,33 @@ All optional. See [.env.example](.env.example).
 | `TRIAL_PERIOD` | `30d` | Free time for a new shop (`30d`, or a Go duration like `10m`) |
 | `GRACE_PERIOD` | `7d` | How long a due shop keeps working before it is suspended |
 
+## 🔒 Keeping shops apart
+
+Every shop lives in one shared database, so Postgres itself keeps them apart with row-level security, on top of the `shop_id` filter in every store query.
+
+- **Two roles per database.** On start the app creates `<database>_app` and `<database>_system` (for the Docker setup, `dukaan_app` and `dukaan_system`), both `NOLOGIN` with no `BYPASSRLS`, and makes the database user a member of both without inheriting them. They are named after the database, so two installs on one server never share them. If roles with those names already exist and can log in, are superusers or have `BYPASSRLS`, the app refuses to use them.
+- **Two policies per table.** `shops` and every table with a `shop_id` have row-level security turned on and forced, with:
+  - `shop_isolation` for the app role: a row is visible and writable only when its `shop_id` (for `shops`, its `id`) equals the `app.shop_id` setting. With no shop set nothing is visible, and a write with another shop's id is refused.
+  - `system_access` for the system role: every row, so cross-shop access is spelled out table by table.
+- **Per-call scope.** Each store call runs in a transaction that switches to the app role and sets `app.shop_id` for that transaction only, so a pooled connection never carries a shop into the next request.
+- **Cross-shop calls.** A few calls run as the system role: finding a shop by WhatsApp number, listing shops (dashboard, summaries and suspended shops), creating a shop, the demo seed and reset, linking a phone, the reminder queue, and starting trials for shops from before billing.
+- **Narrow grants.** The app role can read `shops` but update only `name`, `owner_name`, `lang`, `onboarded`, `paused` and the billing columns, never `is_demo`, `phone` or `id`, and it cannot create or delete shops.
+
+The policies are in [`internal/db/rls.sql`](internal/db/rls.sql), the roles in [`internal/db/roles.sql`](internal/db/roles.sql). Start-up leaves policies that are already right alone, so it takes no table locks once they are in place. It puts back a policy that was changed and drops any other permissive policy on a shop table, since an extra one could only let a shop see more. Restrictive policies are kept, because they can only narrow what is visible.
+
+Setup notes:
+
+- **Postgres 16 or newer.** The app checks at start and stops with a clear error on an older server.
+- **Database user.** The Docker setup connects as a superuser, which is all this needs. A database user with `CREATEROLE` (as on most managed Postgres) also sets itself up. Any other user needs a superuser to run, once: `CREATE ROLE <db>_app NOLOGIN; CREATE ROLE <db>_system NOLOGIN; GRANT <db>_app, <db>_system TO <user> WITH INHERIT FALSE;`. Without that the app stops at start and says so, instead of running without the policies.
+- **Other logins.** When the app's login owns the database, start-up revokes `CONNECT` on it from `PUBLIC`, so another install's login on the same server cannot get in. A monitoring or backup user then needs `GRANT CONNECT ON DATABASE <db> TO <user>;` (and its own read grants). A superuser pointed at a database it does not own leaves `CONNECT` alone.
+- **Renaming the database.** The roles follow the new name on the next start. The old `<old>_app` and `<old>_system` are left behind with no grants in the renamed database, so they see 0 rows. Drop them with `DROP ROLE <old>_app, <old>_system;`.
+
+### What this does not cover
+
+- **Who is asking.** There is no login yet. The web API takes the shop id from the URL and `GET /api/shops` lists every shop, so anyone who can reach the dashboard can open any shop. Row-level security only stops a query that forgets its shop filter from reading or writing another shop.
+- **SQL injection.** The app's login can leave the app role with `RESET ROLE`, so row-level security is no defence against injected SQL. Every query is parameterised.
+- **Links between shops.** A row can still point at another shop's customer or product by id. The store checks this on every write, and composite foreign keys will make Postgres check it too (a separate change).
+
 ## 🗂️ Project layout
 
 ```text
@@ -478,7 +521,7 @@ internal/
   agent/           the conversation, confirmation flows and every reply line (Hinglish, Hindi, English)
   billing/         trial, due and suspended status, worked out from paid_until
   store/           Postgres queries and the demo seed
-  db/              the schema
+  db/              the schema, roles and row-level security policies
   groq/            Whisper and LLM client
   voice/           ElevenLabs text to speech and WhatsApp voice notes
   wa/              WhatsApp linked device
@@ -505,6 +548,8 @@ Lint and vulnerability checks, as CI runs them:
 gofmt -l . && go vet ./... && golangci-lint run && govulncheck ./...
 ```
 
+- `internal/store` (with `KD_TEST_DB`): row-level security on every table: a shop sees and changes only its own rows, no shop sees nothing, writes with another shop's id are refused, a shop cannot change its own `is_demo` or `phone`, the system role sees every shop, pooled connections never keep a shop, and only `scope.go` touches the pool.
+- `internal/db`: how role names are cleaned from database names, the Postgres 16 check, and (with `KD_TEST_DB`) migrate twice without remaking policies while repairing changed or extra ones, on a database from before row-level security, as a `CREATEROLE` owner, without the roles, refusing roles that can log in or bypass, revoking connect only as the owner, and two databases on one server that cannot reach each other.
 - `internal/billing`: trial, due and suspended status at fake times, and reading `30d` / `10m` periods.
 - `internal/agent` (with `KD_TEST_DB`): the agent end to end, including due warnings once a day, a suspended shop writing nothing, paying to come back, and the demo shop never being billed.
 - `internal/nlu`: the built-in parser on real shop phrases, spoken numbers in Hindi and English, Devanagari.
@@ -525,7 +570,7 @@ They check live updates from another source, two tabs staying in step, refresh k
 
 CI runs all of this on every pull request and push to `main`: lint, the Go tests against Postgres 16, govulncheck, `docker compose up` with no `.env`, and the browser tests.
 
-To run without Docker, start Postgres and run `go run ./cmd/dukaan` with Go 1.26 or newer. `DATABASE_URL` defaults to `postgres://dukaan:dukaan@localhost:5432/dukaan?sslmode=disable`, and the schema and demo shop are created on first start. Voice-note replies on WhatsApp also need `ffmpeg` (the Docker image includes it).
+To run without Docker, start Postgres 16 or newer and run `go run ./cmd/dukaan` with Go 1.26 or newer. `DATABASE_URL` defaults to `postgres://dukaan:dukaan@localhost:5432/dukaan?sslmode=disable`, and the schema and demo shop are created on first start. Voice-note replies on WhatsApp also need `ffmpeg` (the Docker image includes it).
 
 ## 📄 License
 
