@@ -393,9 +393,17 @@ ORDER BY (p.stock <= p.reorder_level) DESC, p.name`, []any{shopID}, func(r pgx.C
 	})
 }
 
-// SetPacks saves a product's pack sizes, each as how many of its stock unit one pack holds.
-func (s *Store) SetPacks(ctx context.Context, shopID, productID int64, packs units.Packs) error {
-	return changed(s.shop(shopID).exec(ctx, `UPDATE products SET packs = $3 WHERE id = $2 AND shop_id = $1`, shopID, productID, packs))
+// SetPacks saves a product's pack sizes, each as how many of its stock unit one pack holds, and
+// keeps the sizes it replaced in pack_changes so undo can put them back.
+func (s *Store) SetPacks(ctx context.Context, shopID, productID int64, packs units.Packs) (changeID int64, err error) {
+	err = s.inShop(ctx, shopID, func(tx pgx.Tx) error {
+		return found(tx.QueryRow(ctx, `
+WITH old AS (SELECT id, packs FROM products WHERE id = $2 AND shop_id = $1 FOR UPDATE),
+     upd AS (UPDATE products p SET packs = $3 FROM old WHERE p.id = old.id AND p.shop_id = $1)
+INSERT INTO pack_changes (shop_id, product_id, before, after) SELECT $1, old.id, old.packs, $3 FROM old RETURNING id`,
+			shopID, productID, packs).Scan(&changeID))
+	})
+	return changeID, err
 }
 
 func (s *Store) CreateOrder(ctx context.Context, shopID, distributorID int64, productID *int64, qty float64, unit, message string) (int64, error) {
@@ -553,7 +561,7 @@ func (s *Store) UndoLast(ctx context.Context, shopID int64, window time.Duration
 		err := tx.QueryRow(ctx, `
 SELECT id, kind, summary, ref_table, ref_id, created_at, member_id
 FROM actions
-WHERE shop_id = $1 AND undone_at IS NULL AND ref_table IN ('entries', 'orders', 'stock_moves')
+WHERE shop_id = $1 AND undone_at IS NULL AND ref_table IN ('entries', 'orders', 'stock_moves', 'pack_changes')
   AND created_at > now() - make_interval(secs => $2)
 ORDER BY COALESCE(member_id = $3, FALSE) DESC, id DESC LIMIT 1 FOR UPDATE`, shopID, window.Seconds(), onlyBy).
 			Scan(&a.ID, &a.Kind, &a.Summary, &a.RefTable, &a.RefID, &a.CreatedAt, &a.MemberID)
@@ -577,6 +585,13 @@ UPDATE products p SET stock = GREATEST(0, p.stock - m.delta)
 FROM stock_moves m WHERE m.id = $1 AND m.shop_id = $2 AND p.id = m.product_id AND p.shop_id = $2 AND m.undone_at IS NULL`, a.RefID, shopID))
 			if err == nil {
 				err = changed(tx.Exec(ctx, `UPDATE stock_moves SET undone_at = now() WHERE id = $1 AND shop_id = $2`, a.RefID, shopID))
+			}
+		case "pack_changes":
+			err = changed(tx.Exec(ctx, `
+UPDATE products p SET packs = c.before
+FROM pack_changes c WHERE c.id = $1 AND c.shop_id = $2 AND p.id = c.product_id AND p.shop_id = $2 AND c.undone_at IS NULL`, a.RefID, shopID))
+			if err == nil {
+				err = changed(tx.Exec(ctx, `UPDATE pack_changes SET undone_at = now() WHERE id = $1 AND shop_id = $2`, a.RefID, shopID))
 			}
 		}
 		if err != nil {

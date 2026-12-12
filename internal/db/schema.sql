@@ -55,9 +55,9 @@ CREATE TABLE IF NOT EXISTS products (
     name           TEXT NOT NULL,
     aliases        TEXT[] NOT NULL DEFAULT '{}',
     unit           TEXT NOT NULL DEFAULT '',
-    stock          NUMERIC(12,3) NOT NULL DEFAULT 0,
-    reorder_level  NUMERIC(12,3) NOT NULL DEFAULT 0,
-    reorder_qty    NUMERIC(12,3) NOT NULL DEFAULT 0,
+    stock          NUMERIC(18,6) NOT NULL DEFAULT 0,
+    reorder_level  NUMERIC(18,6) NOT NULL DEFAULT 0,
+    reorder_qty    NUMERIC(18,6) NOT NULL DEFAULT 0,
     distributor_id BIGINT REFERENCES distributors(id) ON DELETE SET NULL
 );
 
@@ -66,7 +66,7 @@ CREATE TABLE IF NOT EXISTS orders (
     shop_id        BIGINT NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
     distributor_id BIGINT NOT NULL REFERENCES distributors(id) ON DELETE CASCADE,
     product_id     BIGINT REFERENCES products(id) ON DELETE SET NULL,
-    qty            NUMERIC(12,3) NOT NULL,
+    qty            NUMERIC(18,6) NOT NULL,
     unit           TEXT NOT NULL DEFAULT '',
     message        TEXT NOT NULL,
     status         TEXT NOT NULL DEFAULT 'confirmed',
@@ -120,7 +120,7 @@ CREATE TABLE IF NOT EXISTS stock_moves (
     id          BIGSERIAL PRIMARY KEY,
     shop_id     BIGINT NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
     product_id  BIGINT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
-    delta       NUMERIC(12,3) NOT NULL,
+    delta       NUMERIC(18,6) NOT NULL,
     transcript  TEXT NOT NULL DEFAULT '',
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
     undone_at   TIMESTAMPTZ
@@ -214,13 +214,24 @@ CREATE INDEX IF NOT EXISTS contact_state_expires ON contact_state (expires_at);
 DO $$
 BEGIN
     IF (SELECT format_type(atttypid, atttypmod) FROM pg_attribute WHERE attrelid = 'products'::regclass AND attname = 'stock') = 'integer' THEN
-        ALTER TABLE products ALTER COLUMN stock TYPE NUMERIC(12,3), ALTER COLUMN reorder_level TYPE NUMERIC(12,3), ALTER COLUMN reorder_qty TYPE NUMERIC(12,3);
+        ALTER TABLE products ALTER COLUMN stock TYPE NUMERIC(18,6), ALTER COLUMN reorder_level TYPE NUMERIC(18,6), ALTER COLUMN reorder_qty TYPE NUMERIC(18,6);
     END IF;
     IF (SELECT format_type(atttypid, atttypmod) FROM pg_attribute WHERE attrelid = 'orders'::regclass AND attname = 'qty') = 'integer' THEN
-        ALTER TABLE orders ALTER COLUMN qty TYPE NUMERIC(12,3);
+        ALTER TABLE orders ALTER COLUMN qty TYPE NUMERIC(18,6);
     END IF;
     IF (SELECT format_type(atttypid, atttypmod) FROM pg_attribute WHERE attrelid = 'stock_moves'::regclass AND attname = 'delta') = 'integer' THEN
-        ALTER TABLE stock_moves ALTER COLUMN delta TYPE NUMERIC(12,3);
+        ALTER TABLE stock_moves ALTER COLUMN delta TYPE NUMERIC(18,6);
     END IF;
 END $$;
 ALTER TABLE products ADD COLUMN IF NOT EXISTS packs JSONB NOT NULL DEFAULT '{}';
+
+CREATE TABLE IF NOT EXISTS pack_changes (
+    id          BIGSERIAL PRIMARY KEY,
+    shop_id     BIGINT NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+    product_id  BIGINT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    before      JSONB NOT NULL,
+    after       JSONB NOT NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    undone_at   TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS pack_changes_shop ON pack_changes (shop_id);

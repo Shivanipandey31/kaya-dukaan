@@ -561,6 +561,8 @@ type pendingEntry struct {
 	ProductID int64   `json:"product_id,omitempty"`
 	Qty       float64 `json:"qty,omitempty"`
 	Unit      string  `json:"unit,omitempty"`
+	QtyPlus   float64 `json:"qty_plus,omitempty"`
+	UnitPlus  string  `json:"unit_plus,omitempty"`
 	Pack      string  `json:"pack,omitempty"`
 	PackOf    string  `json:"pack_of,omitempty"`
 }
@@ -998,6 +1000,11 @@ func productDetail(p store.Product) string {
 	return strings.Join(parts, "; ")
 }
 
+// cat is two amounts said one after the other: "1 bori" and "48 kilo".
+func (l line) cat(o line) line {
+	return line{l.hi + " " + o.hi, l.hiSpeak + " " + o.hiSpeak, l.en + " " + o.en}
+}
+
 // amt is a quantity said in each language of a reply line, with the product's packs if given.
 func amt(qty float64, unit string, packs units.Packs) line {
 	t := units.Format(qty, unit, packs)
@@ -1020,13 +1027,24 @@ func (t *turn) moveStock(ctx context.Context) (*Reply, error) {
 	}
 	qty, ok := units.Convert(in.Qty, in.Unit, prod.Unit, prod.Packs)
 	if !ok {
-		return t.askPack(ctx, prod)
+		return t.askPack(ctx, prod, in.Unit)
 	}
-	saidUnit := in.Unit
-	if saidUnit == "" {
-		saidUnit = prod.Unit
+	said := amt(in.Qty, orUnit(in.Unit, prod.Unit), nil)
+	if in.QtyPlus > 0 {
+		plus, ok := units.Convert(in.QtyPlus, in.UnitPlus, prod.Unit, prod.Packs)
+		if !ok {
+			return t.askPack(ctx, prod, in.UnitPlus)
+		}
+		qty = units.Round(qty + plus)
+		said = said.cat(amt(in.QtyPlus, orUnit(in.UnitPlus, prod.Unit), nil))
 	}
-	name, said := same(prod.Name), amt(in.Qty, saidUnit, nil)
+	name := same(prod.Name)
+	if qty <= 0 {
+		return t.say(lTooLittle.fl(said, name, same(prod.Unit))).with("unsure", nil), nil
+	}
+	if qty > maxStock || in.Type == nlu.StockIn && prod.Stock+qty > maxStock {
+		return t.say(lNotSure).with("unsure", nil), nil
+	}
 	if in.Type == nlu.StockOut && prod.Stock == 0 {
 		return t.say(lStockWasOut.f(prod.Name)).with("stock", stockCard(prod, 0, 0)), nil
 	}
@@ -1082,33 +1100,65 @@ func (t *turn) moveStock(ctx context.Context) (*Reply, error) {
 	return r.with("stock", data, opts...), nil
 }
 
-// askPack asks how the unit said and the product's unit relate ("Cheeni: 1 bori mein kitne kilo hote
+// maxStock is the most a product's stock can hold, far above any shop and well inside the database.
+const maxStock = 1e9
+
+// orUnit is the unit said, or the product's own when none was.
+func orUnit(said, unit string) string {
+	if said == "" {
+		return unit
+	}
+	return said
+}
+
+// askPack asks how a unit said and the product's unit relate ("Cheeni: 1 bori mein kitne kilo hote
 // hain?"), bigger first, and keeps the stock move for the answer.
-func (t *turn) askPack(ctx context.Context, prod *store.Product) (*Reply, error) {
+func (t *turn) askPack(ctx context.Context, prod *store.Product, unit string) (*Reply, error) {
 	in := t.intent
-	big, small := in.Unit, prod.Unit
+	big, small := unit, prod.Unit
 	if !units.Bigger(big, small) {
 		big, small = small, big
 	}
-	pe := pendingEntry{Kind: in.Type, ProductID: prod.ID, Qty: in.Qty, Unit: in.Unit, Pack: big, PackOf: small, Said: t.text, AudioID: t.in.AudioID}
+	pe := pendingEntry{Kind: in.Type, ProductID: prod.ID, Qty: in.Qty, Unit: in.Unit, QtyPlus: in.QtyPlus, UnitPlus: in.UnitPlus,
+		Pack: big, PackOf: small, Said: t.text, AudioID: t.in.AudioID}
 	if err := t.setPending(ctx, "ask_pack", pe); err != nil {
 		return nil, err
 	}
 	return t.say(lAskPack.f(prod.Name, big, small)).with("ask", nil), nil
 }
 
-// packAnswered saves the pack size the owner gave (n of PackOf in one Pack) and makes the stock move
-// that was waiting for it.
-func (t *turn) packAnswered(ctx context.Context, pe pendingEntry, n float64, said string) (*Reply, error) {
+// waitingMove is the stock move an ask_pack question is holding, said back: "Toor dal ki 2 bori".
+func (t *turn) waitingMove(pe pendingEntry) (line, line) {
+	name := "?"
+	if prod := t.product(pe.ProductID); prod != nil {
+		name = prod.Name
+	}
+	said := amt(pe.Qty, pe.Unit, nil)
+	if pe.QtyPlus > 0 {
+		said = said.cat(amt(pe.QtyPlus, pe.UnitPlus, nil))
+	}
+	return same(name), said
+}
+
+// packAnswered saves the pack size the owner gave (n of unit in one Pack, PackOf when no unit was
+// said) and makes the stock move that was waiting for it. An answer that does not fit the product
+// asks again.
+func (t *turn) packAnswered(ctx context.Context, pe pendingEntry, n float64, unit, said string) (*Reply, error) {
 	prod := t.product(pe.ProductID)
 	if prod == nil {
 		return t.say(lWhichProduct).with("ask", nil), nil
 	}
-	saved, err := t.savePack(ctx, prod, pe.Pack, pe.PackOf, n)
-	if err != nil || saved == nil {
-		return saved, err
+	saved, ok, err := t.savePack(ctx, prod, pe.Pack, orUnit(unit, pe.PackOf), n)
+	if err != nil {
+		return nil, err
 	}
-	t.intent = &nlu.Intent{Type: pe.Kind, Product: prod.Name, Qty: pe.Qty, Unit: pe.Unit, Lang: t.intent.Lang}
+	if !ok {
+		if err := t.setPending(ctx, "ask_pack", pe); err != nil {
+			return nil, err
+		}
+		return saved, nil
+	}
+	t.intent = &nlu.Intent{Type: pe.Kind, Product: prod.Name, Qty: pe.Qty, Unit: pe.Unit, QtyPlus: pe.QtyPlus, UnitPlus: pe.UnitPlus, Lang: t.intent.Lang}
 	t.text = said
 	r, err := t.moveStock(ctx)
 	if err != nil || r == nil {
@@ -1117,21 +1167,29 @@ func (t *turn) packAnswered(ctx context.Context, pe pendingEntry, n float64, sai
 	return saved.and(r), nil
 }
 
-// savePack keeps "1 big holds n small" for prod. A size that is fixed anyway, like 1 kilo = 1000
-// gram, is said back and not saved.
-func (t *turn) savePack(ctx context.Context, prod *store.Product, big, small string, n float64) (*Reply, error) {
+// savePack keeps "1 big holds n small" for prod, as an action undo can take back. A size that is
+// fixed anyway, like 1 kilo = 1000 gram, is said back and not saved. ok is false when the two units
+// do not fit the product, and the reply then says how to tell it.
+func (t *turn) savePack(ctx context.Context, prod *store.Product, big, small string, n float64) (r *Reply, ok bool, err error) {
 	if r, ok := units.Ratio(big, small, nil); ok {
-		return t.say(lPackSaved.fl(same(big), amt(r, small, nil))), nil
+		return t.say(lPackSaved.fl(same(big), amt(r, small, nil))), true, nil
 	}
 	packs, ok := units.Learn(big, small, n, prod.Unit, prod.Packs)
 	if !ok {
-		return t.say(lPackNoLink.f(prod.Name, prod.Unit, big, prod.Unit)).with("ask", nil), nil
+		return t.say(lPackNoLink.f(prod.Name, prod.Unit, big, prod.Unit)).with("ask", nil), false, nil
 	}
-	if err := t.a.Store.SetPacks(ctx, t.shop.ID, prod.ID, packs); err != nil {
-		return nil, err
+	id, err := t.a.Store.SetPacks(ctx, t.shop.ID, prod.ID, packs)
+	if err != nil {
+		return nil, false, err
+	}
+	summary := fmt.Sprintf("Pack: 1 %s = %s %s %s", big, units.Num(n), small, prod.Name)
+	if err := t.record(ctx, "stock", summary, "pack_changes", id); err != nil {
+		return nil, false, err
 	}
 	prod.Packs = packs
-	return t.say(lPackSaved.fl(same(big), amt(n, small, nil))), nil
+	r = t.say(lPackSaved.fl(same(big), amt(n, small, nil)))
+	r.Saved = true
+	return r, true, nil
 }
 
 // setPack is the owner or a helper telling a pack size: "cheeni ki 1 bori 50 kilo ki hoti hai".
@@ -1141,11 +1199,14 @@ func (t *turn) setPack(ctx context.Context) (*Reply, error) {
 	if prod == nil {
 		return t.say(lWhichProduct).with("ask", nil), nil
 	}
-	r, err := t.savePack(ctx, prod, in.Pack, in.Unit, in.Qty)
-	if err != nil || r == nil {
+	if in.Pack == "" || in.Unit == "" || in.Qty <= 0 {
+		return t.say(lPackHow.f(prod.Name)).with("ask", nil), nil
+	}
+	r, ok, err := t.savePack(ctx, prod, in.Pack, in.Unit, in.Qty)
+	if err != nil || !ok {
 		return r, err
 	}
-	return r.with("stock", stockCard(prod, prod.Stock, 0)), nil
+	return r.with("stock", stockCard(prod, prod.Stock, 0), "Galat hai, hata do"), nil
 }
 
 func (t *turn) product(id int64) *store.Product {
@@ -1998,17 +2059,24 @@ func (t *turn) resolvePending(ctx context.Context, p *store.Pending) (*Reply, er
 			return r, err
 		}
 	case "ask_pack":
-		var n float64
-		if nums := nlu.Numbers(nlu.Tokens(t.text)); len(nums) > 0 {
-			n = nums[len(nums)-1].Value
+		// Only a plain answer counts ("30", "50 kilo ki hoti hai"). Anything else goes on as a new
+		// message, and Kaya says the stock move that was waiting was not written.
+		var cand nlu.Candidate
+		if prod := t.product(pe.ProductID); prod != nil {
+			cand = nlu.Candidate{Name: prod.Name, Aliases: prod.Aliases}
 		}
-		moving := in.Type == nlu.StockIn || in.Type == nlu.StockOut || in.Type == nlu.Reorder || in.Type == nlu.Stock
-		if n > 0 && in.Customer == "" && !moving {
-			if err := clear(); err != nil {
-				return nil, err
-			}
-			return t.packAnswered(ctx, pe, n, said)
+		if err := clear(); err != nil {
+			return nil, err
 		}
+		if n, unit, ok := nlu.PackAnswer(t.text, pe.Pack, cand); ok {
+			return t.packAnswered(ctx, pe, n, unit, said)
+		}
+		r, err := t.dispatch(ctx)
+		if err != nil || r == nil {
+			return r, err
+		}
+		name, amount := t.waitingMove(pe)
+		return t.say(lPackDropped.fl(name, amount, same(pe.Pack))).and(r), nil
 	case "send_order":
 		if t.member.IsHelper() {
 			break
