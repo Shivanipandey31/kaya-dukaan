@@ -292,10 +292,10 @@ function showEmail(step, msg = "") {
   const err = `<p class="msg" ${msg ? "" : "hidden"}>${esc(msg)}</p>`;
   const bold = (v) => `<b>${esc(v)}</b>`;
   pop.innerHTML = step === "code"
-    ? `<h2>${esc(t("emCodeTitle"))}</h2><p class="sub">${esc(t("emCodeSub")).replace("{n}", bold(S.addEmail))}</p>
+    ? `<h2>${esc(t("emCodeTitle"))}</h2><p class="sub">${esc(t("emCodeSub", "{n}")).replace("{n}", bold(S.addEmail))}</p>
       <form data-step="code"><input id="addEmailCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="${esc(t("emCodePh"))}" aria-label="${esc(t("emCodeLabel"))}"><button type="submit">${esc(t("emSave"))}</button></form>${err}
       <button class="close" data-close>${esc(t("close"))}</button>`
-    : `<h2>${esc(t(S.me.email ? "mChangeEmail" : "mAddEmail"))}</h2><p class="sub">${S.me.email ? esc(t("emChangeSub")).replace("{n}", bold(S.me.email)) : esc(t("emAddSub"))}</p>
+    : `<h2>${esc(t(S.me.email ? "mChangeEmail" : "mAddEmail"))}</h2><p class="sub">${S.me.email ? esc(t("emChangeSub", "{n}")).replace("{n}", bold(S.me.email)) : esc(t("emAddSub"))}</p>
       <form data-step="email"><input id="addEmail" type="email" autocomplete="email" placeholder="ramesh@example.com" aria-label="${esc(t("emEmailLabel"))}" value="${esc(S.addEmail || "")}"><button type="submit">${esc(t("emSend"))}</button></form>${err}
       <button class="close" data-close>${esc(t("close"))}</button>`;
   pop.hidden = false;
