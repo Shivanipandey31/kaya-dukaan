@@ -332,6 +332,8 @@ func askingFor(p *store.Pending) string {
 		return "customer name"
 	case "choose_kind":
 		return "credit or payment"
+	case "ask_pack":
+		return "pack size (a number)"
 	case "onboard":
 		return ""
 	}
@@ -549,6 +551,13 @@ type pendingEntry struct {
 	Options    []pendingOpt   `json:"options,omitempty"`
 	Orders     []pendingOrder `json:"orders,omitempty"`
 	Customers  []int64        `json:"customers,omitempty"`
+	// A stock move waiting for a pack size: Qty of Unit of the product, and the question asked,
+	// how many PackOf are in one Pack.
+	ProductID int64   `json:"product_id,omitempty"`
+	Qty       float64 `json:"qty,omitempty"`
+	Unit      string  `json:"unit,omitempty"`
+	Pack      string  `json:"pack,omitempty"`
+	PackOf    string  `json:"pack_of,omitempty"`
 }
 
 type pendingOpt struct {
@@ -995,9 +1004,21 @@ func (t *turn) moveStock(ctx context.Context) (*Reply, error) {
 	if in.Confidence > 0 && in.Confidence < minSure {
 		return t.say(lNotSure).with("unsure", nil), nil
 	}
-	delta := in.Qty
+	qty, ok := units.Convert(in.Qty, in.Unit, prod.Unit, prod.Packs)
+	if !ok {
+		return t.askPack(ctx, prod)
+	}
+	saidUnit := in.Unit
+	if saidUnit == "" {
+		saidUnit = prod.Unit
+	}
+	name, said := same(prod.Name), amt(in.Qty, saidUnit, nil)
+	if in.Type == nlu.StockOut && prod.Stock == 0 {
+		return t.say(lStockWasOut.f(prod.Name)).with("stock", stockCard(prod, 0, 0)), nil
+	}
+	delta := qty
 	if in.Type == nlu.StockOut {
-		delta = -in.Qty
+		delta = -qty
 	}
 	moveID, now, moved, err := t.a.Store.MoveStock(ctx, t.shop.ID, prod.ID, delta, t.text)
 	if err != nil {
@@ -1016,13 +1037,16 @@ func (t *turn) moveStock(ctx context.Context) (*Reply, error) {
 		return nil, err
 	}
 	data := stockCard(prod, now, moved)
-	name, said, left := same(prod.Name), amt(in.Qty, prod.Unit, nil), amt(now, prod.Unit, prod.Packs)
+	left := amt(now, prod.Unit, prod.Packs)
 	var l line
-	if delta > 0 {
+	switch {
+	case delta > 0:
 		l = lStockAdded.fl(name, said, left)
-	} else if now == 0 {
+	case moved > delta:
+		l = lStockShort.fl(name, said, amt(-moved, prod.Unit, prod.Packs), name)
+	case now == 0:
 		l = lStockNowOut.fl(name, said, name)
-	} else {
+	default:
 		l = lStockRemoved.fl(name, said, left)
 	}
 	opts := []string{"Galat hai, hata do"}
@@ -1042,6 +1066,51 @@ func (t *turn) moveStock(ctx context.Context) (*Reply, error) {
 	r := t.say(l)
 	r.Saved = true
 	return r.with("stock", data, opts...), nil
+}
+
+// askPack asks how the unit said and the product's unit relate ("Cheeni: 1 bori mein kitne kilo hote
+// hain?"), bigger first, and keeps the stock move for the answer.
+func (t *turn) askPack(ctx context.Context, prod *store.Product) (*Reply, error) {
+	in := t.intent
+	big, small := in.Unit, prod.Unit
+	if !units.Bigger(big, small) {
+		big, small = small, big
+	}
+	pe := pendingEntry{Kind: in.Type, ProductID: prod.ID, Qty: in.Qty, Unit: in.Unit, Pack: big, PackOf: small, Said: t.text, AudioID: t.in.AudioID}
+	if err := t.setPending(ctx, "ask_pack", pe); err != nil {
+		return nil, err
+	}
+	return t.say(lAskPack.f(prod.Name, big, small)).with("ask", nil), nil
+}
+
+// packAnswered saves the pack size the owner gave (n of PackOf in one Pack) and makes the stock move
+// that was waiting for it.
+func (t *turn) packAnswered(ctx context.Context, pe pendingEntry, n float64, said string) (*Reply, error) {
+	prod := t.product(pe.ProductID)
+	if prod == nil {
+		return t.say(lWhichProduct).with("ask", nil), nil
+	}
+	packs := units.Packs{}
+	for k, v := range prod.Packs {
+		packs[k] = v
+	}
+	if units.Canon(pe.Pack) == units.Canon(prod.Unit) {
+		packs[units.Canon(pe.PackOf)] = 1 / n
+	} else {
+		packs[units.Canon(pe.Pack)] = n
+	}
+	if err := t.a.Store.SetPacks(ctx, t.shop.ID, prod.ID, packs); err != nil {
+		return nil, err
+	}
+	prod.Packs = packs
+	saved := t.say(lPackSaved.fl(same(pe.Pack), amt(n, pe.PackOf, nil)))
+	t.intent = &nlu.Intent{Type: pe.Kind, Product: prod.Name, Qty: pe.Qty, Unit: pe.Unit, Lang: t.intent.Lang}
+	t.text = said
+	r, err := t.moveStock(ctx)
+	if err != nil || r == nil {
+		return r, err
+	}
+	return saved.and(r), nil
 }
 
 func (t *turn) product(id int64) *store.Product {
@@ -1869,6 +1938,18 @@ func (t *turn) resolvePending(ctx context.Context, p *store.Pending) (*Reply, er
 	case "confirm_helper":
 		if r, err := t.confirmHelper(ctx, pe); r != nil || err != nil {
 			return r, err
+		}
+	case "ask_pack":
+		var n float64
+		if nums := nlu.Numbers(nlu.Tokens(t.text)); len(nums) > 0 {
+			n = nums[len(nums)-1].Value
+		}
+		moving := in.Type == nlu.StockIn || in.Type == nlu.StockOut || in.Type == nlu.Reorder || in.Type == nlu.Stock
+		if n > 0 && in.Customer == "" && !moving {
+			if err := clear(); err != nil {
+				return nil, err
+			}
+			return t.packAnswered(ctx, pe, n, said)
 		}
 	case "send_order":
 		if t.member.IsHelper() {

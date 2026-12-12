@@ -78,6 +78,10 @@ var (
 	lStockNowOut   = line{"%s ki %s ghata di. Ab %s ka stock khatam ho gaya.", "%s की %s घटा दी। अब %s का स्टॉक खत्म हो गया।", "Took %[2]s of %[1]s off. %[3]s is now out of stock."}
 	lStockStatusOK = line{"%s abhi %s stock mein hai.", "%s अभी %s स्टॉक में है।", "%s has %s in stock."}
 	lStockStatusLo = line{"%s ka stock kam hai, sirf %s.", "%s का स्टॉक कम है, सिर्फ़ %s।", "%[1]s is running low, only %[2]s left."}
+	lStockShort    = line{"%s ki %s ghatani thi, par stock mein sirf %s tha. Ab %s ka stock khatam ho gaya.", "%s की %s घटानी थी, पर स्टॉक में सिर्फ़ %s था। अब %s का स्टॉक खत्म हो गया।", "%[1]s: %[2]s to take off, but only %[3]s was in stock. %[4]s is now out of stock."}
+	lStockWasOut   = line{"%s ka stock pehle se khatam hai, kuch nahi ghataya.", "%s का स्टॉक पहले से खत्म है, कुछ नहीं घटाया।", "%s was already out of stock, so nothing was taken off."}
+	lAskPack       = line{"%s: 1 %s mein kitne %s hote hain?", "%s: 1 %s में कितने %s होते हैं?", "%[1]s: how many %[3]s in 1 %[2]s?"}
+	lPackSaved     = line{"Yaad rakh liya: 1 %s mein %s.", "याद रख लिया: 1 %s में %s।", "Noted: %[2]s in 1 %[1]s."}
 	lStockFine     = line{"Abhi sab stock theek hai.", "अभी सब स्टॉक ठीक है।", "All stock looks fine right now."}
 	lSummary       = line{"Aaj ka hisaab: %s udhaar diya, %s wapas aaye. Kul baaki %s, %d logon par.", "आज का हिसाब: %s रुपये उधार दिए, %s रुपये वापस आए। कुल बाकी %s रुपये, %d लोगों पर।", "Today: %s given on credit, %s received. Total due %s across %d customers."}
 	lOverdue       = line{"%d log 14 din se nahi chukaye: %s. Inko yaad dilaun?", "%d लोगों ने 14 दिन से नहीं चुकाया: %s। इनको याद दिलाऊँ?", "%d haven't paid in 14 days: %s. Shall I remind them?"}
