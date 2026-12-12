@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dhananjay6561/kaya-dukaan/internal/agent"
 	"github.com/dhananjay6561/kaya-dukaan/internal/wa"
@@ -72,10 +73,32 @@ func TestSignupStartAndStatus(t *testing.T) {
 	if code, out := signupPost(t, ts.URL+"/api/auth/whatsapp/start", `not json`); code != http.StatusBadRequest {
 		t.Fatalf("not json: %d %v", code, out)
 	}
-	for range 2 {
-		signupPost(t, ts.URL+"/api/auth/whatsapp/start", `{"phone":"9812345678"}`)
+	for i := 1; i < startsPerClient; i++ {
+		if code, out := signupPost(t, ts.URL+"/api/auth/whatsapp/start", `{"phone":"9812345678"}`); code != http.StatusOK {
+			t.Fatalf("code %d from one client: %d %v", i+1, code, out)
+		}
 	}
-	if code, out := signupPost(t, ts.URL+"/api/auth/whatsapp/start", `{"phone":"9812345678"}`); code != http.StatusTooManyRequests || !strings.Contains(out["message"].(string), "too many") {
-		t.Fatalf("fourth code: %d %v", code, out)
+	if code, out := signupPost(t, ts.URL+"/api/auth/whatsapp/start", `{"phone":"9822222222"}`); code != http.StatusTooManyRequests || !strings.Contains(out["message"].(string), "too many") {
+		t.Fatalf("one code too many from one client: %d %v", code, out)
+	}
+	big := `{"phone":"9812345678","pad":"` + strings.Repeat("x", 2<<10) + `"}`
+	if code, out := signupPost(t, ts.URL+"/api/auth/whatsapp/status", big); code != http.StatusBadRequest {
+		t.Fatalf("a body over 1 KiB: %d %v", code, out)
+	}
+}
+
+func TestStartLimiterForgetsAfterAnHour(t *testing.T) {
+	var l startLimiter
+	now := time.Now()
+	for range startsPerClient {
+		if !l.take("a", now) {
+			t.Fatal("refused inside the limit")
+		}
+	}
+	if l.take("a", now) || !l.take("b", now) {
+		t.Fatal("the limit is per client")
+	}
+	if !l.take("a", now.Add(startsIn)) {
+		t.Fatal("still refused an hour later")
 	}
 }

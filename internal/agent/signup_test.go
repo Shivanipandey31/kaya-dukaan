@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -71,27 +72,80 @@ func TestStartSignup(t *testing.T) {
 	if st := a.SignupStatus(first.Token, now); st.Status != "waiting" {
 		t.Fatalf("a new sign-up is %+v", st)
 	}
-	second, err := a.StartSignup("+91 98123 45678", now.Add(time.Minute))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if st := a.SignupStatus(first.Token, now.Add(time.Minute)); st.Status != "expired" {
-		t.Fatalf("a replaced sign-up is %+v", st)
-	}
-	if _, err := a.StartSignup("9812345678", now.Add(2*time.Minute)); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := a.StartSignup("9812345678", now.Add(3*time.Minute)); err != ErrTooManyCodes {
-		t.Fatalf("a fourth code within the hour: %v", err)
-	}
-	if _, err := a.StartSignup("9812345678", now.Add(61*time.Minute)); err != nil {
-		t.Fatalf("a code an hour later: %v", err)
-	}
-	if st := a.SignupStatus(second.Token, now.Add(time.Minute+signupFor+time.Second)); st.Status != "expired" {
+	if st := a.SignupStatus(first.Token, now.Add(signupFor+time.Second)); st.Status != "expired" {
 		t.Fatalf("a sign-up past ten minutes is %+v", st)
 	}
 	if st := a.SignupStatus("made-up", now); st.Status != "expired" {
 		t.Fatalf("an unknown token is %+v", st)
+	}
+}
+
+func TestANumberKeepsItsLastFiveCodes(t *testing.T) {
+	a := &Agent{}
+	now := time.Now()
+	var starts []*SignupStart
+	for i := range signupLive + 1 {
+		st, err := a.StartSignup("9812345678", now.Add(time.Duration(i)*time.Second))
+		if err != nil {
+			t.Fatalf("code %d: %v", i+1, err)
+		}
+		starts = append(starts, st)
+	}
+	at := now.Add(time.Minute)
+	if st := a.SignupStatus(starts[0].Token, at); st.Status != "expired" {
+		t.Fatalf("the oldest of six codes is %+v", st)
+	}
+	for i, s := range starts[1:] {
+		if st := a.SignupStatus(s.Token, at); st.Status != "waiting" {
+			t.Fatalf("code %d is %+v", i+2, st)
+		}
+		a.su.mu.Lock()
+		_, su := a.su.waiting("919812345678", s.Code, at)
+		a.su.mu.Unlock()
+		if su == nil {
+			t.Fatalf("code %d does not count", i+2)
+		}
+	}
+	a.su.mu.Lock()
+	_, su := a.su.waiting("919812345678", starts[1].Code, now.Add(signupFor+2*time.Second))
+	a.su.mu.Unlock()
+	if su != nil {
+		t.Fatal("a code past ten minutes still counts")
+	}
+}
+
+func TestTheWaitingListIsCapped(t *testing.T) {
+	a := &Agent{}
+	now := time.Now()
+	for i := range signupMax {
+		if _, err := a.StartSignup(fmt.Sprintf("14155%06d", i), now); err != nil {
+			t.Fatalf("sign-up %d: %v", i+1, err)
+		}
+	}
+	if _, err := a.StartSignup("9812345678", now); err != ErrBusy {
+		t.Fatalf("past the cap: %v", err)
+	}
+	if _, err := a.StartSignup("9812345678", now.Add(signupFor+time.Second)); err != nil {
+		t.Fatalf("once the old ones expire: %v", err)
+	}
+}
+
+func TestAVerifiedSignUpIsKeptHalfAnHour(t *testing.T) {
+	a := &Agent{}
+	now := time.Now()
+	st, err := a.StartSignup("9812345678", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.su.mu.Lock()
+	su := a.su.byToken[hashOf(st.Token)]
+	su.shopID, su.doneAt = 7, now
+	a.su.mu.Unlock()
+	if got := a.SignupStatus(st.Token, now.Add(signupKept-time.Second)); got.Status != "verified" || got.ShopID != 7 {
+		t.Fatalf("just inside the window: %+v", got)
+	}
+	if got := a.SignupStatus(st.Token, now.Add(signupKept+time.Second)); got.Status != "expired" {
+		t.Fatalf("after the window: %+v", got)
 	}
 }
 
@@ -113,5 +167,14 @@ func TestStrangerIsToldOnceADay(t *testing.T) {
 	}
 	if r := (&Agent{}).Stranger("919800000003", "namaste", now); r == nil || strings.Contains(r.Text, "https://") || strings.Contains(r.Speak, "🙏") {
 		t.Fatalf("no link set: %+v", r)
+	}
+	b := &Agent{}
+	for i := range signupMax {
+		if r := b.Stranger(fmt.Sprintf("14155%06d", i), "hi", now); r == nil {
+			t.Fatalf("stranger %d got nothing", i+1)
+		}
+	}
+	if r := b.Stranger("919800000009", "hi", now); r != nil {
+		t.Fatalf("past the cap a stranger still got %+v", r)
 	}
 }
