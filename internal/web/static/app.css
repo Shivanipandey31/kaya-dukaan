@@ -13,8 +13,8 @@
   --credit-soft: #f5e4dc;
   --paid: #2e6f48;
   --paid-soft: #deece1;
-  --serif: "Fraunces", Georgia, "Times New Roman", serif;
-  --sans: "Instrument Sans", "Noto Sans Devanagari", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --serif: "Anek Latin", "Anek Devanagari", "Anek Kannada", "Anek Tamil", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --sans: "Anek Latin", "Anek Devanagari", "Anek Kannada", "Anek Tamil", system-ui, -apple-system, "Segoe UI", sans-serif;
   --shadow: 0 1px 0 rgba(34, 33, 29, .03), 0 12px 32px -18px rgba(34, 33, 29, .22);
   --h: calc(100vh - 92px);
 }
