@@ -143,6 +143,9 @@ func (a *Agent) Handle(ctx context.Context, shopID int64, in Input) (*Reply, err
 		}
 	}
 	r, err := a.respond(ctx, shop, in)
+	if errors.Is(err, store.ErrNotFound) {
+		r, err = say(lNotSure, replyLang(shop.Lang, in.Text)).with("unsure", nil), nil
+	}
 	if err != nil {
 		return nil, err
 	}
