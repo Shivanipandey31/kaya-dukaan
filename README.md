@@ -28,7 +28,7 @@ It works on a web page with a mic button, and as a WhatsApp bot that takes plain
 
 ![Kaya Dukaan dashboard: the shop picker and khata, ledger, stock and WhatsApp sections on the left, total baaki, today's udhaar and jama over each customer's balance in the middle, and a Hindi voice conversation recording credit, a payment and a stock sale on the right](docs/dashboard.png)
 
-**Contents:** [Who it's for](#-who-its-for) · [Quick start](#-quick-start) · [Try saying](#️-try-saying) · [Built for noisy shops](#-built-for-noisy-shops-and-real-speech) · [How it works](#-how-it-works) · [Database schema](#-database-schema) · [Keys](#-works-with-no-keys-gets-better-with-keys) · [WhatsApp](#-whatsapp) · [Owner and helpers](#-owner-and-helpers) · [Super admin](#️-super-admin) · [Settings](#️-settings) · [Project layout](#️-project-layout) · [License](#-license)
+**Contents:** [Who it's for](#-who-its-for) · [Quick start](#-quick-start) · [Try saying](#️-try-saying) · [Built for noisy shops](#-built-for-noisy-shops-and-real-speech) · [How it works](#-how-it-works) · [Database schema](#-database-schema) · [Keys](#-works-with-no-keys-gets-better-with-keys) · [WhatsApp](#-whatsapp) · [Owner and helpers](#-owner-and-helpers) · [Super admin](#️-super-admin) · [Settings](#️-settings) · [Android app](#-android-app) · [Project layout](#️-project-layout) · [License](#-license)
 
 ## 🏪 Who it's for
 
@@ -627,6 +627,62 @@ Setup notes:
 - **SQL injection.** The app's login can leave the app role with `RESET ROLE`, so row-level security is no defence against injected SQL. Every query is parameterised.
 - **Links between shops.** A row can still point at another shop's customer or product by id. The store checks this on every write, and composite foreign keys will make Postgres check it too (a separate change).
 
+## 📱 Android app
+
+A native app in [`android/`](android/): Kotlin, Jetpack Compose and Material 3, talking to the same Go server as the dashboard and WhatsApp.
+
+- **Splash:** "Awaaz se khata" in under 2 seconds: a mic pops in, sound rings and a waveform play, the voice turns into ₹ and then a khata page that ticks itself, and the wordmark rises. Later opens play a short version, a tap skips it, and with animations turned off in Android settings it shows the last frame.
+- **Language:** हिंदी or English on first open, picked from the phone's language. Every screen is in both (`res/values` and `res/values-hi`), and Settings can switch it.
+- **Sign-up with WhatsApp:** type a mobile number (10 digits from 6 to 9, with or without +91), tap **Send on WhatsApp**, and WhatsApp opens with `KAYA <code>` typed to Kaya. The app checks `/api/auth/whatsapp/status` every 2 seconds, shows the 10-minute countdown, and offers a new code or another number. Each error has its own message: a wrong number, too many codes, Kaya's WhatsApp being off, an expired code, and no internet.
+- **Home:** the shop's total due, today's credit and payments, the khata (customers, balances, 14+ day dues), the ledger and the chat with Kaya, from `GET /api/shops/{id}/state`. It reloads live from `/api/events`, so an entry from WhatsApp or the website shows within a second. Type an entry, or tap the mic: with `GROQ_API_KEY` on the server the note goes to `/voice` as `.m4a`, and without it the phone's own speech recognition turns it into text for `/say`, like the dashboard does in the browser.
+- **Settings:** language, logged-in devices, logout, and (debug builds only) the server URL.
+
+The session is kept with DataStore, encrypted with an AES key in the Android Keystore.
+
+### Build and run
+
+Needs JDK 17 and the Android SDK (platform 36). With Homebrew:
+
+```bash
+brew install openjdk@17 android-commandlinetools
+export JAVA_HOME="$(brew --prefix openjdk@17)/libexec/openjdk.jdk/Contents/Home"
+export ANDROID_HOME="$(brew --prefix)/share/android-commandlinetools"
+yes | sdkmanager --licenses
+sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+
+cd android
+./gradlew test assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+Android Studio also opens `android/` as it is.
+
+**Which server.** Start the Go server on your computer (`docker compose up --build`), then:
+
+- **Emulator:** the debug app uses `http://10.0.2.2:3000`, which is the computer's `localhost`.
+- **A real phone** on the same Wi-Fi: open Settings in the app and set the server to `http://<your computer's LAN IP>:3000` (on a Mac, `ipconfig getifaddr en0`). Or build with it: `./gradlew assembleDebug -Pkaya.serverUrl=http://192.168.1.20:3000`.
+
+Plain `http://` works in debug builds only (`app/src/debug/res/xml/network_security_config.xml`); a release build needs `https://`, set with `-Pkaya.serverUrl=https://…`.
+
+WhatsApp sign-up needs the server's `/api/auth/whatsapp/start` and `/status` (from the WhatsApp sign-up change) and Kaya's WhatsApp linked.
+
+### What is mocked
+
+The sessions API (`session` from `/status`, `/api/me`, `/api/auth/sessions`, `/api/auth/logout`, and `Authorization: Bearer` on every call) is not on `main` yet. Until it is, the app uses `MockSessionRepository`:
+
+- When `/status` says verified, the app keeps a session on the phone. If the server sent a `session`, that token is kept and sent as `Bearer`; if not, it makes up a token, which today's open server ignores.
+- **Logged-in devices** shows only this phone, and **Logout** forgets the session on the phone without calling the server.
+
+When the sessions API lands, build with `-Pkaya.sessionsApi=true` (or change the default in `android/app/build.gradle.kts`) to use `HttpSessionRepository`, which calls the real routes. Any 401 from the server sends the app back to the login screen.
+
+### Tests
+
+```bash
+cd android && ./gradlew test
+```
+
+JVM tests for phone numbers, the sign-up state machine (waiting, verified, expired, every error, resend, change number, the countdown running out), parsing of every response the app reads, the sign-up requests against a fake server, the mock session repository, and money formatting.
+
 ## 🗂️ Project layout
 
 ```text
@@ -642,6 +698,7 @@ internal/
   wa/              WhatsApp linked device
   web/             the API, server-sent events, the dashboard (static/) and the super admin page (admin/)
 e2e/               browser tests for the live dashboard
+android/           the Android app (Kotlin, Jetpack Compose)
 docs/              screenshot, README art and the future scope (FUTURE-SCOPE.md)
 ```
 
@@ -688,7 +745,7 @@ For the admin page tests, start the app with `ADMIN_PASSWORD` and pass the same 
 
 They check live updates from another source, two tabs staying in step, refresh keeping the shop, language and chat, catching up after a dropped connection, a real server restart, a reset from another tab, a stale saved shop, the WhatsApp tab matching the server, and on the admin page: the password, a new shop appearing live, marking it paid and suspending it with the result and audit line shown, the demo shop's disabled actions, and a 360px phone.
 
-CI runs all of this on every pull request and push to `main`: lint, the Go tests against Postgres 16, govulncheck, `docker compose up` with no `.env`, and the browser tests.
+CI runs all of this on every pull request and push to `main`: lint, the Go tests against Postgres 16, govulncheck, `docker compose up` with no `.env`, the browser tests, and the Android app's tests, lint and debug build.
 
 To run without Docker, start Postgres 16 or newer and run `go run ./cmd/dukaan` with Go 1.26 or newer. `DATABASE_URL` defaults to `postgres://dukaan:dukaan@localhost:5432/dukaan?sslmode=disable`, and the schema and demo shop are created on first start. Voice-note replies on WhatsApp also need `ffmpeg` (the Docker image includes it).
 
