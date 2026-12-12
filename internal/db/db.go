@@ -17,6 +17,9 @@ var schema string
 //go:embed roles.sql
 var roles string
 
+//go:embed rls.sql
+var rls string
+
 func Open(ctx context.Context, url string, log *slog.Logger) (*pgxpool.Pool, error) {
 	var lastErr error
 	for attempt := 1; attempt <= 30; attempt++ {
@@ -46,6 +49,9 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	if _, err := pool.Exec(ctx, roles); err != nil {
 		return rolesErr(err)
+	}
+	if _, err := pool.Exec(ctx, rls); err != nil {
+		return err
 	}
 	return checkRoles(ctx, pool)
 }
