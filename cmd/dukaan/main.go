@@ -215,7 +215,11 @@ func handleWhatsApp(ctx context.Context, srv *web.Server, ag *agent.Agent, st *s
 		return nil, err
 	}
 	if len(in.Audio) == 0 {
-		r, handled, err := ag.Join(ctx, in.Phone, in.Text, shop != nil)
+		var from int64
+		if shop != nil {
+			from = shop.ID
+		}
+		r, handled, err := ag.Join(ctx, in.Phone, in.Text, from)
 		if err != nil {
 			return nil, err
 		}

@@ -36,10 +36,11 @@ type Agent struct {
 	RateLimit  int
 	RateWindow time.Duration
 
-	rmu   sync.Mutex
-	hits  map[int64][]time.Time
-	offAt map[[2]int64]time.Time
-	tries map[string][]time.Time
+	rmu       sync.Mutex
+	hits      map[int64][]time.Time
+	offAt     map[[2]int64]time.Time
+	tries     map[string][]time.Time
+	shopTries map[int64][]time.Time
 
 	lmu   sync.Mutex
 	locks map[int64]*sync.Mutex
