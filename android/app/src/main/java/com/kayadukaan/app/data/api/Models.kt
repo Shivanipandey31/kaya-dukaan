@@ -1,9 +1,16 @@
 package com.kayadukaan.app.data.api
 
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonDecoder
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.jsonPrimitive
 
 val KayaJson = Json {
     ignoreUnknownKeys = true
@@ -48,6 +55,7 @@ data class StatusResponse(
     val role: String = "",
     val new: Boolean = false,
     val session: String? = null,
+    @SerialName("signed_in") val signedIn: Boolean = false,
 ) {
     companion object {
         const val WAITING = "waiting"
@@ -65,17 +73,28 @@ data class Me(
     @SerialName("owner_name") val ownerName: String = "",
     val lang: String = "",
     val onboarded: Boolean = false,
+    @SerialName("session_id") val sessionId: Long = 0,
 )
 
 @Serializable
 data class DeviceSession(
-    val id: String,
+    @Serializable(with = IdAsString::class) val id: String,
     val client: String = "",
     val device: String = "",
     @SerialName("created_at") val createdAt: String = "",
     @SerialName("last_seen") val lastSeen: String = "",
     val current: Boolean = false,
 )
+
+/** The server's ids are numbers; the app keeps them as text so the mock can use its own. */
+object IdAsString : KSerializer<String> {
+    override val descriptor = PrimitiveSerialDescriptor("IdAsString", PrimitiveKind.STRING)
+
+    override fun deserialize(decoder: Decoder): String =
+        (decoder as? JsonDecoder)?.decodeJsonElement()?.jsonPrimitive?.content ?: decoder.decodeString()
+
+    override fun serialize(encoder: Encoder, value: String) = encoder.encodeString(value)
+}
 
 @Serializable
 data class ServerConfig(
