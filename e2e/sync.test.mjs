@@ -359,12 +359,14 @@ test("the menu and the signed-in devices box switch to Hindi", async () => {
       title: p.querySelector("h2").textContent,
       text: p.textContent.replace(/\s+/g, " "),
       buttons: [...p.querySelectorAll("button")].map((b) => b.textContent),
+      tags: [...p.querySelectorAll(".device .chip")].map((c) => c.textContent),
     }));
     assert.equal(box.title, "लॉगिन वाले फ़ोन");
     assert.match(box.text, /ब्राउज़र यही वाला/);
     assert.match(box.text, /वेबसाइट · आखिरी बार अभी/);
     assert.match(box.text, /Test Phone हेल्पर · ऐप · आखिरी बार 3 घंटे पहले/);
     assert.deepEqual(box.buttons, ["लॉग आउट", "बंद करें"]);
+    assert.deepEqual(box.tags, ["यही वाला"], "only the current device is tagged");
     assert.doesNotMatch(box.text, /Signed-in|this one|Helper|Website|last used|Sign out|Close|ago/);
 
     await page.click('#langs [data-lang="en-IN"]');
