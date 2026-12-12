@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/dhananjay6561/kaya-dukaan/internal/agent"
+	"github.com/dhananjay6561/kaya-dukaan/internal/billing"
 	"github.com/dhananjay6561/kaya-dukaan/internal/db"
 	"github.com/dhananjay6561/kaya-dukaan/internal/groq"
 	"github.com/dhananjay6561/kaya-dukaan/internal/nlu"
@@ -74,6 +75,17 @@ func main() {
 		os.Exit(1)
 	}
 	st := store.New(pool)
+	st.Periods = billing.Periods{
+		Trial: billing.ParsePeriod(env("TRIAL_PERIOD", ""), billing.DefaultTrial),
+		Grace: billing.ParsePeriod(env("GRACE_PERIOD", ""), billing.DefaultGrace),
+	}
+	if n, err := st.StartTrials(ctx); err != nil {
+		log.Error("start trials", "err", err)
+		os.Exit(1)
+	} else if n > 0 {
+		log.Info("existing shops put on a trial", "count", n)
+	}
+	log.Info("billing", "trial", st.Periods.Trial, "grace", st.Periods.Grace)
 	if err := st.SeedDemo(ctx); err != nil {
 		log.Error("seed", "err", err)
 		os.Exit(1)
@@ -203,6 +215,20 @@ func handleWhatsApp(ctx context.Context, srv *web.Server, ag *agent.Agent, st *s
 	if err != nil {
 		return nil, err
 	}
+	said := in.Text
+	if len(in.Audio) > 0 {
+		said = "🎙️"
+	}
+	off, suspended, err := ag.SuspendedReply(ctx, shop, agent.Input{Text: said, Source: "whatsapp"})
+	if err != nil {
+		return nil, err
+	}
+	if suspended {
+		if off == nil {
+			return nil, nil
+		}
+		return &wa.Outgoing{Text: off.Text}, nil
+	}
 	input := agent.Input{Text: in.Text, STTConfidence: -1, Source: "whatsapp"}
 	if len(in.Audio) > 0 {
 		audioID, err := st.SaveAudio(ctx, shop.ID, in.AudioMime, in.Audio)
@@ -269,6 +295,9 @@ func dailySummaries(ctx context.Context, srv *web.Server, ag *agent.Agent, st *s
 			}
 			done[shop.ID] = day
 			reply, err := ag.DailySummary(ctx, shop.ID, "scheduled")
+			if errors.Is(err, agent.ErrSuspended) {
+				continue
+			}
 			if err != nil {
 				log.Warn("daily summary", "shop", shop.ID, "err", err)
 				continue

@@ -10,13 +10,16 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/dhananjay6561/kaya-dukaan/internal/billing"
 )
 
 type Store struct {
-	pool *pgxpool.Pool
+	pool    *pgxpool.Pool
+	Periods billing.Periods
 }
 
-func New(pool *pgxpool.Pool) *Store { return &Store{pool: pool} }
+func New(pool *pgxpool.Pool) *Store { return &Store{pool: pool, Periods: billing.Defaults()} }
 
 // ErrNotFound means the row does not exist in this shop.
 var ErrNotFound = errors.New("not found in this shop")
@@ -44,6 +47,8 @@ type Shop struct {
 	Paused    bool   `json:"paused"`
 	IsDemo    bool   `json:"is_demo"`
 	OwnerName string `json:"owner_name"`
+
+	Billing billing.State `json:"billing"`
 }
 
 type Customer struct {
@@ -137,34 +142,56 @@ type Pending struct {
 	Payload json.RawMessage `json:"payload"`
 }
 
-const shopCols = `id, name, COALESCE(phone, ''), lang, onboarded, paused, is_demo, owner_name`
+// shopCols ends with the database's now(), so billing is worked out on the same clock that wrote it.
+const shopCols = `id, name, COALESCE(phone, ''), lang, onboarded, paused, is_demo, owner_name, paid_until, plan, admin_paused, now()`
 
-func scanShop(row pgx.Row) (*Shop, error) {
-	var s Shop
-	if err := row.Scan(&s.ID, &s.Name, &s.Phone, &s.Lang, &s.Onboarded, &s.Paused, &s.IsDemo, &s.OwnerName); err != nil {
+func (s *Store) scanShop(row pgx.Row) (*Shop, error) {
+	var sh Shop
+	var paidUntil *time.Time
+	var plan string
+	var adminPaused bool
+	var now time.Time
+	if err := row.Scan(&sh.ID, &sh.Name, &sh.Phone, &sh.Lang, &sh.Onboarded, &sh.Paused, &sh.IsDemo, &sh.OwnerName, &paidUntil, &plan, &adminPaused, &now); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, nil
 		}
 		return nil, err
 	}
-	return &s, nil
+	sh.Billing = billing.Derive(now, paidUntil, plan, adminPaused, sh.IsDemo, s.Periods.Grace)
+	return &sh, nil
 }
 
 func (s *Store) Shop(ctx context.Context, id int64) (*Shop, error) {
-	return scanShop(s.pool.QueryRow(ctx, `SELECT `+shopCols+` FROM shops WHERE id = $1`, id))
+	return s.scanShop(s.pool.QueryRow(ctx, `SELECT `+shopCols+` FROM shops WHERE id = $1`, id))
 }
 
 func (s *Store) DemoShop(ctx context.Context) (*Shop, error) {
-	return scanShop(s.pool.QueryRow(ctx, `SELECT `+shopCols+` FROM shops WHERE is_demo ORDER BY id LIMIT 1`))
+	return s.scanShop(s.pool.QueryRow(ctx, `SELECT `+shopCols+` FROM shops WHERE is_demo ORDER BY id LIMIT 1`))
 }
 
 func (s *Store) ShopByPhone(ctx context.Context, phone string) (*Shop, error) {
-	return scanShop(s.pool.QueryRow(ctx, `SELECT `+shopCols+` FROM shops WHERE phone = $1`, phone))
+	return s.scanShop(s.pool.QueryRow(ctx, `SELECT `+shopCols+` FROM shops WHERE phone = $1`, phone))
 }
 
 func (s *Store) CreateShop(ctx context.Context, phone string) (*Shop, error) {
-	return scanShop(s.pool.QueryRow(ctx,
+	return s.scanShop(s.pool.QueryRow(ctx,
 		`INSERT INTO shops (phone) VALUES ($1) RETURNING `+shopCols, phone))
+}
+
+// StartTrial starts a shop's trial when it finishes onboarding, so a number that messaged once
+// and never set up is not suspended before it starts.
+func (s *Store) StartTrial(ctx context.Context, shopID int64) error {
+	_, err := s.pool.Exec(ctx, `UPDATE shops SET paid_until = now() + make_interval(secs => $2) WHERE id = $1 AND paid_until IS NULL AND NOT is_demo`,
+		shopID, s.Periods.Trial.Seconds())
+	return err
+}
+
+// StartTrials gives onboarded shops that have no paid_until yet (those from before billing) a fresh trial.
+// It is always the default trial, so a first start with short demo periods cannot cut it short.
+func (s *Store) StartTrials(ctx context.Context) (int64, error) {
+	tag, err := s.pool.Exec(ctx, `UPDATE shops SET paid_until = now() + make_interval(secs => $1) WHERE paid_until IS NULL AND onboarded AND NOT is_demo`,
+		billing.DefaultTrial.Seconds())
+	return tag.RowsAffected(), err
 }
 
 func (s *Store) Shops(ctx context.Context) ([]Shop, error) {
@@ -173,7 +200,7 @@ func (s *Store) Shops(ctx context.Context) ([]Shop, error) {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Shop, error) {
-		sh, err := scanShop(r)
+		sh, err := s.scanShop(r)
 		if err != nil {
 			return Shop{}, err
 		}
@@ -389,10 +416,11 @@ type QueuedReminder struct {
 	Message string
 }
 
-func (s *Store) QueuedReminders(ctx context.Context, limit int) ([]QueuedReminder, error) {
+// QueuedReminders lists reminders waiting to go out, leaving out the shops in skip.
+func (s *Store) QueuedReminders(ctx context.Context, limit int, skip []int64) ([]QueuedReminder, error) {
 	rows, err := s.pool.Query(ctx, `
 SELECT r.id, r.shop_id, c.phone, r.message FROM reminders r JOIN customers c ON c.id = r.customer_id AND c.shop_id = r.shop_id
-WHERE r.status = 'approved' AND COALESCE(c.phone, '') <> '' ORDER BY r.id LIMIT $1`, limit)
+WHERE r.status = 'approved' AND COALESCE(c.phone, '') <> '' AND r.shop_id <> ALL(COALESCE($2::bigint[], '{}')) ORDER BY r.id LIMIT $1`, limit, skip)
 	if err != nil {
 		return nil, err
 	}

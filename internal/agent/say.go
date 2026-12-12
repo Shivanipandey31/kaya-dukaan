@@ -2,6 +2,7 @@ package agent
 
 import (
 	"fmt"
+	"math"
 	"regexp"
 	"strconv"
 	"strings"
@@ -96,6 +97,8 @@ var (
 	lCancelled     = line{"Theek hai, cancel kar diya.", "ठीक है, कैंसल कर दिया।", "Okay, cancelled."}
 	lWhatFor       = line{"Kis baat ke liye? Boliye kya likhna hai.", "किस बात के लिए? बोलिए क्या लिखना है।", "For what? Tell me what to write."}
 	lHello         = line{"Namaste %s!", "नमस्ते %s!", "Hello %s!"}
+	lSuspended     = line{"Service abhi band hai. Dobara chalu karne ke liye admin se sampark karein.", "सर्विस अभी बंद है। दोबारा चालू करने के लिए एडमिन से संपर्क करें।", "Service is off right now. Please contact the admin to turn it back on."}
+	lPlanDue       = line{"Aapka plan khatam ho gaya hai, %s mein service ruk jayegi.", "आपका प्लान खत्म हो गया है, %s में सर्विस रुक जाएगी।", "Your plan has ended. Service stops in %s."}
 )
 
 // speakable drops what a voice cannot say from a chat reply (emojis, circled numbers, card and
@@ -308,6 +311,23 @@ func rupees(n int64) string {
 		return "-₹" + s
 	}
 	return "₹" + s
+}
+
+// timeLeft says a remaining time in days, hours or minutes, rounded up so it never reads zero.
+func timeLeft(d time.Duration, days int) line {
+	unit := func(n int, hi, hiOne, speak, speakOne, en string) line {
+		if n == 1 {
+			return line{fmt.Sprintf("1 %s", hiOne), fmt.Sprintf("1 %s", speakOne), fmt.Sprintf("1 %s", en)}
+		}
+		return line{fmt.Sprintf("%d %s", n, hi), fmt.Sprintf("%d %s", n, speak), fmt.Sprintf("%d %ss", n, en)}
+	}
+	switch {
+	case d >= 24*time.Hour:
+		return unit(days, "din", "din", "दिन", "दिन", "day")
+	case d >= time.Hour:
+		return unit(int(math.Ceil(d.Hours())), "ghante", "ghanta", "घंटे", "घंटा", "hour")
+	}
+	return unit(max(1, int(math.Ceil(d.Minutes()))), "minute", "minute", "मिनट", "मिनट", "minute")
 }
 
 var ist = time.FixedZone("IST", 5*3600+1800)

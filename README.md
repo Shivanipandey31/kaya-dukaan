@@ -426,6 +426,20 @@ Once linked:
 
 The prototype links through WhatsApp's linked-devices protocol. A production rollout would move to the WhatsApp Business Platform; the gateway is the only part that changes.
 
+## 💳 Trial, due and paused shops
+
+There is no payment gateway yet. Every new shop starts on a free trial (`TRIAL_PERIOD`, 30 days by default), and a super admin marks a shop as paid by hand.
+
+- **Trial / active:** Kaya works as usual.
+- **Due** (paid time is over): Kaya still works, and once a day (IST) adds one line to a reply or the 9 pm summary, like "आपका प्लान खत्म हो गया है, 7 दिन में सर्विस रुक जाएगी।"
+- **Suspended** (`GRACE_PERIOD` after it fell due, 7 days by default, or paused by the admin): Kaya only replies "सर्विस अभी बंद है। दोबारा चालू करने के लिए एडमिन से संपर्क करें।" She writes nothing and finishes no open question, voice notes are answered before any speech to text, and the 9 pm summary and queued reminders are held. The khata is kept.
+
+Marking a shop paid adds the time to the end of its paid time while it is still in its grace, so the grace days are not free, and counts from now once it was suspended. Paying does not lift an admin pause: that stays until the admin lifts it. Reminders held while a shop was suspended are dropped when it pays, or when the admin lifts the pause, so no old balance goes out late.
+
+The status is worked out from `paid_until` on every read and shows on each shop as `billing` (`status`, `paid_until`, `days_left`) in `GET /api/shops/{id}/state`. It is separate from the owner's own "ruk jao" / "chalu karo", so no owner message can lift it. The demo shop is never billed.
+
+Both periods take `30d` or a Go duration, so a live demo can run with `TRIAL_PERIOD=2m GRACE_PERIOD=2m`. Use demo periods only on a demo database: `GRACE_PERIOD` applies to every shop at once, including ones that fell due before a restart. Shops that existed before billing always start on the default 30 day trial, whatever `TRIAL_PERIOD` is.
+
 ## ⚙️ Settings
 
 All optional. See [.env.example](.env.example).
@@ -446,6 +460,8 @@ All optional. See [.env.example](.env.example).
 | `DEMO_DISTRIBUTOR_PHONE` | not set | Real number that receives Gupta Traders' orders |
 | `DEMO_CUSTOMER_PHONE` | not set | Real number that receives payment reminders |
 | `SUMMARY_TIME` | `21:00` | Daily spoken summary, IST (`9:00` works too). The first-entry message tells the owner this time |
+| `TRIAL_PERIOD` | `30d` | Free time for a new shop (`30d`, or a Go duration like `10m`) |
+| `GRACE_PERIOD` | `7d` | How long a due shop keeps working before it is suspended |
 
 ## 🗂️ Project layout
 
@@ -454,6 +470,7 @@ cmd/dukaan/        wiring, WhatsApp handling, the 9 pm summary job
 internal/
   nlu/             Devanagari transliteration, spoken numbers, name matching, built-in parser, LLM parser
   agent/           the conversation, confirmation flows and every reply line (Hinglish, Hindi, English)
+  billing/         trial, due and suspended status, worked out from paid_until
   store/           Postgres queries and the demo seed
   db/              the schema
   groq/            Whisper and LLM client
@@ -482,6 +499,8 @@ Lint and vulnerability checks, as CI runs them:
 gofmt -l . && go vet ./... && golangci-lint run && govulncheck ./...
 ```
 
+- `internal/billing`: trial, due and suspended status at fake times, and reading `30d` / `10m` periods.
+- `internal/agent` (with `KD_TEST_DB`): the agent end to end, including due warnings once a day, a suspended shop writing nothing, paying to come back, and the demo shop never being billed.
 - `internal/nlu`: the built-in parser on real shop phrases, spoken numbers in Hindi and English, Devanagari.
 - `internal/wa`: the WhatsApp link lifecycle against a fake session, including a stale QR timeout that must never undo a newer link, expired codes, logouts, reconnects and concurrent refreshes.
 - `internal/web`: live updates (every page gets the WhatsApp status and a hello on connect, slow pages never block others, closed pages are dropped) and the WhatsApp endpoints.

@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/dhananjay6561/kaya-dukaan/internal/billing"
 	"github.com/dhananjay6561/kaya-dukaan/internal/nlu"
 	"github.com/dhananjay6561/kaya-dukaan/internal/store"
 )
@@ -35,8 +36,9 @@ type Agent struct {
 	RateLimit  int
 	RateWindow time.Duration
 
-	rmu  sync.Mutex
-	hits map[int64][]time.Time
+	rmu   sync.Mutex
+	hits  map[int64][]time.Time
+	offAt map[int64]time.Time
 
 	lmu   sync.Mutex
 	locks map[int64]*sync.Mutex
@@ -165,6 +167,7 @@ func (a *Agent) Handle(ctx context.Context, shopID int64, in Input) (*Reply, err
 	if err != nil {
 		return nil, err
 	}
+	a.warnDue(ctx, shop, r)
 	a.finish(ctx, r)
 	meta, _ := json.Marshal(map[string]any{"card": r.Card, "options": r.Options, "intent": r.Intent, "saved": r.Saved})
 	if _, err := a.Store.AddMessage(ctx, shopID, store.Message{Role: "kaya", Text: r.Text, Speak: r.Speak, Lang: r.Lang, Source: in.Source, Meta: meta}); err != nil {
@@ -306,11 +309,15 @@ func (a *Agent) respond(ctx context.Context, shop *store.Shop, in Input) (*Reply
 	if lang == "" || lang == "auto" {
 		lang = shop.Lang
 	}
-	if text == "" || (in.STTConfidence >= 0 && in.STTConfidence < minHeard) {
-		return say(lUnclear, replyLang(lang, text)).with("unclear", map[string]any{"heard": text}), nil
-	}
 	if !a.allow(shop.ID, time.Now()) {
 		return say(lSlowDown, replyLang(lang, text)).with("limited", nil), nil
+	}
+	// A suspended shop gets one fixed line and nothing else; unlike the owner's pause, no word lifts it.
+	if shop.Billing.Status == billing.Suspended {
+		return suspendedLine(replyLang(lang, text)), nil
+	}
+	if text == "" || (in.STTConfidence >= 0 && in.STTConfidence < minHeard) {
+		return say(lUnclear, replyLang(lang, text)).with("unclear", map[string]any{"heard": text}), nil
 	}
 	text, fits := nlu.CleanInput(text)
 	if !fits {
@@ -1234,7 +1241,11 @@ func (a *Agent) FlushReminders(ctx context.Context) (int, error) {
 	if a.Sender == nil || !a.Sender.Connected() {
 		return 0, nil
 	}
-	queued, err := a.Store.QueuedReminders(ctx, 50)
+	skip, err := a.suspendedShops(ctx)
+	if err != nil {
+		return 0, err
+	}
+	queued, err := a.Store.QueuedReminders(ctx, 50, skip)
 	if err != nil {
 		return 0, err
 	}
@@ -1603,6 +1614,9 @@ func (t *turn) finishSetup(ctx context.Context, owner string) error {
 	if err := t.a.Store.FinishOnboarding(ctx, t.shop.ID, t.shop.Name, owner, t.lang); err != nil {
 		return err
 	}
+	if err := t.a.Store.StartTrial(ctx, t.shop.ID); err != nil {
+		return err
+	}
 	t.shop.OwnerName, t.shop.Onboarded = owner, true
 	return t.a.Store.ClearPending(ctx, t.shop.ID)
 }
@@ -1843,6 +1857,9 @@ func (a *Agent) DailySummary(ctx context.Context, shopID int64, source string) (
 	if err != nil || shop == nil {
 		return nil, fmt.Errorf("shop %d: %w", shopID, err)
 	}
+	if shop.Billing.Status == billing.Suspended {
+		return nil, ErrSuspended
+	}
 	data, err := a.load(ctx, shopID)
 	if err != nil {
 		return nil, err
@@ -1855,6 +1872,7 @@ func (a *Agent) DailySummary(ctx context.Context, shopID int64, source string) (
 	if shop.OwnerName != "" {
 		r = t.say(lHello.f(shop.OwnerName)).and(r)
 	}
+	a.warnDue(ctx, shop, r)
 	a.finish(ctx, r)
 	meta, _ := json.Marshal(map[string]any{"card": r.Card, "options": r.Options, "scheduled": true})
 	if _, err := a.Store.AddMessage(ctx, shopID, store.Message{Role: "kaya", Text: r.Text, Speak: r.Speak, Lang: r.Lang, Source: source, Meta: meta}); err != nil {
