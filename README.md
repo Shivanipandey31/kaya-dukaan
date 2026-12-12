@@ -438,7 +438,7 @@ Index `messages_shop` on `(shop_id, id DESC)`.
 
 ### Keeping shops apart
 
-- `shops.id` is the only shop key. Every other table has its own `BIGSERIAL` id plus a `shop_id` foreign key with `ON DELETE CASCADE`.
+- `shops.id` is the only shop key. Every other table except `pending` has its own `BIGSERIAL` id plus a `shop_id` foreign key with `ON DELETE CASCADE`.
 - Ids are global, not per shop, so every query filters by `shop_id`, and a link to another row (a customer, a product, a voice note) is only written when that row belongs to the same shop. This is done in the store, see [`internal/store/store.go`](internal/store/store.go).
 - `pending` uses `shop_id` as its primary key, so a shop has at most one open question.
 
