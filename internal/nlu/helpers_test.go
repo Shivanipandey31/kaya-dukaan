@@ -19,6 +19,11 @@ func TestRulesHelperIntents(t *testing.T) {
 		{"show my helpers", ListHelpers, ""},
 		{"helper hatao", RemoveHelper, ""},
 		{"98xxxx12 ko hatao", RemoveHelper, "98xxxx12"},
+		{"last helper hatao", RemoveHelper, ""},
+		{"pichhla helper hata do", RemoveHelper, ""},
+		{"remove last helper", RemoveHelper, ""},
+		{"helper 2 ko hatao", RemoveHelper, ""},
+		{"jama karne wala helper hatao", RemoveHelper, ""},
 		{"98XXXX12 wale helper ko hata do", RemoveHelper, "98xxxx12"},
 		{"remove helper 98****12", RemoveHelper, "98xxxx12"},
 		{"9812345612 ko hata do", RemoveHelper, "9812345612"},
@@ -92,6 +97,9 @@ func TestHelperWordsInEntriesStayEntries(t *testing.T) {
 		{"Raju helper ko 500 udhaar diya", AddCredit},
 		{"helper ko 200 diye", AddCredit},
 		{"staff ka hisaab sunao", Summary},
+		{"helper ko paanch sau diye", AddCredit},
+		{"हेल्पर को पाँच सौ दिए", AddCredit},
+		{"helper ne do sau ka saman liya", AddCredit},
 		{"Raju helper ka?", Balance},
 	} {
 		in, _ := Rules{}.Parse(context.Background(), c.text, "hi", ctx)
@@ -105,8 +113,11 @@ func TestJoinCodeInAShortMessageThatNamesIt(t *testing.T) {
 	for text, want := range map[string]string{
 		"mera code 268271 hai": "268271",
 		"हेल्पर के फ़ोन से मुझे ये कोड भेजिए: 268271। ये दस मिनट चलेगा।": "268271",
-		"code 268271, Ramesh ne 200 liya": "",
-		"Ramesh ne 268271 liya":           "",
+		"code 268271, Ramesh ne 200 liya":                                               "",
+		"From your helper's phone, send me this code: 268271. It works for 10 minutes.": "268271",
+		"Helper ke phone se mujhe ye code bhejiye: 268271. Ye 10 minute chalega.":       "268271",
+		"mera pin code 560001 hai":                                                      "",
+		"Ramesh ne 268271 liya":                                                         "",
 	} {
 		if got := JoinCode(text); got != want {
 			t.Errorf("JoinCode(%q) = %q, want %q", text, got, want)
