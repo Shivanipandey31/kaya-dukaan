@@ -873,6 +873,10 @@ function bindUI() {
     const b = e.target.closest("[data-tab]");
     if (b) showTab(b.dataset.tab);
   });
+  const wide = matchMedia("(min-width: 1081px)");
+  const orient = () => $("#tabs").setAttribute("aria-orientation", wide.matches ? "vertical" : "horizontal");
+  orient();
+  wide.addEventListener("change", orient);
   $("#shopSelect").addEventListener("change", (e) => switchShop(Number(e.target.value)));
   $("#statusBtn").addEventListener("click", (e) => { e.stopPropagation(); togglePop("#statusPop", "#statusBtn"); });
   $("#waBanner").addEventListener("click", () => showTab("whatsapp"));
