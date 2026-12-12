@@ -178,11 +178,20 @@ func (a *Agent) Handle(ctx context.Context, shopID int64, in Input) (*Reply, err
 	if !in.Member.IsHelper() {
 		a.warnDue(ctx, shop, r)
 	}
+	const hidden = "••••••"
+	if r.secret != "" {
+		r.Text = strings.ReplaceAll(r.Text, r.secret, hidden)
+	}
 	a.finish(ctx, r)
 	keep := store.Message{Role: "kaya", Text: r.Text, Speak: r.Speak, Lang: r.Lang, Source: in.Source, MemberID: who}
 	card, options := r.Card, r.Options
 	if r.secret != "" {
-		keep.Text, keep.Speak, card = strings.ReplaceAll(r.Text, r.secret, "••••••"), "", &Card{Type: r.Card.Type}
+		keep.Speak, card = "", &Card{Type: r.Card.Type}
+		if !strings.Contains(r.Text, hidden) {
+			r.Text += " " + hidden
+		}
+		r.Text = strings.ReplaceAll(r.Text, hidden, r.secret)
+		r.Speak = strings.ReplaceAll(r.Speak, hidden, strings.Join(strings.Split(r.secret, ""), " "))
 	}
 	if in.Member.IsHelper() {
 		options = nil
