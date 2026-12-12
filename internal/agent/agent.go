@@ -627,7 +627,7 @@ func (t *turn) saveEntry(ctx context.Context, customerID int64, call, kind strin
 	r.Saved = true
 	return r.with("entry", map[string]any{
 		"entry_id": id, "customer": cust.Name, "call": call, "kind": kind, "amount": amount,
-		"balance": cust.Balance, "items": items, "said": said, "audio_id": audioID,
+		"balance": cust.Balance, "items": items, "said": said,
 	}, "Galat hai, hata do"), nil
 }
 
