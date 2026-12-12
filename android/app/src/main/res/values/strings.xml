@@ -8,6 +8,8 @@
     <string name="lang_subtitle">You can change it later in Settings.</string>
     <string name="lang_hindi" translatable="false">हिंदी</string>
     <string name="lang_english" translatable="false">English</string>
+    <string name="lang_kannada" translatable="false">ಕನ್ನಡ</string>
+    <string name="lang_tamil" translatable="false">தமிழ்</string>
     <string name="lang_continue">Continue</string>
 
     <string name="login_title">Start with WhatsApp</string>

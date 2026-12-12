@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.Translate
@@ -40,7 +42,7 @@ fun LanguageScreen(onChosen: (String) -> Unit) {
         modifier = Modifier
             .fillMaxSize()
             .safeDrawingPadding()
-            .padding(horizontal = 24.dp, vertical = 32.dp),
+            .padding(horizontal = 24.dp, vertical = 24.dp),
     ) {
         Icon(
             Icons.Outlined.Translate,
@@ -56,11 +58,18 @@ fun LanguageScreen(onChosen: (String) -> Unit) {
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.height(32.dp))
-        LangOption(stringResource(R.string.lang_hindi), "नमस्ते", lang == Lang.HI) { lang = Lang.HI }
-        Spacer(Modifier.height(14.dp))
-        LangOption(stringResource(R.string.lang_english), "Hello", lang == Lang.EN) { lang = Lang.EN }
-        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.height(24.dp))
+        Column(
+            Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            for (code in Lang.all) {
+                LangOption(stringResource(Lang.nameRes(code)), greetings.getValue(code), lang == code) { lang = code }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
         Button(
             onClick = { onChosen(lang) },
             modifier = Modifier
@@ -71,6 +80,8 @@ fun LanguageScreen(onChosen: (String) -> Unit) {
         }
     }
 }
+
+private val greetings = mapOf(Lang.HI to "नमस्ते", Lang.EN to "Hello", Lang.KN to "ನಮಸ್ಕಾರ", Lang.TA to "வணக்கம்")
 
 @Composable
 private fun LangOption(title: String, sample: String, selected: Boolean, onClick: () -> Unit) {
@@ -88,7 +99,7 @@ private fun LangOption(title: String, sample: String, selected: Boolean, onClick
         ),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 22.dp),
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {

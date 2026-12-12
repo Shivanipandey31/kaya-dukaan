@@ -165,7 +165,7 @@ fun HomeScreen(vm: HomeViewModel, onSettings: () -> Unit) {
         if (!ui.serverVoice) {
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (Lang.current() == Lang.HI) "hi-IN" else "en-IN")
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, Lang.tag(Lang.current()))
             try {
                 speech.launch(intent)
             } catch (_: ActivityNotFoundException) {
