@@ -1570,6 +1570,8 @@ func (t *turn) setupLang(ctx context.Context, first bool) (bool, error) {
 		lang = t.lang
 	case nlu.ScriptLang(t.text) != "":
 		lang = nlu.ScriptLang(t.text)
+	case nlu.EnglishSentence(t.text):
+		lang = "en"
 	}
 	t.lang = lang
 	if lang == t.shop.Lang {

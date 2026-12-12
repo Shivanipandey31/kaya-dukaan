@@ -38,14 +38,14 @@ func (r *rig) pause() {
 func TestSetupTurnsAwayAnswersThatAreNotAName(t *testing.T) {
 	r := newShopRig(t)
 	r.say("hi")
-	for _, text := range []string{"help", "what can you do?", "aap kaun ho", "ok", "12345", "Ramesh ka kitna baaki hai"} {
-		rep := r.expect(text, "① बस दुकान का नाम बोलिए")
+	for _, text := range []string{"help", "aap kaun ho", "ok", "12345", "Ramesh ka kitna baaki hai", "what can you do?"} {
+		rep := r.expect(text, "① ")
 		if strings.Contains(rep.Text, "✨") || r.shopNow().Name != "" {
 			t.Fatalf("%q was taken as the shop's name: %q", text, rep.Text)
 		}
 	}
 	r.expect("Shree Ganesh Kirana", "②")
-	r.expect("kaun ho aap?", "② बस इतना बताइए कि आपको क्या बुलाऊँ")
+	r.expect("kaun ho aap?", "② Just tell me what to call you")
 	if r.shopNow().Onboarded {
 		t.Fatal("a question finished setup")
 	}

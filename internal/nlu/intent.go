@@ -99,6 +99,26 @@ func DetectLang(text string) string {
 	return ""
 }
 
+var englishWords = map[string]bool{"i": true, "im": true, "you": true, "can": true, "call": true, "called": true, "me": true, "this": true, "here": true, "it": true, "its": true, "am": true, "are": true, "hello": true, "hi": true}
+
+// EnglishSentence reports a clearly English sentence ("My shop is called Balaji Stores"), not a bare
+// name: at least two English words, no Hindi ones, in Roman script.
+func EnglishSentence(text string) bool {
+	if ScriptLang(text) != "" {
+		return false
+	}
+	n := 0
+	for _, t := range Tokens(text) {
+		if hindiMarkers[Canon(t)] {
+			return false
+		}
+		if englishMarkers[t] || englishWords[t] {
+			n++
+		}
+	}
+	return n >= 2
+}
+
 // ScriptLang names the language of an Indian script in the text, or "" for Roman text.
 func ScriptLang(text string) string {
 	for _, r := range text {

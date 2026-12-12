@@ -29,8 +29,8 @@ var (
 	langNames     = map[string]string{"hindi": "hi", "english": "en", "angrezi": "en", "inglish": "en", "kannada": "kn", "kannad": "kn", "tamil": "ta", "telugu": "te", "marathi": "mr", "bangla": "bn", "bengali": "bn", "gujarati": "gu", "punjabi": "pa", "malayalam": "ml"}
 	greetingWords = set("hi hello hey namaste namaskar namaskara vanakkam helo")
 	skipWords     = set("skip chhodo chodo choro baad later")
-	ownerStop     = set("mera meri mujhe my name naam is hai hain hoon hu hun ho main mai i am im call me bulao bulaiye bulaaiye bulana kahiye kaho boliye bolo aap sirf bas just please baat talk speak in")
-	ownerLead     = set("main mai mera mujhe i im call")
+	ownerStop     = set("mera meri mujhe my name naam is hai hain hoon hu hun ho main mai i am im it its you can here this call me bulao bulaiye bulaaiye bulana kahiye kaho boliye bolo aap sirf bas just please baat talk speak in")
+	ownerLead     = set("main mai mera mujhe i im its you this call")
 	placeWords    = set("road rd bazar bazaar market marg chowk gali nagar")
 	questionWords = set("kaun kya kaise kyun kyon kab kahan kidhar what who how why where which")
 )
@@ -512,7 +512,7 @@ func skips(canon []string) bool {
 // each word's spelling-insensitive key alongside.
 func nameWords(text string) (words, canon []string) {
 	for _, w := range strings.FieldsFunc(text, func(r rune) bool {
-		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !unicode.Is(unicode.Mn, r) && !unicode.Is(unicode.Mc, r)
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !unicode.Is(unicode.Mn, r) && !unicode.Is(unicode.Mc, r) && r != '\'' && r != '’'
 	}) {
 		words = append(words, w)
 		canon = append(canon, Canon(Translit(w)))
