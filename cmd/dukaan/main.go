@@ -18,6 +18,7 @@ import (
 	"github.com/dhananjay6561/kaya-dukaan/internal/db"
 	"github.com/dhananjay6561/kaya-dukaan/internal/groq"
 	"github.com/dhananjay6561/kaya-dukaan/internal/nlu"
+	"github.com/dhananjay6561/kaya-dukaan/internal/push"
 	"github.com/dhananjay6561/kaya-dukaan/internal/store"
 	"github.com/dhananjay6561/kaya-dukaan/internal/voice"
 	"github.com/dhananjay6561/kaya-dukaan/internal/wa"
@@ -170,6 +171,11 @@ func main() {
 			go srv.WatchWhatsApp(ctx)
 		}
 	}
+	pusher := newPusher(ctx, st, log)
+	if pusher != nil {
+		ag.OnHelperEntry = func(shopID int64) { pusher.Notify(shopID, push.HelperEntry) }
+		go pusher.Run(ctx)
+	}
 	go dailySummaries(ctx, srv, ag, st, log, summaryAt)
 	go func() {
 		t := time.NewTicker(30 * time.Second)
@@ -186,6 +192,9 @@ func main() {
 				}
 				if _, err := st.DropExpiredContactState(ctx); err != nil {
 					log.Warn("expired contact state", "err", err)
+				}
+				if _, err := st.DropDeadPushTokens(ctx, time.Now()); err != nil {
+					log.Warn("dead push tokens", "err", err)
 				}
 			}
 		}
@@ -371,6 +380,22 @@ func contactInput(srv *web.Server, in wa.Incoming) agent.ContactInput {
 		}
 	}
 	return c
+}
+
+// newPusher turns on push notifications when Firebase is set up; nil (off) otherwise.
+func newPusher(ctx context.Context, st *store.Store, log *slog.Logger) *push.Pusher {
+	file, project := env("FCM_CREDENTIALS_FILE", ""), env("FCM_PROJECT_ID", "")
+	if file == "" && project == "" {
+		log.Info("FCM_CREDENTIALS_FILE not set: push notifications off")
+		return nil
+	}
+	fcm, err := push.NewFCM(ctx, file, project)
+	if err != nil {
+		log.Warn("push notifications off", "err", err)
+		return nil
+	}
+	log.Info("push notifications on")
+	return push.New(fcm, st, log)
 }
 
 // dailySummaries speaks each shop's day at SUMMARY_TIME (IST): on the dashboard, and on WhatsApp
