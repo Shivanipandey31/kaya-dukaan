@@ -278,3 +278,20 @@ func TestOpenWhatsAppStillStartsAShopAndCodesStillWork(t *testing.T) {
 		t.Fatalf("open: %d shops", n)
 	}
 }
+
+func TestANewShopStartsInTheAppsLanguage(t *testing.T) {
+	h := newCodeHub(t)
+	st, err := h.ag.StartSignupIn(ownerA, "en", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.expect(ownerA, "KAYA "+st.Code, "Your number is verified", "I'm Kaya")
+	if shop, _ := h.whoIs(ownerA); shop == nil || shop.Lang != "en" {
+		t.Fatalf("the new shop: %+v, want English", shop)
+	}
+	st, err = h.ag.StartSignupIn(ownerB, "fr", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.expect(ownerB, "KAYA "+st.Code, "नंबर वेरिफ़ाई हो गया")
+}
