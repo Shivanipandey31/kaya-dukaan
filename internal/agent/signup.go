@@ -358,6 +358,25 @@ func (a *Agent) VerifySignup(ctx context.Context, phone, text string, shop *stor
 	return r, true, nil
 }
 
+// WelcomeByEmail starts setup in a shop just made from a verified email, in the language the page
+// was set to: as after a WhatsApp sign-up, Kaya's first line asks the shop's name, here in the chat.
+func (a *Agent) WelcomeByEmail(ctx context.Context, shopID int64, lang string) error {
+	if signupLangs[lang] {
+		if err := a.Store.SetLang(ctx, shopID, lang); err != nil {
+			return err
+		}
+	} else {
+		lang = "hi"
+	}
+	r := sayRich(rEmailSignedUp.then(rIntro).then(rPitch).then(rAskShop), lang).with("welcome", nil)
+	a.finish(ctx, r)
+	if _, err := a.Store.AddMessage(ctx, shopID, store.Message{Role: "kaya", Text: r.Text, Speak: r.Speak, Lang: r.Lang, Source: "web"}); err != nil {
+		return err
+	}
+	a.changed(shopID)
+	return nil
+}
+
 // Stranger answers a number that belongs to no shop: where to sign up, once a day. nil means stay
 // quiet. Nothing about the number is written down.
 func (a *Agent) Stranger(phone, text string, now time.Time) *Reply {

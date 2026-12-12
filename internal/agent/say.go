@@ -185,6 +185,10 @@ var (
 		line{"Number verify ho gaya ✅", "नंबर वेरिफ़ाई हो गया ✅", "Your number is verified ✅"},
 		line{"Number verify ho gaya.", "नंबर वेरिफ़ाई हो गया।", "Your number is verified."},
 	}
+	rEmailSignedUp = rich{
+		line{"Email verify ho gaya ✅", "ईमेल वेरिफ़ाई हो गया ✅", "Your email is verified ✅"},
+		line{"Email verify ho gaya.", "ईमेल वेरिफ़ाई हो गया।", "Your email is verified."},
+	}
 	rIntro = rich{
 		line{"Namaste 🙏 Main Kaya hoon, aapki dukaan ki munim.", "नमस्ते 🙏 मैं काया हूँ, आपकी दुकान की मुनीम।", "Namaste 🙏 I'm Kaya, your shop's munim."},
 		line{"Namaste, main Kaya hoon, aapki dukaan ki munim.", "नमस्ते, मैं काया हूँ, आपकी दुकान की मुनीम।", "Namaste, I'm Kaya, your shop's munim."},
