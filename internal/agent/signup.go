@@ -134,8 +134,8 @@ func (s *signups) unwait(phone, key string) {
 }
 
 // StartSignup makes a 6-digit code for phone. Sending it to Kaya from that number on WhatsApp signs
-// in, or signs up a new shop. A number keeps its last few codes, so someone starting sign-ups for
-// another person's number cannot cancel the one that person is about to send.
+// in, or signs up a new shop. A number keeps its last few codes, which makes it harder for someone
+// starting sign-ups for another person's number to cancel the one that person is about to send.
 func (a *Agent) StartSignup(phone string, now time.Time) (*SignupStart, error) {
 	return a.StartSignupIn(phone, "", now)
 }
