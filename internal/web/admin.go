@@ -280,19 +280,20 @@ func (s *Server) adminLogout(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
-// audit writes an admin audit line and shows it on open admin pages. A failed write is logged, not
-// returned, so it never undoes the action it describes.
-func (s *Server) audit(r *http.Request, action string, shopID *int64, detail any) {
+// audit writes an admin audit line, shows it on open admin pages and reports whether it was written.
+// A failed write is logged and reported, never undoing the action it describes.
+func (s *Server) audit(r *http.Request, action string, shopID *int64, detail any) bool {
 	if s.Store == nil {
-		return
+		return false
 	}
 	entry, err := s.Store.Audit(context.WithoutCancel(r.Context()), action, shopID, detail, actor(r))
 	if err != nil {
 		s.Log.Error("admin audit", "action", action, "err", err)
-		return
+		return false
 	}
 	raw, _ := json.Marshal(map[string]any{"type": "admin_audit", "entry": entry})
 	s.adminBroadcast(string(raw))
+	return true
 }
 
 func (s *Server) adminShops(w http.ResponseWriter, r *http.Request) {
@@ -353,7 +354,7 @@ func (s *Server) adminShopAction(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		detail["result"] = "error"
 	}
-	s.audit(r, act.audit, &id, detail)
+	audited := s.audit(r, act.audit, &id, detail)
 	switch {
 	case errors.Is(err, store.ErrDemoShop):
 		fail(w, http.StatusConflict, "demo_shop", "the demo shop is never billed")
@@ -363,7 +364,7 @@ func (s *Server) adminShopAction(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusInternalServerError, "db", err.Error())
 	default:
 		s.Notify(id)
-		writeJSON(w, http.StatusOK, map[string]any{"shop": after})
+		writeJSON(w, http.StatusOK, map[string]any{"shop": after, "audited": audited})
 	}
 }
 
