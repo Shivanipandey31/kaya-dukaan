@@ -109,6 +109,17 @@ test("the owner adds an email from the menu and signs in with it elsewhere", { s
   await page.waitForFunction(() => document.querySelector("#emailPop").hidden, { timeout: WAIT });
   assert.equal((await page.evaluate(() => fetch("/api/me").then((r) => r.json()))).email, added);
   assert.equal(await page.$eval("#emailItem", (e) => e.textContent), "Change email");
+  await page.click('#langs [data-lang="hi-IN"]');
+  await page.waitForFunction(() => document.documentElement.lang === "hi", { timeout: WAIT });
+  assert.equal(await page.$eval("#emailItem", (e) => e.textContent), "ईमेल बदलें");
+  await page.click("#menuBtn");
+  await page.click("#emailItem");
+  await page.waitForSelector("#addEmail", { timeout: WAIT });
+  assert.equal(await page.$eval("#emailPop h2", (e) => e.textContent), "ईमेल बदलें");
+  assert.match(await page.$eval("#emailPop form button", (e) => e.textContent), /कोड भेजिए/);
+  await page.click("#emailPop [data-close]");
+  await page.click('#langs [data-lang="en-IN"]');
+  await page.waitForFunction(() => document.documentElement.lang === "en", { timeout: WAIT });
   await page.evaluate(() => { S.me.email = ""; applyLogin(); });
   assert.equal(await page.$eval("#emailItem", (e) => e.textContent), "Add email");
   await page.browserContext().close();
