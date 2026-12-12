@@ -38,6 +38,8 @@ services:
       DEMO_DISTRIBUTOR_PHONE: ${DEMO_DISTRIBUTOR_PHONE:-}
       DEMO_CUSTOMER_PHONE: ${DEMO_CUSTOMER_PHONE:-}
       SUMMARY_TIME: ${SUMMARY_TIME:-21:00}
+      TRIAL_PERIOD: ${TRIAL_PERIOD:-30d}
+      GRACE_PERIOD: ${GRACE_PERIOD:-7d}
     depends_on:
       db:
         condition: service_healthy
