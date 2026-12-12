@@ -250,9 +250,15 @@ func TestMarkPaidExtendsFromTheEndOfPaidTime(t *testing.T) {
 	if b := r.billing(); b.Status != billing.Due {
 		t.Fatalf("billing %+v, want due", b)
 	}
+	var before, after time.Time
+	r.must(r.pool.QueryRow(ctx, `SELECT paid_until FROM shops WHERE id = $1`, r.shop).Scan(&before))
 	r.must(r.st.MarkPaid(ctx, r.shop, 30*24*time.Hour))
 	if b := r.billing(); b.Status != billing.Active || b.DaysLeft != 27 {
 		t.Fatalf("paying 3 days into the grace gave %+v, want 27 days: the grace is not free", b)
+	}
+	r.must(r.pool.QueryRow(ctx, `SELECT paid_until FROM shops WHERE id = $1`, r.shop).Scan(&after))
+	if got := after.Sub(before); got != 30*24*time.Hour {
+		t.Fatalf("paying in the grace moved paid_until by %s, want exactly 30 days", got)
 	}
 	r.must(r.st.MakeSuspended(ctx, r.shop))
 	r.must(r.st.MarkPaid(ctx, r.shop, 10*24*time.Hour))
