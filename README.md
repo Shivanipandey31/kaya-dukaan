@@ -253,7 +253,7 @@ Amounts are whole rupees (`BIGINT`, no paise). Every `shop_id` is `NOT NULL` wit
 | `name` | `TEXT` | not null, default `''` | Shop name, saved as soon as setup hears it. |
 | `owner_name` | `TEXT` | not null, default `''` | What to call the owner ("Sharma ji"). Empty when skipped. |
 | `phone` | `TEXT` | `UNIQUE`, nullable | The owner's WhatsApp number. A shop made from the dashboard gets a `web-…` placeholder, which the daily WhatsApp summary skips. The seeded demo shop has none until `WHATSAPP_OWNER_PHONE` attaches a number. |
-| `lang` | `TEXT` | not null, default `'hi'` | Reply language code, like `hi` (Hindi and Hinglish) or `en`. |
+| `lang` | `TEXT` | not null, default `'hi'` | Reply language code, like `hi` (Hindi and Hinglish), `en`, `kn` or `ta`. |
 | `onboarded` | `BOOLEAN` | not null, default `false` | Set once setup is done. |
 | `paused` | `BOOLEAN` | not null, default `false` | "Ruk jao" sets it, "Chalu karo" clears it. |
 | `is_demo` | `BOOLEAN` | not null, default `false` | The seeded demo shop. A demo reset deletes and reseeds it. |
@@ -414,7 +414,7 @@ Index `entries_shop_customer` on `(shop_id, customer_id, created_at DESC)`.
 | `role` | `TEXT` | not null, `CHECK` in (`owner`, `kaya`) | Who said it. |
 | `text` | `TEXT` | not null | What was shown. |
 | `speak` | `TEXT` | not null, default `''` | What Kaya spoke aloud. |
-| `lang` | `TEXT` | not null, default `'hi'` | Language of the line. |
+| `lang` | `TEXT` | not null, default `'hi'` | Language of the line. Can be `''` on an owner's line, for example one from WhatsApp. |
 | `audio_id` | `BIGINT` | FK `audio`, set null | The owner's voice note. |
 | `source` | `TEXT` | not null, default `'web'` | `web`, `typed`, `tap` or `whatsapp` as for entries, or `scheduled` for the daily summary (the 9 pm job or **Play today's summary**). |
 | `meta` | `JSONB` | not null, default `{}` | Kaya's card, options and the understood intent, so short follow-ups ("aur cheeni?") can carry on. |
