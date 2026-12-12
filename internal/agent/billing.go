@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -13,15 +14,20 @@ import (
 // ErrSuspended is returned for work Kaya does on her own, like the daily summary, for a suspended shop.
 var ErrSuspended = errors.New("shop is suspended")
 
-// SuspendedReply is the off line, ready to send, when the shop is suspended, and nil otherwise.
-// Voice paths call it first so a suspended shop costs no speech to text or spoken reply.
-func (a *Agent) SuspendedReply(ctx context.Context, shop *store.Shop, lang string) *Reply {
+// SuspendedReply is the off line, ready to send and kept in the chat, when the shop is suspended,
+// and nil otherwise. Voice paths call it first so a suspended shop costs no speech to text.
+func (a *Agent) SuspendedReply(ctx context.Context, shop *store.Shop, lang, source string) (*Reply, error) {
 	if shop.Billing.Status != billing.Suspended {
-		return nil
+		return nil, nil
 	}
 	r := suspendedLine(lang)
 	a.finish(ctx, r)
-	return r
+	meta, _ := json.Marshal(map[string]any{"card": r.Card})
+	if _, err := a.Store.AddMessage(ctx, shop.ID, store.Message{Role: "kaya", Text: r.Text, Speak: r.Speak, Lang: r.Lang, Source: source, Meta: meta}); err != nil {
+		return nil, err
+	}
+	a.changed(shop.ID)
+	return r, nil
 }
 
 // suspendedLine is only ever Hindi or English, so it never costs a translation.
