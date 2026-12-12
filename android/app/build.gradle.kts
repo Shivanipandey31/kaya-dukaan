@@ -6,7 +6,7 @@ plugins {
 }
 
 val serverUrl = providers.gradleProperty("kaya.serverUrl").getOrElse("http://10.0.2.2:3000")
-val sessionsApi = providers.gradleProperty("kaya.sessionsApi").getOrElse("false").toBoolean()
+val sessionsApi = providers.gradleProperty("kaya.sessionsApi").getOrElse("true").toBoolean()
 
 android {
     namespace = "com.kayadukaan.app"
