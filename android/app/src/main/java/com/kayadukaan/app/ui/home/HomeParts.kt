@@ -57,7 +57,7 @@ import com.kayadukaan.app.data.api.Message
 import com.kayadukaan.app.data.api.Shop
 import com.kayadukaan.app.ui.theme.LocalLedgerColors
 import com.kayadukaan.app.ui.theme.MoneyStyle
-import com.kayadukaan.app.ui.theme.SaffronGradient
+import com.kayadukaan.app.ui.theme.KayaBrush
 import com.kayadukaan.app.util.ago
 import com.kayadukaan.app.util.rupees
 
@@ -67,7 +67,7 @@ fun HomeHeader(shop: Shop?, live: Boolean, onSettings: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
-            .background(SaffronGradient)
+            .background(KayaBrush.Button)
             .statusBarsPadding()
             .padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 56.dp),
     ) {

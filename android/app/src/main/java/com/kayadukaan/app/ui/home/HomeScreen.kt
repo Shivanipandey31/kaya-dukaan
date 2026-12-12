@@ -90,7 +90,7 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kayadukaan.app.R
 import com.kayadukaan.app.data.api.Reply
-import com.kayadukaan.app.ui.theme.SaffronGradient
+import com.kayadukaan.app.ui.theme.KayaBrush
 import com.kayadukaan.app.util.Lang
 import com.kayadukaan.app.util.Recorder
 import kotlinx.coroutines.launch
@@ -318,7 +318,7 @@ private fun ReplyPanel(busy: Boolean, pending: String?, reply: Reply?, onOption:
                     Modifier
                         .size(36.dp)
                         .clip(CircleShape)
-                        .background(SaffronGradient),
+                        .background(KayaBrush.Button),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(Icons.Filled.Mic, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
@@ -430,7 +430,7 @@ private fun MicButton(recording: Boolean, busy: Boolean, onClick: () -> Unit) {
             modifier = Modifier
                 .size(56.dp)
                 .clip(CircleShape)
-                .background(if (recording || busy) SolidColor(Color.Transparent) else SaffronGradient),
+                .background(if (recording || busy) SolidColor(Color.Transparent) else KayaBrush.Button),
             colors = androidx.compose.material3.IconButtonDefaults.filledIconButtonColors(
                 containerColor = if (recording) MaterialTheme.colorScheme.error else Color.Transparent,
                 contentColor = Color.White,

@@ -71,8 +71,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kayadukaan.app.R
-import com.kayadukaan.app.ui.theme.KayaColors
-import com.kayadukaan.app.ui.theme.SaffronGradient
+import com.kayadukaan.app.ui.theme.Kaya
+import com.kayadukaan.app.ui.theme.KayaBrush
 import com.kayadukaan.app.util.mmss
 
 @Composable
@@ -105,7 +105,7 @@ fun LoginScreen(vm: LoginViewModel, onSignedIn: () -> Unit) {
             modifier = Modifier
                 .size(64.dp)
                 .clip(CircleShape)
-                .background(SaffronGradient),
+                .background(KayaBrush.Button),
             contentAlignment = Alignment.Center,
         ) {
             Icon(Icons.Filled.Mic, contentDescription = null, tint = Color.White, modifier = Modifier.size(32.dp))
@@ -202,7 +202,7 @@ private fun PhoneStep(s: LoginState.EnterPhone, onChange: (String) -> Unit, onSu
         Button(
             onClick = onSubmit,
             enabled = !s.sending && s.phone.isNotBlank(),
-            colors = ButtonDefaults.buttonColors(containerColor = KayaColors.WhatsApp, contentColor = Color(0xFF06331A)),
+            colors = ButtonDefaults.buttonColors(containerColor = Kaya.WhatsApp, contentColor = Color(0xFF06331A)),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(58.dp),
@@ -293,7 +293,7 @@ private fun WaitingStep(s: LoginState.Waiting, noWhatsApp: Boolean, flow: LoginF
         Spacer(Modifier.height(20.dp))
         Button(
             onClick = flow::openWhatsAppAgain,
-            colors = ButtonDefaults.buttonColors(containerColor = KayaColors.WhatsApp, contentColor = Color(0xFF06331A)),
+            colors = ButtonDefaults.buttonColors(containerColor = Kaya.WhatsApp, contentColor = Color(0xFF06331A)),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(54.dp),
@@ -379,7 +379,7 @@ private fun VerifiedStep() {
         Icon(
             Icons.Filled.CheckCircle,
             contentDescription = null,
-            tint = KayaColors.Payment,
+            tint = Kaya.Brand,
             modifier = Modifier.size(88.dp),
         )
         Spacer(Modifier.height(16.dp))

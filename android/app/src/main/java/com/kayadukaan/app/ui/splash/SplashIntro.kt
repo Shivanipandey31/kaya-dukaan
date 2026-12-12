@@ -45,8 +45,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kayadukaan.app.R
-import com.kayadukaan.app.ui.theme.KayaColors
-import com.kayadukaan.app.ui.theme.SaffronGradient
+import com.kayadukaan.app.ui.theme.Kaya
+import com.kayadukaan.app.ui.theme.KayaBrush
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -91,7 +91,7 @@ fun SplashIntro(short: Boolean, onDone: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(SaffronGradient)
+            .background(KayaBrush.Button)
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { done() },
         contentAlignment = Alignment.Center,
     ) {
@@ -196,7 +196,7 @@ private fun VoiceStage(ms: Float) {
             for (i in 0 until 3) {
                 val ly = tl.y + ph * (0.22f + i * 0.14f)
                 drawLine(
-                    color = KayaColors.Saffron.copy(alpha = 0.35f * page),
+                    color = Kaya.HaldiGlow.copy(alpha = 0.35f * page),
                     start = Offset(tl.x + pw * 0.16f, ly),
                     end = Offset(tl.x + pw * (if (i == 2) 0.6f else 0.84f), ly),
                     strokeWidth = 3.dp.toPx(),
@@ -207,7 +207,7 @@ private fun VoiceStage(ms: Float) {
             if (tick > 0f) {
                 val tc = Offset(c.x, tl.y + ph * 0.72f)
                 val tr = pw * 0.17f
-                drawCircle(KayaColors.Payment.copy(alpha = page), radius = tr, center = tc)
+                drawCircle(Kaya.Brand.copy(alpha = page), radius = tr, center = tc)
                 val path = Path().apply {
                     moveTo(tc.x - tr * 0.45f, tc.y + tr * 0.02f)
                     lineTo(tc.x - tr * 0.1f, tc.y + tr * 0.36f)
