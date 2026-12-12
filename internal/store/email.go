@@ -200,11 +200,33 @@ RETURNING `+memberCols, sh.ID, phone, email))
 }
 
 // SetMemberEmail saves a verified email on the shop's owner. ErrEmailTaken when another current
-// member signs in with it; ErrNotFound when memberID is not this shop's current owner.
+// member signs in with it; ErrNotFound when memberID is not this shop's current owner. An email
+// held only by a shop it made that was never set up, as when the owner tried email sign-in before
+// adding it, moves here: the owner proved the inbox is theirs, and that shop has nothing in it.
 func (s *Store) SetMemberEmail(ctx context.Context, shopID, memberID int64, email string) error {
-	err := changed(s.shop(shopID).exec(ctx, `UPDATE shop_members SET email = $3
+	set := func() error {
+		return changed(s.shop(shopID).exec(ctx, `UPDATE shop_members SET email = $3
 WHERE id = $2 AND shop_id = $1 AND role = 'owner' AND removed_at IS NULL`, shopID, memberID, email))
-	if uniqueViolation(err) {
+	}
+	err := set()
+	if !uniqueViolation(err) {
+		return err
+	}
+	var freed int64
+	err = s.inSystem(ctx, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE shop_members m SET email = NULL FROM shops s
+WHERE m.email = $1 AND m.removed_at IS NULL AND m.role = 'owner' AND m.shop_id = s.id AND s.id <> $2
+AND NOT s.onboarded AND left(s.phone, length($3)) = $3`, email, shopID, WebPhonePrefix)
+		freed = tag.RowsAffected()
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	if freed == 0 {
+		return ErrEmailTaken
+	}
+	if err = set(); uniqueViolation(err) {
 		return ErrEmailTaken
 	}
 	return err
