@@ -2,6 +2,7 @@ package db_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math/rand"
 	"net/url"
@@ -9,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/dhananjay6561/kaya-dukaan/internal/db"
@@ -21,7 +24,7 @@ func policies(t *testing.T, pool *pgxpool.Pool) int {
 	var n int
 	if err := pool.QueryRow(context.Background(), `
 SELECT count(*) FROM pg_policies p JOIN pg_class c ON c.relname = p.tablename
-WHERE p.schemaname = current_schema() AND p.policyname = 'shop_isolation' AND c.relrowsecurity AND c.relforcerowsecurity`).Scan(&n); err != nil {
+WHERE p.schemaname = current_schema() AND p.policyname IN ('shop_isolation', 'system_access') AND c.relrowsecurity AND c.relforcerowsecurity`).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
 	return n
@@ -32,8 +35,8 @@ func TestMigrateTwice(t *testing.T) {
 	if err := db.Migrate(context.Background(), pool); err != nil {
 		t.Fatal(err)
 	}
-	if n := policies(t, pool); n != 12 {
-		t.Fatalf("%d tables have the shop policy, want 12", n)
+	if n := policies(t, pool); n != 24 {
+		t.Fatalf("%d shop policies, want 24", n)
 	}
 }
 
@@ -58,8 +61,8 @@ SELECT min(shop_id), max(shop_id) FROM c`).Scan(&a, &b); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if n := policies(t, pool); n != 12 {
-		t.Fatalf("%d tables have the shop policy, want 12", n)
+	if n := policies(t, pool); n != 24 {
+		t.Fatalf("%d shop policies, want 24", n)
 	}
 	st := store.New(pool)
 	for _, shop := range []int64{a, b} {
@@ -70,15 +73,21 @@ SELECT min(shop_id), max(shop_id) FROM c`).Scan(&a, &b); err != nil {
 	}
 }
 
-// TestMigrateAsOwnerNotSuperuser runs the app as a plain database owner, as a managed Postgres would.
-// Without membership in the two roles Migrate must stop with a clear error; with it, the shop
-// tables work through the store and the owner's own unscoped queries see nothing.
-func TestMigrateAsOwnerNotSuperuser(t *testing.T) {
+type owner struct {
+	name  string
+	url   string
+	pool  *pgxpool.Pool
+	admin *pgxpool.Pool
+}
+
+// newOwner makes a login role that is not a superuser and a database it owns, as a managed Postgres
+// would give the app, and drops both (and the database's roles) afterwards.
+func newOwner(t *testing.T, attrs string) *owner {
+	t.Helper()
 	admin := os.Getenv("KD_TEST_DB")
 	if admin == "" {
 		t.Skip("set KD_TEST_DB to run tests against Postgres")
 	}
-	dbtest.New(t)
 	ctx := context.Background()
 	adminPool, err := pgxpool.New(ctx, admin)
 	if err != nil {
@@ -89,11 +98,11 @@ func TestMigrateAsOwnerNotSuperuser(t *testing.T) {
 	if err := adminPool.QueryRow(ctx, `SELECT rolsuper FROM pg_roles WHERE rolname = current_user`).Scan(&super); err != nil || !super {
 		t.Skip("KD_TEST_DB is not a superuser")
 	}
-	owner := fmt.Sprintf("kd_owner_%d", rand.Int63())
-	app, system := db.Roles(owner)
+	name := fmt.Sprintf("kd_owner_%d", rand.Int63())
+	app, system := db.Roles(name)
 	for _, q := range []string{
-		`CREATE ROLE ` + owner + ` LOGIN CREATEROLE PASSWORD 'owner'`,
-		`CREATE DATABASE ` + owner + ` OWNER ` + owner,
+		`CREATE ROLE ` + name + ` LOGIN ` + attrs + ` PASSWORD 'owner'`,
+		`CREATE DATABASE ` + name + ` OWNER ` + name,
 	} {
 		if _, err := adminPool.Exec(ctx, q); err != nil {
 			t.Fatal(err)
@@ -103,8 +112,8 @@ func TestMigrateAsOwnerNotSuperuser(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	u.User = url.UserPassword(owner, "owner")
-	u.Path = "/" + owner
+	u.User = url.UserPassword(name, "owner")
+	u.Path = "/" + name
 	pool, err := pgxpool.New(ctx, u.String())
 	if err != nil {
 		t.Fatal(err)
@@ -112,35 +121,24 @@ func TestMigrateAsOwnerNotSuperuser(t *testing.T) {
 	t.Cleanup(func() {
 		pool.Close()
 		for _, q := range []string{
-			`DROP DATABASE IF EXISTS ` + owner + ` WITH (FORCE)`,
-			`DROP OWNED BY ` + owner,
-			`DROP ROLE IF EXISTS ` + owner,
+			`DROP DATABASE IF EXISTS ` + name + ` WITH (FORCE)`,
 			`DROP ROLE IF EXISTS ` + app + `, ` + system,
+			`DROP OWNED BY ` + name,
+			`DROP ROLE IF EXISTS ` + name,
 		} {
 			if _, err := adminPool.Exec(context.Background(), q); err != nil {
 				t.Log(q, err)
 			}
 		}
 	})
+	return &owner{name: name, url: u.String(), pool: pool, admin: adminPool}
+}
 
-	if _, err := adminPool.Exec(ctx, `CREATE ROLE `+app+` NOLOGIN; CREATE ROLE `+system+` NOLOGIN`); err != nil {
-		t.Fatal(err)
-	}
-	err = db.Migrate(ctx, pool)
-	if err == nil || !strings.Contains(err.Error(), app+" and "+system) {
-		t.Fatalf("migrate as a non-member owner: %v", err)
-	}
-	t.Log(err)
-	if _, err := adminPool.Exec(ctx, `GRANT `+app+`, `+system+` TO `+owner+` WITH INHERIT FALSE`); err != nil {
-		t.Fatal(err)
-	}
-	for range 2 {
-		if err := db.Migrate(ctx, pool); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	st := store.New(pool)
+// works checks the store runs on the owner's database while the owner's own unscoped queries see nothing.
+func (o *owner) works(t *testing.T) {
+	t.Helper()
+	ctx := context.Background()
+	st := store.New(o.pool)
 	shop, err := st.CreateShop(ctx, "+913")
 	if err != nil {
 		t.Fatal(err)
@@ -152,7 +150,91 @@ func TestMigrateAsOwnerNotSuperuser(t *testing.T) {
 		t.Fatalf("%d customers, err %v", len(list), err)
 	}
 	var n int
-	if err := pool.QueryRow(ctx, `SELECT count(*) FROM customers`).Scan(&n); err != nil || n != 0 {
+	if err := o.pool.QueryRow(ctx, `SELECT count(*) FROM customers`).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("the owner's unscoped query saw %d customers (err %v)", n, err)
+	}
+}
+
+func TestMigrateAsCreateRoleOwner(t *testing.T) {
+	o := newOwner(t, "CREATEROLE")
+	for range 2 {
+		if err := db.Migrate(context.Background(), o.pool); err != nil {
+			t.Fatal(err)
+		}
+	}
+	o.works(t)
+}
+
+func TestMigrateWithoutTheRoles(t *testing.T) {
+	ctx := context.Background()
+	o := newOwner(t, "")
+	app, system := db.Roles(o.name)
+	err := db.Migrate(ctx, o.pool)
+	if err == nil || !strings.Contains(err.Error(), "needs the roles "+app+" and "+system) {
+		t.Fatalf("migrate with no roles and no CREATEROLE: %v", err)
+	}
+	t.Log(err)
+	if _, err := o.admin.Exec(ctx, `CREATE ROLE `+app+` NOLOGIN; CREATE ROLE `+system+` NOLOGIN`); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Migrate(ctx, o.pool); err == nil {
+		t.Fatal("migrate passed while the owner is not a member of the roles")
+	}
+	if _, err := o.admin.Exec(ctx, `GRANT `+app+`, `+system+` TO `+o.name+` WITH INHERIT FALSE`); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Migrate(ctx, o.pool); err != nil {
+		t.Fatal(err)
+	}
+	o.works(t)
+}
+
+func TestMigrateRefusesAnInheritedSystemRole(t *testing.T) {
+	ctx := context.Background()
+	o := newOwner(t, "")
+	app, system := db.Roles(o.name)
+	if _, err := o.admin.Exec(ctx, `CREATE ROLE `+app+` NOLOGIN; CREATE ROLE `+system+` NOLOGIN; GRANT `+app+`, `+system+` TO `+o.name); err != nil {
+		t.Fatal(err)
+	}
+	err := db.Migrate(ctx, o.pool)
+	if err == nil || !strings.Contains(err.Error(), "inherits "+system) {
+		t.Fatalf("migrate with an inherited system role: %v", err)
+	}
+}
+
+func TestTwoDatabasesStayApart(t *testing.T) {
+	ctx := context.Background()
+	one, two := newOwner(t, "CREATEROLE"), newOwner(t, "CREATEROLE")
+	for _, o := range []*owner{one, two} {
+		if err := db.Migrate(ctx, o.pool); err != nil {
+			t.Fatal(err)
+		}
+		o.works(t)
+	}
+
+	u, err := url.Parse(one.url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.Path = "/" + two.name
+	conn, err := pgx.Connect(ctx, u.String())
+	if err == nil {
+		_ = conn.Close(ctx)
+		t.Fatalf("%s connected to %s", one.name, two.name)
+	}
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != "42501" {
+		t.Fatalf("%s connecting to %s: %v", one.name, two.name, err)
+	}
+
+	app, system := db.Roles(two.name)
+	for _, role := range []string{app, system} {
+		err := pgx.BeginFunc(ctx, one.pool, func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, "SET LOCAL ROLE "+pgx.Identifier{role}.Sanitize())
+			return err
+		})
+		if !errors.As(err, &pgErr) || pgErr.Code != "42501" {
+			t.Errorf("%s switching to %s: %v", one.name, role, err)
+		}
 	}
 }
