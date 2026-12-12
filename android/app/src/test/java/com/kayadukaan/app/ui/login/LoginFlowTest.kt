@@ -3,6 +3,7 @@ package com.kayadukaan.app.ui.login
 import com.kayadukaan.app.data.api.ApiError
 import com.kayadukaan.app.data.api.Outcome
 import com.kayadukaan.app.data.api.StatusResponse
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
@@ -222,5 +223,40 @@ class LoginFlowTest {
         waiting(f)
         f.restart(LoginError.Server)
         assertEquals(LoginState.EnterPhone("9812345678", LoginError.Server), f.state.value)
+    }
+
+    @Test
+    fun checkNowWaitsForTheStatusCallInFlight() = runTest {
+        val f = flow()
+        waiting(f)
+        val gate = CompletableDeferred<Unit>()
+        auth.gate = gate
+        advanceTimeBy(2_001)
+        assertEquals(1, auth.polls.size)
+        f.checkNow()
+        runCurrent()
+        assertEquals("no second call while one is open", 1, auth.polls.size)
+        val first = StatusResponse(StatusResponse.VERIFIED, shopId = 7, memberId = 3, role = "owner", session = "s1", signedIn = true)
+        auth.status = Outcome.Ok(first)
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals(LoginState.Verified("9812345678", first), f.state.value)
+        assertEquals("the waiting check sees it is over", 1, auth.polls.size)
+    }
+
+    @Test
+    fun restartAfterVerifiedKeepsThePhone() = runTest {
+        val f = flow()
+        waiting(f)
+        auth.status = Outcome.Ok(StatusResponse(StatusResponse.VERIFIED, shopId = 7, memberId = 3, role = "owner"))
+        advanceTimeBy(2_001)
+        assertTrue(f.state.value is LoginState.Verified)
+        f.restart(LoginError.NoSession)
+        assertEquals(LoginState.EnterPhone("9812345678", LoginError.NoSession), f.state.value)
+    }
+
+    @Test
+    fun noSessionMapsToItsOwnMessage() {
+        assertEquals(LoginError.NoSession, ApiError(0, ApiError.NO_SESSION).toLoginError())
     }
 }

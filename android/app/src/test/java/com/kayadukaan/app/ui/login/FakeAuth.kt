@@ -4,12 +4,16 @@ import com.kayadukaan.app.data.api.Outcome
 import com.kayadukaan.app.data.api.StartResponse
 import com.kayadukaan.app.data.api.StatusResponse
 import com.kayadukaan.app.data.auth.AuthRepository
+import kotlinx.coroutines.CompletableDeferred
 
 class FakeAuth : AuthRepository {
     val starts = mutableListOf<Pair<String, String>>()
     val polls = mutableListOf<String>()
     var startResults = ArrayDeque<Outcome<StartResponse>>()
     var status: Outcome<StatusResponse> = Outcome.Ok(StatusResponse(StatusResponse.WAITING))
+
+    /** When set, status calls wait for it, so a test can hold one in flight. */
+    var gate: CompletableDeferred<Unit>? = null
 
     override suspend fun start(phone: String, lang: String): Outcome<StartResponse> {
         starts += phone to lang
@@ -18,6 +22,7 @@ class FakeAuth : AuthRepository {
 
     override suspend fun status(token: String): Outcome<StatusResponse> {
         polls += token
+        gate?.await()
         return status
     }
 
