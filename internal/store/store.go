@@ -25,6 +25,7 @@ type Shop struct {
 	Onboarded bool   `json:"onboarded"`
 	Paused    bool   `json:"paused"`
 	IsDemo    bool   `json:"is_demo"`
+	OwnerName string `json:"owner_name"`
 }
 
 type Customer struct {
@@ -118,11 +119,11 @@ type Pending struct {
 	Payload json.RawMessage `json:"payload"`
 }
 
-const shopCols = `id, name, COALESCE(phone, ''), lang, onboarded, paused, is_demo`
+const shopCols = `id, name, COALESCE(phone, ''), lang, onboarded, paused, is_demo, owner_name`
 
 func scanShop(row pgx.Row) (*Shop, error) {
 	var s Shop
-	if err := row.Scan(&s.ID, &s.Name, &s.Phone, &s.Lang, &s.Onboarded, &s.Paused, &s.IsDemo); err != nil {
+	if err := row.Scan(&s.ID, &s.Name, &s.Phone, &s.Lang, &s.Onboarded, &s.Paused, &s.IsDemo, &s.OwnerName); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, nil
 		}
