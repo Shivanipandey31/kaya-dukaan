@@ -416,3 +416,19 @@ func TestRightEmailCodesDoNotCountAsTries(t *testing.T) {
 		}
 	}
 }
+
+func TestEmailCodesStopAtTheDailyLimit(t *testing.T) {
+	s, url, _, fm := emailServer(t)
+	s.MailPerDay = 2
+	for i := range 2 {
+		if resp, out := call(t, "POST", url+"/api/auth/email/start", fmt.Sprintf(`{"email":"shop%d@example.com"}`, i), "", nil, ""); resp.StatusCode != http.StatusOK {
+			t.Fatalf("code %d: %d %v", i+1, resp.StatusCode, out)
+		}
+	}
+	if resp, out := call(t, "POST", url+"/api/auth/email/start", `{"email":"shop9@example.com"}`, "", nil, ""); resp.StatusCode != http.StatusServiceUnavailable || out["error"] != "mail_busy" {
+		t.Fatalf("past the daily limit: %d %v", resp.StatusCode, out)
+	}
+	if fm.count() != 2 {
+		t.Fatalf("%d emails sent, want 2", fm.count())
+	}
+}
