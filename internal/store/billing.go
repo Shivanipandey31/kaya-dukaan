@@ -59,9 +59,14 @@ WHERE id = $1`, shopID, d.Seconds(), grace)
 	return tx.Commit(ctx)
 }
 
-// SetAdminPaused is the super admin's switch. No owner message can change it.
+// SetAdminPaused is the super admin's switch. No owner message can change it. Lifting it expires the
+// reminders the pause held, so no old balance goes out late.
 func (s *Store) SetAdminPaused(ctx context.Context, shopID int64, paused bool) error {
-	return s.updateShop(ctx, shopID, `UPDATE shops SET admin_paused = $2 WHERE id = $1`, paused)
+	return s.updateShop(ctx, shopID, `
+WITH held AS (
+  UPDATE reminders SET status = 'expired' WHERE shop_id = $1 AND status = 'approved' AND NOT $2
+    AND EXISTS (SELECT 1 FROM shops WHERE id = $1 AND admin_paused AND NOT is_demo))
+UPDATE shops SET admin_paused = $2 WHERE id = $1`, paused)
 }
 
 // MakeOverdue ends the paid time now, so the shop is due at once and suspended after the grace.
