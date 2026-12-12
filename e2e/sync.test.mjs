@@ -314,6 +314,24 @@ test("the ideas button is named in the chosen language", async () => {
   await page.close();
 });
 
+test("every interface language has the same lines as English", async () => {
+  const page = await openPage();
+  const missing = await page.evaluate(() => {
+    const en = Object.keys(T["en-IN"]);
+    const only = { langNote: ["kn-IN", "ta-IN"] };
+    const out = {};
+    for (const [lang, lines] of Object.entries(T)) {
+      const want = en.concat(Object.keys(only).filter((k) => only[k].includes(lang)));
+      const keys = Object.keys(lines);
+      const gaps = want.filter((k) => !keys.includes(k)).concat(keys.filter((k) => !want.includes(k)).map((k) => "extra " + k));
+      if (gaps.length) out[lang] = gaps;
+    }
+    return out;
+  });
+  assert.deepEqual(missing, {});
+  await page.close();
+});
+
 test("a browser without relative time formatting still shows the khata", async () => {
   await freshDemo();
   const page = await browser.newPage();
