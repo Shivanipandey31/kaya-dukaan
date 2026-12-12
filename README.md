@@ -666,9 +666,9 @@ With Firebase set up (`FCM_CREDENTIALS_FILE`, see [Settings](#️-settings)), th
 
 - **Registering.** After sign-in, and whenever Firebase gives the phone a new token, the app sends `POST /api/push/token` with `{"token": "...", "platform": "android"}` and its session (`Authorization: Bearer`). The token is kept for that session's shop (a `shop_id` in the body must be that shop, `403 not_your_shop` otherwise). `DELETE /api/push/token` forgets it; the app calls it on logout, and the server drops it anyway when the session ends. Both answer `204`, `401 login` without a live session, and `400` for a bad token or platform.
 - **What is sent.** Only to the owner's phones, in the shop's language (`hi`, `en`, `kn`, `ta`; Hindi for any other):
-  - the 9 pm summary: "आज का हिसाब तैयार है। देखने के लिए खोलिए।", or "… कुछ ग्राहकों का उधार 14 दिन से बाकी है।" on a day some customers have owed for 14 days. It goes on WhatsApp exactly as before, and when the owner is signed in on the app it also comes as a notification there; it is kept in the chat too.
-  - a helper's entry: "आपके हेल्पर ने खाते में एक एंट्री लिखी है।", at most once a minute per shop.
-- **What is not sent.** A notification never names a customer or an amount: a phone's lock screen shows it to anyone. It only says that something is waiting, and tapping it opens the app, which shows the rest after sign-in.
+  - the 9 pm summary, titled "📒 आज का हिसाब": "आज का हिसाब तैयार है। देखने के लिए खोलिए।", or "… ⏰ कुछ ग्राहकों का उधार 14 दिन से बाकी है।" on a day some customers have owed for 14 days. It goes on WhatsApp exactly as before, and when the owner is signed in on the app it also comes as a notification there; it is kept in the chat too.
+  - a helper's entry, titled "✍️ नई एंट्री": "आपके हेल्पर ने खाते में एक एंट्री लिखी है।", at most once a minute per shop.
+- **What is not sent.** A notification never names a customer or an amount: a phone's lock screen shows it to anyone. Like Kaya's chat, each title starts with an emoji. It only says that something is waiting, and tapping it opens the app, which shows the rest after sign-in.
 - **Sending.** Notifications wait in a queue of 1,024 and four workers send them, each with a 10-second timeout, so a slow Firebase never holds up a WhatsApp reply. A full queue drops a notification rather than wait. A token Firebase reports as `UNREGISTERED` or `NOT_FOUND` is deleted.
 
 ## 👥 Owner and helpers
