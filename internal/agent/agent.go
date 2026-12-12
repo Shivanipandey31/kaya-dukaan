@@ -254,15 +254,15 @@ func (a *Agent) respond(ctx context.Context, shop *store.Shop, in Input) (*Reply
 	if lang == "" || lang == "auto" {
 		lang = shop.Lang
 	}
+	if !a.allow(shop.ID, time.Now()) {
+		return say(lSlowDown, replyLang(lang, text)).with("limited", nil), nil
+	}
 	// A suspended shop gets one fixed line and nothing else; unlike the owner's pause, no word lifts it.
 	if shop.Billing.Status == billing.Suspended {
 		return say(lSuspended, replyLang(lang, text)).with("suspended", nil), nil
 	}
 	if text == "" || (in.STTConfidence >= 0 && in.STTConfidence < minHeard) {
 		return say(lUnclear, replyLang(lang, text)).with("unclear", map[string]any{"heard": text}), nil
-	}
-	if !a.allow(shop.ID, time.Now()) {
-		return say(lSlowDown, replyLang(lang, text)).with("limited", nil), nil
 	}
 	text, fits := nlu.CleanInput(text)
 	if !fits {
