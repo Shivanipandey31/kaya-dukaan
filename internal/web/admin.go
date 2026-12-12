@@ -1,0 +1,426 @@
+package web
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"net"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/dhananjay6561/kaya-dukaan/internal/store"
+)
+
+const (
+	adminCookie    = "kd_admin"
+	adminSession   = 12 * time.Hour
+	loginWindow    = 15 * time.Minute
+	loginFailLimit = 5
+	paidDays       = 30
+)
+
+const adminOff = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kaya Dukaan admin</title><p>Set <code>ADMIN_PASSWORD</code> to enable the admin page.</p>
+`
+
+type adminAction struct {
+	audit string
+	run   func(ctx context.Context, st *store.Store, shopID int64) error
+}
+
+var adminActions = map[string]adminAction{
+	"paid": {"mark_paid", func(ctx context.Context, st *store.Store, id int64) error {
+		return st.MarkPaid(ctx, id, paidDays*24*time.Hour)
+	}},
+	"overdue": {"make_overdue", func(ctx context.Context, st *store.Store, id int64) error { return st.MakeOverdue(ctx, id) }},
+	"suspend": {"make_suspended", func(ctx context.Context, st *store.Store, id int64) error { return st.MakeSuspended(ctx, id) }},
+	"pause":   {"admin_pause", func(ctx context.Context, st *store.Store, id int64) error { return st.SetAdminPaused(ctx, id, true) }},
+	"resume":  {"admin_resume", func(ctx context.Context, st *store.Store, id int64) error { return st.SetAdminPaused(ctx, id, false) }},
+}
+
+func (s *Server) adminRoutes(mux *http.ServeMux) {
+	if s.AdminPassword != "" && len(s.AdminKey) == 0 {
+		s.AdminKey = make([]byte, 32)
+		_, _ = rand.Read(s.AdminKey)
+	}
+	s.adminSubs = map[chan string]bool{}
+	s.adminDirty = map[int64]bool{}
+	s.loginFails = map[string][]time.Time{}
+	s.loggedOut = map[string]time.Time{}
+
+	mux.HandleFunc("GET /admin", s.adminPage)
+	mux.HandleFunc("GET /admin/", s.adminPage)
+	mux.HandleFunc("POST /api/admin/login", s.adminLogin)
+	mux.HandleFunc("POST /api/admin/logout", s.admin(s.adminLogout))
+	mux.HandleFunc("GET /api/admin/session", s.admin(func(w http.ResponseWriter, _ *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	}))
+	mux.HandleFunc("GET /api/admin/shops", s.admin(s.adminShops))
+	mux.HandleFunc("POST /api/admin/shops/{id}/{action}", s.admin(s.adminShopAction))
+	mux.HandleFunc("GET /api/admin/audit", s.admin(s.adminAudit))
+	mux.HandleFunc("GET /api/admin/events", s.admin(s.adminEvents))
+}
+
+func adminHeaders(w http.ResponseWriter) {
+	h := w.Header()
+	h.Set("Cache-Control", "no-store")
+	h.Set("X-Frame-Options", "DENY")
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Referrer-Policy", "no-referrer")
+	h.Set("Content-Security-Policy", "default-src 'self'; style-src 'self' https://fonts.googleapis.com; "+
+		"font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+}
+
+func (s *Server) adminPage(w http.ResponseWriter, r *http.Request) {
+	adminHeaders(w)
+	if s.AdminPassword == "" {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(adminOff))
+		return
+	}
+	name := strings.TrimPrefix(r.URL.Path, "/admin")
+	name = strings.TrimPrefix(name, "/")
+	if name == "" {
+		name = "admin.html"
+	}
+	if name != "admin.html" && name != "admin.css" && name != "admin.js" {
+		http.NotFound(w, r)
+		return
+	}
+	data, err := fs.ReadFile(static, "static/admin/"+name)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", map[string]string{
+		"admin.html": "text/html; charset=utf-8", "admin.css": "text/css; charset=utf-8", "admin.js": "text/javascript; charset=utf-8",
+	}[name])
+	_, _ = w.Write(data)
+}
+
+// sameOrigin is the CSRF check for state-changing admin calls: browsers send Sec-Fetch-Site, and
+// otherwise the Origin must name this host. A request with neither is refused.
+func sameOrigin(r *http.Request) bool {
+	if site := r.Header.Get("Sec-Fetch-Site"); site != "" {
+		return site == "same-origin"
+	}
+	u, err := url.Parse(r.Header.Get("Origin"))
+	return err == nil && u.Host != "" && u.Host == r.Host
+}
+
+func clientIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
+}
+
+func actor(r *http.Request) string { return "admin@" + clientIP(r) }
+
+func (s *Server) admin(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		if s.AdminPassword == "" {
+			fail(w, http.StatusNotFound, "admin_off", "set ADMIN_PASSWORD to enable the admin page")
+			return
+		}
+		if r.Method != http.MethodGet && !sameOrigin(r) {
+			fail(w, http.StatusForbidden, "cross_site", "admin changes must come from the admin page")
+			return
+		}
+		if !s.adminAuthed(r) {
+			fail(w, http.StatusUnauthorized, "login", "log in first")
+			return
+		}
+		h(w, r)
+	}
+}
+
+func (s *Server) adminMAC(exp, nonce string) string {
+	pw := sha256.Sum256([]byte(s.AdminPassword))
+	mac := hmac.New(sha256.New, s.AdminKey)
+	fmt.Fprintf(mac, "kd-admin|%s|%s|%x", exp, nonce, pw)
+	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+}
+
+// adminToken reads a session cookie as exp.nonce.mac. Changing ADMIN_PASSWORD ends every session.
+func (s *Server) adminToken(r *http.Request) (nonce string, ok bool) {
+	c, err := r.Cookie(adminCookie)
+	if err != nil {
+		return "", false
+	}
+	parts := strings.Split(c.Value, ".")
+	if len(parts) != 3 {
+		return "", false
+	}
+	if !hmac.Equal([]byte(parts[2]), []byte(s.adminMAC(parts[0], parts[1]))) {
+		return "", false
+	}
+	exp, err := strconv.ParseInt(parts[0], 10, 64)
+	if err != nil || time.Now().Unix() >= exp {
+		return "", false
+	}
+	return parts[1], true
+}
+
+func (s *Server) adminAuthed(r *http.Request) bool {
+	nonce, ok := s.adminToken(r)
+	if !ok {
+		return false
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, out := s.loggedOut[nonce]
+	return !out
+}
+
+func secure(r *http.Request) bool {
+	return r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
+}
+
+// loginBlocked reports how long this address must wait after too many failed logins.
+func (s *Server) loginBlocked(ip string, now time.Time) time.Duration {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for k, list := range s.loginFails {
+		kept := list[:0]
+		for _, at := range list {
+			if now.Sub(at) < loginWindow {
+				kept = append(kept, at)
+			}
+		}
+		if len(kept) == 0 {
+			delete(s.loginFails, k)
+		} else {
+			s.loginFails[k] = kept
+		}
+	}
+	if list := s.loginFails[ip]; len(list) >= loginFailLimit {
+		return loginWindow - now.Sub(list[0])
+	}
+	return 0
+}
+
+func (s *Server) adminLogin(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if s.AdminPassword == "" {
+		fail(w, http.StatusNotFound, "admin_off", "set ADMIN_PASSWORD to enable the admin page")
+		return
+	}
+	if !sameOrigin(r) {
+		fail(w, http.StatusForbidden, "cross_site", "log in from the admin page")
+		return
+	}
+	ip, now := clientIP(r), time.Now()
+	if wait := s.loginBlocked(ip, now); wait > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
+		fail(w, http.StatusTooManyRequests, "too_many", "too many wrong passwords, try again in a few minutes")
+		return
+	}
+	var body struct {
+		Password string `json:"password"`
+	}
+	_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&body)
+	got, want := sha256.Sum256([]byte(body.Password)), sha256.Sum256([]byte(s.AdminPassword))
+	if subtle.ConstantTimeCompare(got[:], want[:]) != 1 {
+		s.mu.Lock()
+		s.loginFails[ip] = append(s.loginFails[ip], now)
+		s.mu.Unlock()
+		s.audit(r, "login_failed", nil, nil)
+		fail(w, http.StatusUnauthorized, "wrong_password", "wrong password")
+		return
+	}
+	s.mu.Lock()
+	delete(s.loginFails, ip)
+	s.mu.Unlock()
+	nonceRaw := make([]byte, 16)
+	_, _ = rand.Read(nonceRaw)
+	exp, nonce := strconv.FormatInt(now.Add(adminSession).Unix(), 10), base64.RawURLEncoding.EncodeToString(nonceRaw)
+	http.SetCookie(w, &http.Cookie{
+		Name: adminCookie, Value: exp + "." + nonce + "." + s.adminMAC(exp, nonce), Path: "/",
+		MaxAge: int(adminSession.Seconds()), HttpOnly: true, Secure: secure(r), SameSite: http.SameSiteStrictMode,
+	})
+	s.audit(r, "login", nil, nil)
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func (s *Server) adminLogout(w http.ResponseWriter, r *http.Request) {
+	if nonce, ok := s.adminToken(r); ok {
+		now := time.Now()
+		s.mu.Lock()
+		for n, at := range s.loggedOut {
+			if now.Sub(at) > adminSession {
+				delete(s.loggedOut, n)
+			}
+		}
+		s.loggedOut[nonce] = now
+		s.mu.Unlock()
+	}
+	http.SetCookie(w, &http.Cookie{Name: adminCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: secure(r), SameSite: http.SameSiteStrictMode})
+	s.audit(r, "logout", nil, nil)
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// audit writes an admin audit line and shows it on open admin pages. A failed write is logged, not
+// returned, so it never undoes the action it describes.
+func (s *Server) audit(r *http.Request, action string, shopID *int64, detail any) {
+	if s.Store == nil {
+		return
+	}
+	entry, err := s.Store.Audit(context.WithoutCancel(r.Context()), action, shopID, detail, actor(r))
+	if err != nil {
+		s.Log.Error("admin audit", "action", action, "err", err)
+		return
+	}
+	raw, _ := json.Marshal(map[string]any{"type": "admin_audit", "entry": entry})
+	s.adminBroadcast(string(raw))
+}
+
+func (s *Server) adminShops(w http.ResponseWriter, r *http.Request) {
+	o, err := s.Store.AdminShops(r.Context())
+	if err != nil {
+		fail(w, http.StatusInternalServerError, "db", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, o)
+}
+
+func (s *Server) adminAudit(w http.ResponseWriter, r *http.Request) {
+	list, err := s.Store.AuditLog(r.Context(), 50)
+	if err != nil {
+		fail(w, http.StatusInternalServerError, "db", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, list)
+}
+
+func (s *Server) adminShopAction(w http.ResponseWriter, r *http.Request) {
+	act, ok := adminActions[r.PathValue("action")]
+	if !ok {
+		fail(w, http.StatusNotFound, "no_action", "unknown action")
+		return
+	}
+	id, ok := s.shopID(w, r)
+	if !ok {
+		return
+	}
+	ctx := r.Context()
+	before, err := s.Store.AdminShop(ctx, id)
+	if err != nil {
+		fail(w, http.StatusInternalServerError, "db", err.Error())
+		return
+	}
+	if before == nil {
+		fail(w, http.StatusNotFound, "no_shop", "shop not found")
+		return
+	}
+	err = act.run(ctx, s.Store, id)
+	after, _ := s.Store.AdminShop(ctx, id)
+	if after == nil {
+		after = before
+	}
+	detail := map[string]any{"result": "ok", "before": before.Billing.Status, "after": after.Billing.Status}
+	if after.Billing.PaidUntil != nil {
+		detail["paid_until"] = after.Billing.PaidUntil
+	}
+	if act.audit == "mark_paid" {
+		detail["days"] = paidDays
+	}
+	switch {
+	case errors.Is(err, store.ErrDemoShop):
+		detail["result"] = "refused: demo shop"
+	case errors.Is(err, store.ErrNotFound):
+		detail["result"] = "refused: not found"
+	case err != nil:
+		detail["result"] = "error"
+	}
+	s.audit(r, act.audit, &id, detail)
+	switch {
+	case errors.Is(err, store.ErrDemoShop):
+		fail(w, http.StatusConflict, "demo_shop", "the demo shop is never billed")
+	case errors.Is(err, store.ErrNotFound):
+		fail(w, http.StatusNotFound, "no_shop", "shop not found")
+	case err != nil:
+		fail(w, http.StatusInternalServerError, "db", err.Error())
+	default:
+		s.Notify(id)
+		writeJSON(w, http.StatusOK, map[string]any{"shop": after})
+	}
+}
+
+func (s *Server) adminBroadcast(msg string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for ch := range s.adminSubs {
+		select {
+		case ch <- msg:
+		default:
+		}
+	}
+}
+
+// adminChanged queues a shop's admin row to be sent to open admin pages. Changes that arrive while a
+// send is running are coalesced, so a burst of messages costs one query per shop.
+func (s *Server) adminChanged(shopID int64) {
+	s.mu.Lock()
+	if len(s.adminSubs) == 0 || s.Store == nil {
+		s.mu.Unlock()
+		return
+	}
+	s.adminDirty[shopID] = true
+	if s.adminBusy {
+		s.mu.Unlock()
+		return
+	}
+	s.adminBusy = true
+	s.mu.Unlock()
+	go s.flushAdmin()
+}
+
+func (s *Server) flushAdmin() {
+	for {
+		s.mu.Lock()
+		if len(s.adminDirty) == 0 {
+			s.adminBusy = false
+			s.mu.Unlock()
+			return
+		}
+		ids := make([]int64, 0, len(s.adminDirty))
+		for id := range s.adminDirty {
+			ids = append(ids, id)
+		}
+		clear(s.adminDirty)
+		s.mu.Unlock()
+		for _, id := range ids {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			row, err := s.Store.AdminShop(ctx, id)
+			cancel()
+			if err != nil {
+				s.Log.Warn("admin row", "shop", id, "err", err)
+				continue
+			}
+			msg := map[string]any{"type": "admin_shop", "shop": row}
+			if row == nil {
+				msg = map[string]any{"type": "admin_shop_gone", "shop_id": id}
+			}
+			raw, _ := json.Marshal(msg)
+			s.adminBroadcast(string(raw))
+		}
+	}
+}
+
+func (s *Server) adminEvents(w http.ResponseWriter, r *http.Request) {
+	s.stream(w, r, s.adminSubs, nil)
+}

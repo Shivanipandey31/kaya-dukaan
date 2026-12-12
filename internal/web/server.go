@@ -37,10 +37,19 @@ type Server struct {
 	Log    *slog.Logger
 	WAWant bool
 
+	// AdminPassword turns on /admin; AdminKey signs its session cookie (random per start when empty).
+	AdminPassword string
+	AdminKey      []byte
+
 	watchEvery time.Duration
 
-	mu   sync.Mutex
-	subs map[chan string]bool
+	mu         sync.Mutex
+	subs       map[chan string]bool
+	adminSubs  map[chan string]bool
+	adminDirty map[int64]bool
+	adminBusy  bool
+	loginFails map[string][]time.Time
+	loggedOut  map[string]time.Time
 }
 
 // WhatsApp is the linked WhatsApp device as the server and the daily summary use it.
@@ -76,6 +85,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/whatsapp/qr.png", s.qr)
 	mux.HandleFunc("POST /api/whatsapp/repair", s.repair)
 	mux.HandleFunc("POST /api/whatsapp/pair-code", s.pairCode)
+	s.adminRoutes(mux)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
 	return logRequests(s.Log, mux)
 }
@@ -93,6 +103,7 @@ func logRequests(log *slog.Logger, h http.Handler) http.Handler {
 // Notify tells every open dashboard that a shop changed.
 func (s *Server) Notify(shopID int64) {
 	s.broadcast(fmt.Sprintf(`{"type":"shop","shop_id":%d}`, shopID))
+	s.adminChanged(shopID)
 }
 
 func (s *Server) broadcast(msg string) {
@@ -480,6 +491,17 @@ func (s *Server) tts(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) events(w http.ResponseWriter, r *http.Request) {
+	var first []string
+	if s.WA != nil {
+		raw, _ := json.Marshal(map[string]any{"type": "whatsapp", "status": s.WA.Status()})
+		first = append(first, string(raw))
+	}
+	s.stream(w, r, s.subs, first)
+}
+
+// stream sends server-sent events from one set of subscribers: first, then a hello, then every
+// broadcast until the page goes away.
+func (s *Server) stream(w http.ResponseWriter, r *http.Request, subs map[chan string]bool, first []string) {
 	flusher, ok := w.(http.Flusher)
 	if !ok {
 		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
@@ -490,17 +512,16 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Connection", "keep-alive")
 	ch := make(chan string, 16)
 	s.mu.Lock()
-	s.subs[ch] = true
+	subs[ch] = true
 	s.mu.Unlock()
 	defer func() {
 		s.mu.Lock()
-		delete(s.subs, ch)
+		delete(subs, ch)
 		s.mu.Unlock()
 	}()
 	fmt.Fprint(w, "retry: 2000\n\n")
-	if s.WA != nil {
-		raw, _ := json.Marshal(map[string]any{"type": "whatsapp", "status": s.WA.Status()})
-		fmt.Fprintf(w, "data: %s\n\n", raw)
+	for _, m := range first {
+		fmt.Fprintf(w, "data: %s\n\n", m)
 	}
 	fmt.Fprint(w, "data: {\"type\":\"hello\"}\n\n")
 	flusher.Flush()
