@@ -5,11 +5,15 @@
 
 const T = {
   hi: {
+    tag: "बोलो, लिख गया।",
+    perk1: "उधार, पेमेंट, स्टॉक: बस बोलकर लिखवाइए",
+    perk2: "WhatsApp पर भी, ऐप पर भी, एक ही खाता",
+    perk3: "रोज़ रात 9 बजे पूरा हिसाब",
     title: "अपनी दुकान में लॉगिन कीजिए",
     sub: "अपना WhatsApp नंबर डालिए। हम एक कोड देंगे, उसे काया को WhatsApp पर भेज दीजिए।",
     phoneLabel: "WhatsApp नंबर",
     send: "आगे बढ़िए",
-    free: "कोई SMS नहीं, कोई चार्ज नहीं।",
+    free: "जो WhatsApp आप रोज़ चलाते हैं, उसी से लॉगिन।",
     waitTitle: "अब काया को कोड भेजिए",
     waitSub: "नीचे का बटन दबाइए, WhatsApp खुलेगा और मैसेज लिखा मिलेगा। बस Send दबाइए।",
     openWa: "WhatsApp पर भेजिए",
@@ -28,11 +32,15 @@ const T = {
     left: (m, s) => `${m}:${String(s).padStart(2, "0")} बाकी`,
   },
   en: {
+    tag: "Say it. It's written.",
+    perk1: "Credit, payments, stock: just say it",
+    perk2: "One khata on WhatsApp, the app and the web",
+    perk3: "Your day's summary every night at 9",
     title: "Sign in to your shop",
     sub: "Enter your WhatsApp number. We'll give you a code; send it to Kaya on WhatsApp.",
     phoneLabel: "WhatsApp number",
     send: "Continue",
-    free: "No SMS, no charges.",
+    free: "Sign in with the WhatsApp you already use.",
     waitTitle: "Now send the code to Kaya",
     waitSub: "Tap the button: WhatsApp opens with the message ready. Just press Send.",
     openWa: "Send on WhatsApp",
