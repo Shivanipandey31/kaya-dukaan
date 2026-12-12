@@ -3,6 +3,7 @@
 </p>
 
 <p align="center">
+<a href="https://github.com/dhananjay6561/kaya-dukaan/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/dhananjay6561/kaya-dukaan/ci.yml?branch=main&style=flat-square&label=CI&labelColor=22211D" alt="CI"/></a>
 <img src="https://img.shields.io/badge/Go-1.26-00ADD8?style=flat-square&logo=go&logoColor=white&labelColor=22211D" alt="Go 1.26"/>
 <img src="https://img.shields.io/badge/PostgreSQL-16-4169E1?style=flat-square&logo=postgresql&logoColor=white&labelColor=22211D" alt="PostgreSQL 16"/>
 <img src="https://img.shields.io/badge/Docker_Compose-one_command-2496ED?style=flat-square&logo=docker&logoColor=white&labelColor=22211D" alt="Docker Compose: one command"/>
@@ -250,8 +251,20 @@ docs/              screenshot and README art
 go test -race ./...
 ```
 
+Add Postgres to also run the agent end to end against a real database. Each test creates and drops its own database:
+
+```bash
+KD_TEST_DB='postgres://postgres:pg@localhost:5432/postgres?sslmode=disable' go test -race ./...
+```
+
+Lint and vulnerability checks, as CI runs them:
+
+```bash
+gofmt -l . && go vet ./... && golangci-lint run && govulncheck ./...
+```
+
 - `internal/billing`: trial, due and suspended status at fake times, and reading `30d` / `10m` periods.
-- `internal/agent` (needs `KD_TEST_DB`, a Postgres URL it can create databases on): the agent end to end, including due warnings once a day, a suspended shop writing nothing, paying to come back, and the demo shop never being billed.
+- `internal/agent` (with `KD_TEST_DB`): the agent end to end, including due warnings once a day, a suspended shop writing nothing, paying to come back, and the demo shop never being billed.
 - `internal/nlu`: the built-in parser on real shop phrases, spoken numbers in Hindi and English, Devanagari.
 - `internal/wa`: the WhatsApp link lifecycle against a fake session, including a stale QR timeout that must never undo a newer link, expired codes, logouts, reconnects and concurrent refreshes.
 - `internal/web`: live updates (every page gets the WhatsApp status and a hello on connect, slow pages never block others, closed pages are dropped) and the WhatsApp endpoints.
@@ -259,11 +272,16 @@ go test -race ./...
 The browser tests drive the real dashboard in Chrome against a running app:
 
 ```bash
-cd e2e && npm install
+docker compose up -d --build --wait
+cd e2e && npm ci
 KD_URL=http://localhost:3000 KD_CONTAINER=kaya-dukaan-app-1 npm test
 ```
 
+Set `CHROME_PATH` if Chrome is not at the default macOS path.
+
 They check live updates from another source, two tabs staying in step, refresh keeping the shop, language and chat, catching up after a dropped connection, a real server restart, a reset from another tab, a stale saved shop, and the WhatsApp tab matching the server.
+
+CI runs all of this on every pull request and push to `main`: lint, the Go tests against Postgres 16, govulncheck, `docker compose up` with no `.env`, and the browser tests.
 
 To run without Docker, start Postgres and run `go run ./cmd/dukaan` with Go 1.26 or newer. `DATABASE_URL` defaults to `postgres://dukaan:dukaan@localhost:5432/dukaan?sslmode=disable`, and the schema and demo shop are created on first start. Voice-note replies on WhatsApp also need `ffmpeg` (the Docker image includes it).
 
