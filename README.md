@@ -222,6 +222,7 @@ erDiagram
     shops ||--o{ shop_members : "owner and helpers"
     shops ||--o| join_codes : "invites with"
     shop_members ||--o{ sessions : "signed in on"
+    sessions ||--o| push_tokens : "notifies"
     shop_members |o--o{ shop_members : "added"
     shop_members |o--o{ entries : wrote
     shop_members |o--o{ actions : did
@@ -541,6 +542,23 @@ Indexes `sessions_member` on `(member_id)` for live sessions and `sessions_shop`
 </details>
 
 <details>
+<summary><b>push_tokens</b>: a phone that gets notifications, for as long as its session lasts</summary>
+
+| Column | Type | Key / constraint | Meaning |
+| --- | --- | --- | --- |
+| `id` | `BIGSERIAL` | primary key | |
+| `session_id` | `BIGINT` | not null, FK `sessions`, cascade, `UNIQUE` | The app session that registered it. One token per session. |
+| `shop_id` | `BIGINT` | not null, FK `shops`, cascade | The session's shop. |
+| `member_id` | `BIGINT` | not null, FK `shop_members`, cascade | The session's member; only the owner's phones are notified. |
+| `token` | `TEXT` | not null, `UNIQUE` | The phone's Firebase Cloud Messaging token. A phone has one, so registering it for a new session takes it off any other, even another shop's. |
+| `platform` | `TEXT` | not null, `android` | |
+| `created_at`, `last_seen` | `TIMESTAMPTZ` | not null, default `now()` | `last_seen` moves each time the app registers it again. |
+
+Indexes `push_tokens_session` (unique) on `(session_id)`, `push_tokens_shop` on `(shop_id)` and `push_tokens_member` on `(member_id)`. The row is deleted when its session ends (logout, signed out from another device), when its member is removed or their number moves to another shop, and every 30 seconds for expired sessions. Sending also only uses tokens whose session is still live, so a signed-out phone never gets a shop's notification.
+
+</details>
+
+<details>
 <summary><b>admin_audit</b>: what the super admin did (not a shop table)</summary>
 
 | Column | Type | Key / constraint | Meaning |
@@ -641,6 +659,17 @@ The dashboard sends a signed-out page to `/login.html`, hides New shop, the demo
 
 To link or re-link Kaya's own number with `WEB_LOGIN=required`, the super admin signs in at `/admin` and, in the same browser, opens `/api/whatsapp/qr.png`, then scans it from Kaya's phone (WhatsApp → Linked devices). The code changes every few seconds, so reload the image if it doesn't scan; an empty answer means Kaya is already linked. Shops only see whether Kaya's WhatsApp is linked, never its QR code.
 
+### Push notifications
+
+With Firebase set up (`FCM_CREDENTIALS_FILE`, see [Settings](#️-settings)), the Android app gets notifications through Firebase Cloud Messaging. Firebase is used for nothing else: no Firebase login and no Firebase database. Without it push is off and everything works as before. With Docker, mount the key into the container read-only (for example `./fcm-key.json:/run/secrets/fcm-key.json:ro` under the app's `volumes`) and set `FCM_CREDENTIALS_FILE=/run/secrets/fcm-key.json`.
+
+- **Registering.** After sign-in, and whenever Firebase gives the phone a new token, the app sends `POST /api/push/token` with `{"token": "...", "platform": "android"}` and its session (`Authorization: Bearer`). The token is kept for that session's shop (a `shop_id` in the body must be that shop, `403 not_your_shop` otherwise). `DELETE /api/push/token` forgets it; the app calls it on logout, and the server drops it anyway when the session ends. Both answer `204`, `401 login` without a live session, and `400` for a bad token or platform.
+- **What is sent.** Only to the owner's phones, in the shop's language (`hi`, `en`, `kn`, `ta`; Hindi for any other):
+  - the 9 pm summary: "आज का हिसाब तैयार है। देखने के लिए खोलिए।", or "… कुछ ग्राहकों का उधार 14 दिन से बाकी है।" on a day some customers have owed for 14 days. When the owner is signed in on the app, the summary goes there instead of WhatsApp, so it never arrives twice; it is still kept in the chat.
+  - a helper's entry: "आपके हेल्पर ने खाते में एक एंट्री लिखी है।", at most once a minute per shop.
+- **What is not sent.** A notification never names a customer or an amount: a phone's lock screen shows it to anyone. It only says that something is waiting, and tapping it opens the app, which shows the rest after sign-in.
+- **Sending.** Notifications wait in a queue of 1,024 and four workers send them, each with a 10-second timeout, so a slow Firebase never holds up a WhatsApp reply. A full queue drops a notification rather than wait. A token Firebase reports as `UNREGISTERED` or `NOT_FOUND` is deleted.
+
 ## 👥 Owner and helpers
 
 A shop can have helpers: family or counter staff who write entries from their own phone into the owner's khata, on the same Kaya number.
@@ -729,6 +758,8 @@ All optional. See [.env.example](.env.example).
 | `GRACE_PERIOD` | `7d` | How long a due shop keeps working before it is suspended |
 | `ADMIN_PASSWORD` | not set | Turns on the [super admin page](#️-super-admin) at `/admin` |
 | `ADMIN_SESSION_KEY` | random per start | Signs the admin login cookie, so a login survives a restart. Use 32 bytes or more |
+| `FCM_CREDENTIALS_FILE` | not set | Path to the Firebase service account's JSON key; turns on [push notifications](#push-notifications) to the Android app. Keep the file on the server only, never in git |
+| `FCM_PROJECT_ID` | the key's project | The Firebase project id. Set alone, the server's default Google credentials are used instead of a key file |
 | `TRUST_PROXY` | not set | Behind ngrok, cloudflared or another proxy: the exact address it connects from (`127.0.0.1`, `loopback`, or addresses and CIDRs), so admin logins are limited per real client. The app must then be reachable from that address only through the proxy; see [Super admin](#️-super-admin) |
 
 ## 🔒 Keeping shops apart
@@ -766,6 +797,7 @@ cmd/dukaan/        wiring, WhatsApp handling (members, helper codes, customers' 
 internal/
   nlu/             Devanagari transliteration, spoken numbers, name matching, built-in parser, LLM parser
   agent/           the conversation, confirmation flows and every reply line (Hinglish, Hindi, English)
+  push/            Firebase Cloud Messaging notifications to the Android app, and their queue
   billing/         trial, due and suspended status, worked out from paid_until
   store/           Postgres queries and the demo seed
   db/              the schema, roles and row-level security policies
@@ -806,6 +838,8 @@ gofmt -l . && go vet ./... && golangci-lint run && govulncheck ./...
 - `internal/web` (with `KD_TEST_DB` for the database parts): the admin page off without `ADMIN_PASSWORD`, login with a good and a wrong password, the cookie's flags and `__Host-` name, logout ending every session across a restart, a login needed on every admin route (forged, expired and re-signed cookies too), cross-site changes refused, escaped `/admin%2F…` paths never served, each action reaching the right billing change and the audit log (and saying so when the audit write fails), the demo shop refused, a new shop reaching the admin stream but not the shopkeeper one, the stream closing on logout and on expiry (and refused when a logout lands while it opens), a login when the clock is behind the last logout, a session stamped ahead of the clock ended by logout, the login refused when the last logout cannot be read, and the 12-hour stamp boundary. The login delay: 200 parallel wrong tries get exactly five checks, the delay doubling to a minute, the right password after the wait, loopback and IPv6 /64 grouping, the cap on clients and on audit lines, and `TRUST_PROXY` reading only the trusted hop.
 - `internal/agent` signing up: Indian mobiles only, reading "KAYA 482913" in its forms, a number's last five codes, expiry, the waiting-list cap, the 30-minute verified window, and the stranger line once a day (with and without `SIGNUP_URL`, and its cap).
 - `internal/web`: the sign-up endpoints (Kaya's WhatsApp missing or not linked, the code and wa.me link, status, bad input, bodies over 1 KiB, 20 codes an hour per client), live updates (every page gets the WhatsApp status and a hello on connect, slow pages never block others, a page that falls behind is dropped so it reloads, closed pages are dropped, `Notify` racing server start, and every event type, admin action, audit line and error code the pages read still being handled by `app.js` and `admin.js`), a said message's origin kept to `web`, `typed`, `tap` or `whatsapp`, the WhatsApp endpoints, and listing and removing members.
+- `internal/push`: the FCM HTTP v1 request against a fake server, signing in with a service account key (one access token reused), a gone token told apart from other errors (a bare 404 never drops tokens), the queue sending in each shop's language and dropping gone tokens, a full queue never waiting, a helper's entries once a minute, no customer names or amounts in any text, and nothing sent with push off.
+- push tokens (with `KD_TEST_DB`): a token only for a live session of its own shop, never another shop's, a phone signed in to a new shop leaving the old one, the token gone on logout, on sign-out from another device, when a helper is removed or their number moves, and after expiry; the endpoints refusing another shop's id, cross-site cookies and ended sessions; only a helper's entry telling the owner; and the summary going to the owner's app instead of WhatsApp only while they are signed in there.
 - `internal/store` and `internal/web` sessions (with `KD_TEST_DB`): a session only for a member of its own shop, expiry and staying signed in while used, ending one and never another shop's, a removed helper signed out; one session per verified sign-up, the app's token and the website's cookie (only from Kaya's own page), `/api/me` and logout, shops kept apart with `WEB_LOGIN=required` (state, members, writing, the shop list, New shop, text to speech), cookie changes from other sites refused, a helper's session writing as the helper and unable to remove helpers, signing out another device, and Kaya's QR code kept from shops in the config, the routes and live updates.
 
 The browser tests drive the real dashboard in Chrome against a running app:
