@@ -65,10 +65,15 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request) (*store.Session
 		fail(w, http.StatusForbidden, "cross_site", "changes must come from Kaya's own pages")
 		return nil, false
 	}
-	x, err := s.Store.SessionByToken(r.Context(), sessionHash(token), time.Now(), sessionTouch, sessionKeep)
+	now := time.Now()
+	x, err := s.Store.SessionByToken(r.Context(), sessionHash(token), now, sessionTouch, sessionKeep)
 	if err != nil {
 		fail(w, http.StatusInternalServerError, "db", err.Error())
 		return nil, false
+	}
+	// A used session lives 60 more days; when it was just moved on, so is the website's cookie.
+	if cookie && x != nil && x.LastSeen.Equal(now) {
+		http.SetCookie(w, userCookieFor(r, token, int(sessionKeep.Seconds())))
 	}
 	return x, true
 }
