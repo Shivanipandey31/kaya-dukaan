@@ -38,7 +38,7 @@ type Agent struct {
 
 	rmu   sync.Mutex
 	hits  map[int64][]time.Time
-	offAt map[int64]time.Time
+	offAt map[[2]int64]time.Time
 	tries map[string][]time.Time
 
 	lmu   sync.Mutex
