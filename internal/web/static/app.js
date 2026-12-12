@@ -254,7 +254,7 @@ async function showDevices() {
   const pop = $("#devicesPop");
   pop.innerHTML = `<h2>${esc(t("mDevices"))}</h2>` + (list.length ? "" : `<div class="device"><div class="sub">${esc(t("devNone"))}</div></div>`) + list.map((d) => `
     <div class="device">
-      <div><b>${esc(d.device || (d.client === "app" ? t("devApp") : t("devBrowser")))}</b>${d.current ? ` <span class="count">${esc(t("devThis"))}</span>` : ""}
+      <div><b>${esc(d.device || (d.client === "app" ? t("devApp") : t("devBrowser")))}</b>${d.current ? ` <span class="chip grey">${esc(t("devThis"))}</span>` : ""}
       <div class="sub">${d.role === "helper" ? esc(t("devHelper")) + " · " : ""}${esc(d.client === "app" ? t("devAppKind") : t("devWeb"))} · ${esc(t("lastUsed", ago(d.last_seen)))}</div></div>
       ${d.current ? "" : `<button data-end="${d.id}">${esc(t("devSignOut"))}</button>`}
     </div>`).join("") + `<button class="close" data-close>${esc(t("close"))}</button>`;
