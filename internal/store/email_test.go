@@ -338,3 +338,33 @@ func TestEmailCodesOlderThanADayAreDeleted(t *testing.T) {
 		t.Fatalf("%d codes kept (err %v), want only today's", n, err)
 	}
 }
+
+func TestAnEmailStaysWithAShopThatHasEntriesOrANumber(t *testing.T) {
+	st := New(dbtest.New(t))
+	ctx := context.Background()
+	used, _, err := st.CreateEmailShop(ctx, "ramesh@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.pool.Exec(ctx, `INSERT INTO customers (shop_id, name) VALUES ($1, 'Mohan')`, used.ID); err != nil {
+		t.Fatal(err)
+	}
+	var cust int64
+	if err := st.pool.QueryRow(ctx, `SELECT id FROM customers WHERE shop_id = $1`, used.ID).Scan(&cust); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.pool.Exec(ctx, `INSERT INTO entries (shop_id, customer_id, kind, amount) VALUES ($1, $2, 'credit', 100)`, used.ID, cust); err != nil {
+		t.Fatal(err)
+	}
+	real, realOwner := newShop(t, st, "919812345651")
+	if err := st.SetMemberEmail(ctx, real.ID, realOwner.ID, "ramesh@example.com"); !errors.Is(err, ErrEmailTaken) {
+		t.Fatalf("taking the email from a shop with entries: %v", err)
+	}
+	other, otherOwner := newShop(t, st, "919812345652")
+	if err := st.SetMemberEmail(ctx, other.ID, otherOwner.ID, "suresh@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetMemberEmail(ctx, real.ID, realOwner.ID, "suresh@example.com"); !errors.Is(err, ErrEmailTaken) {
+		t.Fatalf("taking the email from a shop with a whatsapp number: %v", err)
+	}
+}
