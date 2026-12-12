@@ -284,7 +284,7 @@ There is no balance column. A balance is credits minus payments over the custome
 | --- | --- | --- | --- |
 | `id` | `BIGSERIAL` | primary key | |
 | `shop_id` | `BIGINT` | FK `shops`, cascade | Owning shop. |
-| `customer_id` | `BIGINT` | FK `customers`, cascade | Whose khata. |
+| `customer_id` | `BIGINT` | not null, FK `customers`, cascade | Whose khata. |
 | `kind` | `TEXT` | not null, `CHECK` in (`credit`, `payment`) | Udhaar given, or money received. |
 | `amount` | `BIGINT` | not null, `CHECK (amount > 0)` | Whole rupees. The sign comes from `kind`. |
 | `items` | `TEXT` | not null, default `''` | What was bought, as said ("aata 10 kilo, tel"). |
@@ -365,7 +365,7 @@ Index `entries_shop_customer` on `(shop_id, customer_id, created_at DESC)`.
 | --- | --- | --- | --- |
 | `id` | `BIGSERIAL` | primary key | |
 | `shop_id` | `BIGINT` | FK `shops`, cascade | Owning shop. |
-| `product_id` | `BIGINT` | FK `products`, cascade | Which product. |
+| `product_id` | `BIGINT` | not null, FK `products`, cascade | Which product. |
 | `delta` | `INT` | not null | Units added (positive) or taken out (negative). |
 | `transcript` | `TEXT` | not null, default `''` | What was said. |
 | `created_at` | `TIMESTAMPTZ` | not null, default `now()` | |
@@ -380,7 +380,7 @@ Index `entries_shop_customer` on `(shop_id, customer_id, created_at DESC)`.
 | --- | --- | --- | --- |
 | `id` | `BIGSERIAL` | primary key | |
 | `shop_id` | `BIGINT` | FK `shops`, cascade | Owning shop. |
-| `customer_id` | `BIGINT` | FK `customers`, cascade | Who is reminded. |
+| `customer_id` | `BIGINT` | not null, FK `customers`, cascade | Who is reminded. |
 | `amount` | `BIGINT` | not null | The balance due when the reminder was made, in rupees. |
 | `message` | `TEXT` | not null | The reminder text. |
 | `status` | `TEXT` | not null, default `'approved'` | `approved` (owner said yes, waiting for WhatsApp), `sent`, or `no_phone`. |
