@@ -187,9 +187,12 @@ func (a *Agent) SignupStatus(token string, now time.Time) SignupState {
 
 var kayaWord = regexp.MustCompile(`(?i)^\s*kaa?yaa?\b[\s:,.-]*`)
 
-// signupCode reads "KAYA 482913", or the code alone, as the wa.me link fills it in.
-func signupCode(text string) string {
-	return nlu.JoinCode(kayaWord.ReplaceAllString(nlu.Translit(text), ""))
+// signupCode reads "KAYA 482913", or the code alone, as the wa.me link fills it in. named is true
+// when the message starts with "KAYA", so it can only be a sign-up code.
+func signupCode(text string) (code string, named bool) {
+	t := nlu.Translit(text)
+	rest := kayaWord.ReplaceAllString(t, "")
+	return nlu.JoinCode(rest), rest != t
 }
 
 // waiting is the live sign-up for phone, if it has one.
@@ -206,9 +209,10 @@ func (s *signups) waiting(phone string, now time.Time) (string, *signup) {
 // VerifySignup answers a sign-up code sent from WhatsApp. The code must come from the number it was
 // made for, so typing someone else's number never signs in to their shop. A number with no shop
 // gets a new one and starts setup here; a number that has one is signed in to it. handled is false
-// when phone has no sign-up waiting or the message holds no code, so it goes on as usual.
+// when the message is not this number's sign-up code, so a helper code or a 6-digit message from a
+// known owner goes on as usual even while a sign-up waits.
 func (a *Agent) VerifySignup(ctx context.Context, phone, text string, shop *store.Shop) (r *Reply, handled bool, err error) {
-	code := signupCode(text)
+	code, named := signupCode(text)
 	if code == "" {
 		return nil, false, nil
 	}
@@ -217,19 +221,26 @@ func (a *Agent) VerifySignup(ctx context.Context, phone, text string, shop *stor
 	s.mu.Lock()
 	key, su := s.waiting(phone, now)
 	s.mu.Unlock()
-	if su == nil {
-		return nil, false, nil
-	}
 	lang := "hi"
-	if nlu.DetectLang(text) == "en" {
+	if nlu.DetectLang(text) == "en" || (shop != nil && shop.Lang == "en") {
 		lang = "en"
 	}
-	if !a.codeTriesLeft(phone, 0, now) {
-		return say(lCodeWait, lang).with("signup", nil), true, nil
+	var shopID int64
+	if shop != nil {
+		shopID = shop.ID
 	}
-	if subtle.ConstantTimeCompare([]byte(hashOf(code)), []byte(su.codeHash)) != 1 {
-		a.codeTried(phone, 0, now)
-		return say(lSignupBadCode, lang).with("signup", nil), true, nil
+	if su == nil || subtle.ConstantTimeCompare([]byte(hashOf(code)), []byte(su.codeHash)) != 1 {
+		if !named {
+			return nil, false, nil
+		}
+		if !a.codeTriesLeft(phone, shopID, now) {
+			return say(lCodeWait, lang).with("signup", nil), true, nil
+		}
+		a.codeTried(phone, shopID, now)
+		return say(lSignupStale, lang).with("signup", nil), true, nil
+	}
+	if !a.codeTriesLeft(phone, shopID, now) {
+		return say(lCodeWait, lang).with("signup", nil), true, nil
 	}
 
 	s.mu.Lock()
@@ -257,9 +268,6 @@ func (a *Agent) VerifySignup(ctx context.Context, phone, text string, shop *stor
 	s.mu.Unlock()
 
 	if !isNew {
-		if shop.Lang == "en" {
-			lang = "en"
-		}
 		r = say(lSignedIn, lang).with("signed_in", nil)
 		a.finish(ctx, r)
 		return r, true, nil
