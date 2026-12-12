@@ -6,6 +6,7 @@ import com.kayadukaan.app.data.api.Outcome
 import com.kayadukaan.app.data.api.StatusResponse
 import com.kayadukaan.app.data.api.baseClient
 import com.kayadukaan.app.data.api.kayaApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -142,5 +143,13 @@ class HttpSessionRepositoryTest {
         server.shutdown()
         assertTrue(repo.logout() is Outcome.Fail)
         assertNull(store.session.value)
+    }
+
+    @Test
+    fun aSessionFromAMockBuildCountsAsSignedOut() = runTest {
+        store.save(Session("mock-1", 12, 34, "owner", "Pixel 7", 1_000L, mock = true))
+        assertNull(repo.session.first())
+        repo.signIn(first)
+        assertEquals("real-token", repo.session.first()?.token)
     }
 }
