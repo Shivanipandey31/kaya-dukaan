@@ -297,6 +297,16 @@ func TestAnOwnerAddsAnEmailAndSignsInWithIt(t *testing.T) {
 	if resp, out := call(t, "POST", url+"/api/auth/email/verify", `{"email":"ramesh@example.com","code":"`+code+`","client":"app"}`, "", nil, ""); resp.StatusCode != http.StatusBadRequest || out["error"] != "expired" {
 		t.Fatalf("an add code used to sign in: %d %v", resp.StatusCode, out)
 	}
+	wrong := "000000"
+	if code == wrong {
+		wrong = "111111"
+	}
+	if resp, out := call(t, "POST", url+"/api/auth/email/add/verify", `{"email":"ramesh@example.com","code":"`+wrong+`"}`, owner, nil, ""); resp.StatusCode != http.StatusBadRequest || out["error"] != "bad_code" {
+		t.Fatalf("add verify with a wrong code: %d %v", resp.StatusCode, out)
+	}
+	if _, me := call(t, "GET", url+"/api/me", "", owner, nil, ""); me["email"] != "" {
+		t.Fatalf("a wrong code saved the email: %v", me)
+	}
 	if resp, out := call(t, "POST", url+"/api/auth/email/add/verify", `{"email":"ramesh@example.com","code":"`+code+`"}`, owner, nil, ""); resp.StatusCode != http.StatusOK || out["email"] != "ramesh@example.com" {
 		t.Fatalf("add verify: %d %v", resp.StatusCode, out)
 	}
