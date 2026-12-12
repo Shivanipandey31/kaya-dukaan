@@ -1,6 +1,9 @@
 package nlu
 
-import "slices"
+import (
+	"slices"
+	"strings"
+)
 
 // A shop is named by its whole name, or by its name without the words shop names end in ("Balaji"
 // for "Balaji General Store"), never by a part that is only a common word ("Apna" of "Apna Kirana
@@ -132,6 +135,16 @@ func shopNames(name string) [][]string {
 		out = append(out, words)
 	}
 	return out
+}
+
+// knownShop is name when it is one of shops, as that shop is spelled there, else "".
+func knownShop(name string, shops []Candidate) string {
+	for _, s := range shops {
+		if name != "" && strings.EqualFold(strings.TrimSpace(name), s.Name) {
+			return s.Name
+		}
+	}
+	return ""
 }
 
 // dropShopName takes the shop named for this message ("Balaji mein") out of the words, so the
