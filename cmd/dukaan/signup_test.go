@@ -93,7 +93,7 @@ func TestAnOwnerSignsInWithTheirShop(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.expect(ownerA, "KAYA "+st.Code, "लॉगिन हो गए")
+	h.expect(ownerA, "KAYA "+st.Code, "लॉगिन हो गए", "किसी और के कहने पर भेजा है")
 	if got := h.ag.SignupStatus(st.Token, time.Now()); got.Status != "verified" || got.ShopID != shopA || got.New {
 		t.Fatalf("status: %+v", got)
 	}
