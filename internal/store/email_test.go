@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -113,30 +112,60 @@ func TestAskingForANewEmailCodeKeepsTheOlderOneWorking(t *testing.T) {
 	}
 }
 
-func TestWrongEmailCodesWearOutEveryLiveCodeBeforeLocking(t *testing.T) {
+func TestWrongEmailCodesCountForTheEmailNotOneCode(t *testing.T) {
 	st := New(dbtest.New(t))
 	ctx := context.Background()
 	now := time.Now()
-	_, first, err := st.NewEmailCode(ctx, "ramesh@example.com", PurposeLogin, 0, now, codeLife, perHour)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, second, err := st.NewEmailCode(ctx, "ramesh@example.com", PurposeLogin, 0, now.Add(time.Second), codeLife, perHour)
+	_, first, err := st.NewEmailCode(ctx, "ramesh@example.com", PurposeLogin, 0, now, codeLife, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
 	wrong := "000000"
-	for wrong == first || wrong == second {
-		wrong = fmt.Sprintf("%06d", (atoi(wrong)+111111)%1000000)
-	}
-	for i := 1; i < 2*codeTries; i++ {
-		left, err := st.UseEmailCode(ctx, "ramesh@example.com", PurposeLogin, 0, wrong, now.Add(time.Minute), codeTries)
-		if !errors.Is(err, ErrCodeWrong) || left != 2*codeTries-i {
+	for i := 1; i < codeTries; i++ {
+		if left, err := st.UseEmailCode(ctx, "ramesh@example.com", PurposeLogin, 0, wrong, now.Add(time.Minute), codeTries); !errors.Is(err, ErrCodeWrong) || left != codeTries-i {
+			if first == wrong {
+				return
+			}
 			t.Fatalf("wrong try %d: left %d, %v", i, left, err)
 		}
 	}
-	if _, err := st.UseEmailCode(ctx, "ramesh@example.com", PurposeLogin, 0, first, now.Add(time.Minute), codeTries); err != nil {
-		t.Fatalf("the older code, with one try left between them: %v", err)
+	_, second, err := st.NewEmailCode(ctx, "ramesh@example.com", PurposeLogin, 0, now.Add(2*time.Minute), codeLife, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second == wrong {
+		return
+	}
+	if _, err := st.UseEmailCode(ctx, "ramesh@example.com", PurposeLogin, 0, wrong, now.Add(3*time.Minute), codeTries); !errors.Is(err, ErrCodeLocked) {
+		t.Fatalf("a new code gave the email more tries: %v", err)
+	}
+	if _, err := st.UseEmailCode(ctx, "ramesh@example.com", PurposeLogin, 0, second, now.Add(3*time.Minute), codeTries); !errors.Is(err, ErrCodeLocked) {
+		t.Fatalf("the new code after the email's tries ran out: %v", err)
+	}
+}
+
+func TestOnlyTheNewestThreeEmailCodesWork(t *testing.T) {
+	st := New(dbtest.New(t))
+	ctx := context.Background()
+	now := time.Now()
+	var codes []string
+	for i := range liveCodesChecked + 1 {
+		_, code, err := st.NewEmailCode(ctx, "ramesh@example.com", PurposeLogin, 0, now.Add(time.Duration(i)*time.Second), codeLife, 10)
+		if err != nil {
+			t.Fatal(err)
+		}
+		codes = append(codes, code)
+	}
+	for _, c := range codes[1:] {
+		if c == codes[0] {
+			return
+		}
+	}
+	if _, err := st.UseEmailCode(ctx, "ramesh@example.com", PurposeLogin, 0, codes[0], now.Add(time.Minute), codeTries); !errors.Is(err, ErrCodeWrong) {
+		t.Fatalf("the fourth newest code: %v", err)
+	}
+	if _, err := st.UseEmailCode(ctx, "ramesh@example.com", PurposeLogin, 0, codes[1], now.Add(time.Minute), codeTries); err != nil {
+		t.Fatalf("the third newest code: %v", err)
 	}
 }
 
@@ -276,13 +305,6 @@ func TestAShopMadeByEmailAndAnAddedEmail(t *testing.T) {
 	}
 }
 
-func atoi(s string) int {
-	n := 0
-	for _, c := range s {
-		n = n*10 + int(c-'0')
-	}
-	return n
-}
 
 func TestAnEmailMovesFromAShopItMadeThatWasNeverSetUp(t *testing.T) {
 	st := New(dbtest.New(t))
