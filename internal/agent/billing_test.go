@@ -280,14 +280,14 @@ func TestExistingShopsGetATrialOnStart(t *testing.T) {
 	r.must(r.st.MakeSuspended(ctx, r.shop))
 	_, err := r.pool.Exec(ctx, `UPDATE shops SET paid_until = NULL`)
 	r.must(err)
-	r.st.Periods.Trial = 10 * 24 * time.Hour
+	r.st.Periods.Trial = 2 * time.Minute
 	n, err := r.st.StartTrials(ctx)
 	r.must(err)
 	if n != 1 {
 		t.Fatalf("started %d trials, want 1 (the demo shop is left alone)", n)
 	}
-	if b := r.billing(); b.Status != billing.Trial || b.DaysLeft != 10 {
-		t.Fatalf("after start: %+v, want a 10 day trial", b)
+	if b := r.billing(); b.Status != billing.Trial || b.DaysLeft != 30 {
+		t.Fatalf("after a first start with demo periods: %+v, want the full 30 day trial", b)
 	}
 	if n, _ := r.st.StartTrials(ctx); n != 0 {
 		t.Fatalf("a second start reset %d trials", n)
