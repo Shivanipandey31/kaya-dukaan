@@ -204,6 +204,23 @@ test("the phone link code goes away when its QR session ends", async () => {
   await page.close();
 });
 
+test("a pairing number typed into the whatsapp tab stays after switching the language", async () => {
+  const page = await openPage();
+  const kept = await page.evaluate(() => {
+    S.cfg.whatsapp = { enabled: true, status: { state: "qr_expired" } };
+    renderWhatsApp();
+    document.querySelector("#pairPhone").value = "919000000001";
+    document.querySelector("#pairPhone").blur();
+    setLang("en-IN");
+    const after = document.querySelector("#pairPhone").value;
+    const redrawn = document.querySelector("#waRepair").textContent === "Show a new QR code";
+    setLang("hi-IN");
+    return { after, redrawn };
+  });
+  assert.deepEqual(kept, { after: "919000000001", redrawn: true });
+  await page.close();
+});
+
 test("switching the language while kaya is writing keeps the mic saying so", async () => {
   const id = await freshDemo();
   const hold = holdOnce((r, url) => url.pathname === `/api/shops/${id}/say`, 3000);
