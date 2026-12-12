@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sync"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -230,5 +231,82 @@ FROM pg_roles a, pg_roles s WHERE a.rolname = 'kaya_app' AND s.rolname = 'kaya_s
 	}
 	if err := st.system().row(ctx, `SELECT current_user`).Scan(&user); err != nil || user != "kaya_system" {
 		t.Errorf("inSystem runs as %s (err %v)", user, err)
+	}
+}
+
+func TestPooledConnectionsKeepNoShop(t *testing.T) {
+	_, pool, a, b := twoShops(t)
+	ctx := context.Background()
+	cfg := pool.Config().Copy()
+	cfg.MaxConns = 2
+	small, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer small.Close()
+	st := New(small)
+
+	var wg sync.WaitGroup
+	errs := make(chan error, 100)
+	for g := range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range 50 {
+				shop := []int64{a, b}[(g+i)%2]
+				var ids []int64
+				var got string
+				err := st.inShop(ctx, shop, func(tx pgx.Tx) error {
+					if err := tx.QueryRow(ctx, `SELECT current_setting('app.shop_id')`).Scan(&got); err != nil {
+						return err
+					}
+					rows, err := tx.Query(ctx, `SELECT shop_id FROM customers UNION ALL SELECT shop_id FROM entries UNION ALL SELECT id FROM shops`)
+					if err != nil {
+						return err
+					}
+					ids, err = pgx.CollectRows(rows, pgx.RowTo[int64])
+					return err
+				})
+				if err == nil && (got != fmt.Sprint(shop) || len(ids) != 3 || slices.ContainsFunc(ids, func(id int64) bool { return id != shop })) {
+					err = fmt.Errorf("shop %d saw app.shop_id %s and rows %v", shop, got, ids)
+				}
+				if err == nil {
+					var custs []Customer
+					custs, err = st.Customers(ctx, shop)
+					if err == nil && len(custs) != 1 {
+						err = fmt.Errorf("shop %d has %d customers", shop, len(custs))
+					}
+				}
+				if err != nil {
+					errs <- err
+					return
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Error(err)
+	}
+
+	conns := make([]*pgxpool.Conn, 0, 2)
+	for range 2 {
+		conn, err := small.Acquire(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		conns = append(conns, conn)
+		var user, sessionUser string
+		var shop *string
+		if err := conn.QueryRow(ctx, `SELECT current_user, session_user, NULLIF(current_setting('app.shop_id', true), '')`).Scan(&user, &sessionUser, &shop); err != nil {
+			t.Fatal(err)
+		}
+		if user != sessionUser || shop != nil {
+			t.Errorf("a pooled connection kept role %s and shop %v", user, shop)
+		}
+	}
+	for _, c := range conns {
+		c.Release()
 	}
 }
