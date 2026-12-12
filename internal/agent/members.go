@@ -135,6 +135,7 @@ func (t *turn) addHelper(ctx context.Context) (*Reply, error) {
 	spaced := strings.Join(strings.Split(code, ""), " ")
 	r := t.say(lHelperCode.f(spaced))
 	r.Text = strings.Replace(r.Text, spaced, code, 1)
+	r.secret = code
 	return r.with("helper_code", map[string]any{"code": code, "minutes": int(codeTTL.Minutes())}), nil
 }
 
