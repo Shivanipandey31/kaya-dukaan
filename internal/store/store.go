@@ -392,8 +392,9 @@ func (s *Store) CreateReminder(ctx context.Context, shopID, customerID, amount i
 	var id int64
 	err := s.pool.QueryRow(ctx, `
 INSERT INTO reminders (shop_id, customer_id, amount, message, status)
-VALUES ($1, $2, $3, $4, $5) RETURNING id`, shopID, customerID, amount, message, status).Scan(&id)
-	return id, err
+SELECT $1, c.id, $3::bigint, $4, $5 FROM customers c WHERE c.id = $2 AND c.shop_id = $1
+RETURNING id`, shopID, customerID, amount, message, status).Scan(&id)
+	return id, found(err)
 }
 
 func (s *Store) Reminders(ctx context.Context, shopID int64, limit int) ([]Reminder, error) {
