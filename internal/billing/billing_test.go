@@ -38,6 +38,9 @@ func TestDerive(t *testing.T) {
 			if got.Status != c.want || got.DaysLeft != c.daysLeft {
 				t.Fatalf("got %s with %d days left, want %s with %d", got.Status, got.DaysLeft, c.want, c.daysLeft)
 			}
+			if c.demo && (got.Plan != "paid" || got.AdminPaused || got.PaidUntil != nil) {
+				t.Fatalf("demo shop billing %+v, want a plain paid plan", got)
+			}
 		})
 	}
 }
