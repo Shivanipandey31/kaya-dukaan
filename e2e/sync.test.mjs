@@ -302,6 +302,40 @@ test("the selected language keeps a focus ring", async () => {
   await page.close();
 });
 
+test("the ideas button is named in the chosen language", async () => {
+  await freshDemo();
+  const page = await openPage();
+  assert.equal(await page.$eval("#ideasBtn", (b) => b.getAttribute("aria-label")), "क्या बोल सकते हैं?");
+  await page.click('#langs [data-lang="en-IN"]');
+  await page.waitForFunction(() => document.querySelector("#ideasBtn").getAttribute("aria-label") === "What can I say?", { timeout: WAIT });
+  await page.click('#langs [data-lang="hi-IN"]');
+  await page.waitForFunction(() => document.documentElement.lang === "hi", { timeout: WAIT });
+  await page.close();
+});
+
+test("on a wide screen the menu stays in the window and the tabs are a vertical list", async () => {
+  await freshDemo();
+  const page = await openPage();
+  await page.click("#menuBtn");
+  const menu = await page.$eval("#menuPop", (m) => {
+    const b = m.getBoundingClientRect();
+    return { left: b.left, right: b.right, top: b.top, bottom: b.bottom, vw: innerWidth, vh: innerHeight };
+  });
+  assert.ok(menu.left >= 0 && menu.right <= menu.vw && menu.top >= 0 && menu.bottom <= menu.vh, `menu out of the window: ${JSON.stringify(menu)}`);
+  await page.keyboard.press("Escape");
+  assert.equal(await page.$eval("#tabs", (t) => t.getAttribute("aria-orientation")), "vertical");
+  await page.focus('#tabs [data-tab="khata"]');
+  const selected = () => page.evaluate(() => [document.querySelector('#tabs [aria-selected="true"]').dataset.tab, document.activeElement.dataset.tab]);
+  await page.keyboard.press("ArrowDown");
+  assert.deepEqual(await selected(), ["ledger", "ledger"]);
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowUp");
+  assert.deepEqual(await selected(), ["whatsapp", "whatsapp"]);
+  await page.setViewport({ width: 390, height: 844 });
+  await page.waitForFunction(() => document.querySelector("#tabs").getAttribute("aria-orientation") === "horizontal", { timeout: WAIT });
+  await page.close();
+});
+
 test("a start-up error is shown on a wide screen", async () => {
   const page = await browser.newPage();
   await page.setViewport({ width: 1440, height: 900 });
