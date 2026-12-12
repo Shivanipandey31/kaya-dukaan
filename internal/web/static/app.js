@@ -610,7 +610,7 @@ async function sendText(text, source = "typed") {
 
 async function sendVoice(blob, text, confidence) {
   setBusy(true);
-  pending(text || "🎙️ …");
+  pending(text || "…");
   try {
     const fd = new FormData();
     fd.append("audio", blob, "note" + (blob.type.includes("mp4") ? ".m4a" : blob.type.includes("ogg") ? ".ogg" : ".webm"));
