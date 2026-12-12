@@ -332,6 +332,36 @@ test("every interface language has the same lines as English", async () => {
   await page.close();
 });
 
+test("an older devices list that answers last does not replace the newer one", async () => {
+  const id = await freshDemo();
+  const page = await browser.newPage();
+  page.on("pageerror", (e) => errors.push(e.message));
+  const list = (device) => JSON.stringify([{ id: 1, client: "app", device, role: "owner", current: true, last_seen: new Date().toISOString() }]);
+  let calls = 0;
+  await page.setRequestInterception(true);
+  page.on("request", async (r) => {
+    const path = new URL(r.url()).pathname;
+    if (path === "/api/me") return r.respond({ status: 200, contentType: "application/json", body: JSON.stringify({ shop_id: id, member_id: 1, role: "owner", session_id: 1 }) });
+    if (path !== "/api/auth/sessions") return r.continue();
+    const n = ++calls;
+    if (n === 1) await new Promise((res) => setTimeout(res, 1500));
+    r.respond({ status: 200, contentType: "application/json", body: list(n === 1 ? "Old Test Phone" : "New Test Phone") });
+  });
+  await page.evaluateOnNewDocument(() => localStorage.setItem("kd.signedIn", "1"));
+  await page.goto(BASE, { waitUntil: "domcontentloaded" });
+  await ready(page);
+  try {
+    await page.evaluate(() => { showDevices(); return showDevices(); });
+    await new Promise((res) => setTimeout(res, 2000));
+    const shown = await page.$eval("#devicesPop", (p) => p.textContent);
+    assert.match(shown, /New Test Phone/);
+    assert.doesNotMatch(shown, /Old Test Phone/);
+  } finally {
+    await page.evaluate(() => localStorage.removeItem("kd.signedIn"));
+    await page.close();
+  }
+});
+
 test("a browser without relative time formatting still shows the khata", async () => {
   await freshDemo();
   const page = await browser.newPage();
