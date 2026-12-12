@@ -64,7 +64,8 @@ Open **http://localhost:3000**. No keys and no `.env` are needed.
 | "Aata khatam hone wala hai, 10 bori order bhej do" | Drafts the order for the right distributor and asks first: "Aata का स्टॉक कम है। Gupta Traders को 10 bori Aata का ऑर्डर भेजूँ?" |
 | "Haan, bhej do" | Places the order (and sends it on WhatsApp when linked) |
 | "2 kilo cheeni bik gayi" / "dedh kilo dal bik gayi" / "ek darjan sabun bik gaya" | Takes it off stock in the product's own unit and reads back what is left the way a shop says it: "अब 1 bori 48 kilo स्टॉक में है।" |
-| "Dal ki 2 bori aa gayi" (bori size not known yet) | Asks once, "Toor dal: 1 bori में कितने kilo होते हैं?", remembers the answer, then adds the stock |
+| "Dal ki 2 bori aa gayi" (bori size not known yet) | Asks once, "Toor dal: 1 bori में कितने kilo होते हैं?", remembers the answer ("30", "30 kilo ki hoti hai"), then adds the stock. Any other reply goes on as a new message, and Kaya says the 2 bori were not written |
+| "1 bori 48 kilo cheeni aa gayi" | Adds both parts: 98 kilo |
 | "Cheeni ki 1 bori 50 kilo ki hoti hai" | Remembers the pack size without waiting to be asked |
 | "Aaj ka hisaab sunao" | Today's credit, payments, total due, and who hasn't paid for 14 days, then "Inko yaad dilaun?" |
 | "Galat hai, hata do" | Undoes the last entry or order (within 10 minutes) |
@@ -235,6 +236,7 @@ erDiagram
     shops ||--o{ products : has
     shops ||--o{ orders : has
     shops ||--o{ stock_moves : has
+    shops ||--o{ pack_changes : has
     shops ||--o{ reminders : has
     shops ||--o{ actions : has
     shops ||--o{ messages : has
@@ -247,9 +249,10 @@ erDiagram
     distributors ||--o{ orders : receives
     products |o--o{ orders : "ordered in"
     products ||--o{ stock_moves : "moved by"
+    products ||--o{ pack_changes : "resized by"
 ```
 
-Amounts are whole rupees (`BIGINT`, no paise). Stock and order quantities are `NUMERIC(12,3)`, so "dedh kilo" is 1.5 and "250 gram" of a kilo product is 0.25. A database from before this was whole numbers; starting the app turns those columns into decimals once and keeps every value. Every `shop_id` is `NOT NULL` with `ON DELETE CASCADE`, so deleting a shop deletes everything it owns. When WhatsApp is on, the WhatsApp library also keeps its linked-device session in its own `whatsmeow_*` tables in the same database; those are not part of this schema. Open a table to see its columns.
+Amounts are whole rupees (`BIGINT`, no paise). Stock and order quantities are `NUMERIC(18,6)`, so "dedh kilo" is 1.5, "250 gram" of a kilo product is 0.25, and a bottle at a time from stock counted in 12-bottle peti still adds up to whole peti. Replies show at most 3 decimals. A database from before this was whole numbers; starting the app turns those columns into decimals once and keeps every value. Every `shop_id` is `NOT NULL` with `ON DELETE CASCADE`, so deleting a shop deletes everything it owns. When WhatsApp is on, the WhatsApp library also keeps its linked-device session in its own `whatsmeow_*` tables in the same database; those are not part of this schema. Open a table to see its columns.
 
 <details>
 <summary><b>shops</b>: one row per shop</summary>
@@ -355,10 +358,10 @@ Index `distributors_shop` on `(shop_id)`, and `distributors_phone_key` on the ph
 | `name` | `TEXT` | not null | Like "Aata". |
 | `aliases` | `TEXT[]` | not null, default `'{}'` | Other spoken names, for matching. |
 | `unit` | `TEXT` | not null, default `''` | The unit stock is counted in, like "kilo", "bottle" or "piece". |
-| `stock` | `NUMERIC(12,3)` | not null, default `0` | How much is on hand, in `unit`. Kept at zero or above. |
-| `reorder_level` | `NUMERIC(12,3)` | not null, default `0` | At or below this, the item is running low. |
-| `reorder_qty` | `NUMERIC(12,3)` | not null, default `0` | The usual order size, in `unit`. An order goes out in the biggest pack it fills exactly, so 500 kilo is 10 bori. |
-| `packs` | `JSONB` | not null, default `'{}'` | How many of `unit` each pack holds: `{"bori": 50}` on a kilo product is "1 bori = 50 kilo". Kaya asks once when it hears a pack it does not know, or the owner says it ("cheeni ki 1 bori 50 kilo ki hoti hai"). Fixed sizes (gram, kilo, quintal, paav, ml, litre, dozen) need no entry. |
+| `stock` | `NUMERIC(18,6)` | not null, default `0` | How much is on hand, in `unit`. Kept at zero or above. |
+| `reorder_level` | `NUMERIC(18,6)` | not null, default `0` | At or below this, the item is running low. |
+| `reorder_qty` | `NUMERIC(18,6)` | not null, default `0` | The usual order size, in `unit`. An order goes out in the biggest pack it fills exactly, so 500 kilo is 10 bori. |
+| `packs` | `JSONB` | not null, default `'{}'` | How many of `unit` each pack holds: `{"bori": 50}` on a kilo product is "1 bori = 50 kilo". Kaya asks once when it hears a pack it does not know, or the owner says it ("cheeni ki 1 bori 50 kilo ki hoti hai"); saying it again corrects it. Fixed sizes (gram, kilo, quintal, paav, ml, litre, and a dozen of pieces, packets or bottles) are never saved here. |
 | `distributor_id` | `BIGINT` | FK `distributors`, set null | Who supplies it. |
 
 Index `products_shop` on `(shop_id)`.
@@ -374,7 +377,7 @@ Index `products_shop` on `(shop_id)`.
 | `shop_id` | `BIGINT` | FK `shops`, cascade | Owning shop. |
 | `distributor_id` | `BIGINT` | not null, FK `distributors`, cascade | Who the order goes to. |
 | `product_id` | `BIGINT` | FK `products`, set null | What was ordered. |
-| `qty` | `NUMERIC(12,3)` | not null | How many. |
+| `qty` | `NUMERIC(18,6)` | not null | How many. |
 | `unit` | `TEXT` | not null, default `''` | In what unit, as said or as the pack it fills. |
 | `message` | `TEXT` | not null | The order text for the distributor. |
 | `status` | `TEXT` | not null, default `'confirmed'` | `confirmed` after the owner's "haan", `sent` once it went out on WhatsApp. |
@@ -394,12 +397,29 @@ Index `orders_shop_created` on `(shop_id, created_at DESC)`.
 | `id` | `BIGSERIAL` | primary key | |
 | `shop_id` | `BIGINT` | FK `shops`, cascade | Owning shop. |
 | `product_id` | `BIGINT` | not null, FK `products`, cascade | Which product. |
-| `delta` | `NUMERIC(12,3)` | not null | How much was added (positive) or taken out (negative), in the product's `unit`. A sale bigger than the stock takes out only what was there. |
+| `delta` | `NUMERIC(18,6)` | not null | How much was added (positive) or taken out (negative), in the product's `unit`. A sale bigger than the stock takes out only what was there. |
 | `transcript` | `TEXT` | not null, default `''` | What was said. |
 | `created_at` | `TIMESTAMPTZ` | not null, default `now()` | |
 | `undone_at` | `TIMESTAMPTZ` | nullable | Set by undo, which also reverses the stock change. |
 
 Index `stock_moves_shop` on `(shop_id)`.
+
+</details>
+
+<details>
+<summary><b>pack_changes</b>: every change to a product's pack sizes</summary>
+
+| Column | Type | Key / constraint | Meaning |
+| --- | --- | --- | --- |
+| `id` | `BIGSERIAL` | primary key | |
+| `shop_id` | `BIGINT` | FK `shops`, cascade | Owning shop. |
+| `product_id` | `BIGINT` | not null, FK `products`, cascade | Which product. |
+| `before` | `JSONB` | not null | The product's `packs` before the change. |
+| `after` | `JSONB` | not null | The product's `packs` after it. |
+| `created_at` | `TIMESTAMPTZ` | not null, default `now()` | |
+| `undone_at` | `TIMESTAMPTZ` | nullable | Set by undo, which puts `before` back. |
+
+Index `pack_changes_shop` on `(shop_id)`.
 
 </details>
 
@@ -433,7 +453,7 @@ Index `reminders_shop_created` on `(shop_id, created_at DESC)`.
 | `ref_table` | `TEXT` | not null, default `''` | Table of the row this action made. |
 | `ref_id` | `BIGINT` | not null, default `0` | Id of that row (0 for `reminder`). Not a foreign key. |
 | `created_at` | `TIMESTAMPTZ` | not null, default `now()` | |
-| `undone_at` | `TIMESTAMPTZ` | nullable | Set when undone. Undo covers `entries`, `orders` and `stock_moves` within 10 minutes. |
+| `undone_at` | `TIMESTAMPTZ` | nullable | Set when undone. Undo covers `entries`, `orders`, `stock_moves` and `pack_changes` within 10 minutes. |
 | `member_id` | `BIGINT` | FK `shop_members`, set null | Who did it. A helper's undo only reaches their own actions. Shown as `written_by`. |
 
 Index `actions_shop_id` on `(shop_id, id DESC)`, and `actions_member` on `(member_id)`.
