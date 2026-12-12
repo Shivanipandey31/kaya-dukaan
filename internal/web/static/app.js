@@ -688,10 +688,14 @@ function renderWhatsApp() {
       ${pair}</div>`;
   }
   if ($("#waCard").dataset.html !== html) {
-    const focused = document.activeElement && document.activeElement.id === "pairPhone" ? $("#pairPhone").value : null;
+    const typed = $("#pairPhone") ? $("#pairPhone").value : "";
+    const focused = document.activeElement && document.activeElement.id === "pairPhone";
     $("#waCard").innerHTML = html;
     $("#waCard").dataset.html = html;
-    if (focused !== null && $("#pairPhone")) { $("#pairPhone").value = focused; $("#pairPhone").focus(); }
+    if ($("#pairPhone")) {
+      $("#pairPhone").value = typed;
+      if (focused) $("#pairPhone").focus();
+    }
   }
 }
 
