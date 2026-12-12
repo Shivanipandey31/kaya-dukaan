@@ -13,6 +13,8 @@ import (
 	"github.com/dhananjay6561/kaya-dukaan/internal/nlu"
 	"github.com/dhananjay6561/kaya-dukaan/internal/push"
 	"github.com/dhananjay6561/kaya-dukaan/internal/store"
+	"github.com/dhananjay6561/kaya-dukaan/internal/wa"
+	"github.com/dhananjay6561/kaya-dukaan/internal/web"
 )
 
 type phones struct {
@@ -38,7 +40,7 @@ func TestPushIsOffWithoutFirebaseSettings(t *testing.T) {
 		t.Fatal("push is on with no settings")
 	}
 	if summaryByPush(context.Background(), p, 1, &agent.Reply{}) {
-		t.Fatal("the summary skipped WhatsApp with push off")
+		t.Fatal("a notification was queued with push off")
 	}
 	t.Setenv("FCM_CREDENTIALS_FILE", t.TempDir()+"/missing.json")
 	if newPusher(context.Background(), nil, log) != nil {
@@ -46,7 +48,30 @@ func TestPushIsOffWithoutFirebaseSettings(t *testing.T) {
 	}
 }
 
-func TestTheSummaryGoesToTheOwnersAppInsteadOfWhatsApp(t *testing.T) {
+// summaryWA is Kaya's WhatsApp as the daily summary uses it, keeping what it sent.
+type summaryWA struct {
+	mu   sync.Mutex
+	sent []string
+}
+
+func (w *summaryWA) Status() wa.Status                                { return wa.Status{State: "connected"} }
+func (w *summaryWA) Fresh(context.Context) error                      { return nil }
+func (w *summaryWA) PairCode(context.Context, string) (string, error) { return "", nil }
+func (w *summaryWA) Connected() bool                                  { return true }
+func (w *summaryWA) SendVoice(_ context.Context, phone string, out *wa.Outgoing) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.sent = append(w.sent, phone+": "+out.Text)
+	return nil
+}
+
+func (w *summaryWA) count() int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return len(w.sent)
+}
+
+func TestTheSummaryGoesToWhatsAppAndAlsoToTheOwnersApp(t *testing.T) {
 	ctx := context.Background()
 	st := store.New(dbtest.New(t))
 	if err := st.SeedDemo(ctx); err != nil {
@@ -59,21 +84,33 @@ func TestTheSummaryGoesToTheOwnersAppInsteadOfWhatsApp(t *testing.T) {
 	if err := st.AttachPhone(ctx, demo.ID, "919800000001"); err != nil {
 		t.Fatal(err)
 	}
+	shop, err := st.Shop(ctx, demo.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	ag := &agent.Agent{Store: st, Fallback: nlu.Rules{}, Log: log}
 	reply, err := ag.DailySummary(ctx, demo.ID, "scheduled")
 	if err != nil {
 		t.Fatal(err)
 	}
+	whatsapp := &summaryWA{}
+	srv := &web.Server{Store: st, WA: whatsapp, Log: log}
 	ph := &phones{sent: make(chan struct{}, 4)}
 	p := push.New(ph, st, log)
 	run, stop := context.WithCancel(ctx)
 	defer stop()
 	go p.Run(run)
 
-	if summaryByPush(ctx, p, demo.ID, reply) {
-		t.Fatal("sent by push with no phone signed in")
+	sendSummary(ctx, srv, nil, log, *shop, reply)
+	if whatsapp.count() != 1 {
+		t.Fatalf("with push off WhatsApp got %d summaries, want 1", whatsapp.count())
 	}
+	sendSummary(ctx, srv, p, log, *shop, reply)
+	if whatsapp.count() != 2 {
+		t.Fatalf("with no phone signed in WhatsApp got %d summaries, want 2", whatsapp.count())
+	}
+
 	owner, err := st.Owner(ctx, demo.ID)
 	if err != nil {
 		t.Fatal(err)
@@ -85,13 +122,14 @@ func TestTheSummaryGoesToTheOwnersAppInsteadOfWhatsApp(t *testing.T) {
 	if err := st.SavePushToken(ctx, demo.ID, sid, "owner-phone", "android"); err != nil {
 		t.Fatal(err)
 	}
-	if !summaryByPush(ctx, p, demo.ID, reply) {
-		t.Fatal("the owner has the app, but the summary went to WhatsApp")
+	sendSummary(ctx, srv, p, log, *shop, reply)
+	if whatsapp.count() != 3 {
+		t.Fatalf("the owner has the app and WhatsApp got %d summaries, want 3", whatsapp.count())
 	}
 	select {
 	case <-ph.sent:
 	case <-time.After(5 * time.Second):
-		t.Fatal("no notification")
+		t.Fatal("no notification to the owner's app")
 	}
 	got := ph.got[0]
 	want := "आज का हिसाब तैयार है। कुछ ग्राहकों का उधार 14 दिन से बाकी है।"
@@ -106,6 +144,11 @@ func TestTheSummaryGoesToTheOwnersAppInsteadOfWhatsApp(t *testing.T) {
 		t.Fatal(err)
 	}
 	if summaryByPush(ctx, p, demo.ID, reply) {
-		t.Fatal("a signed-out phone still takes the summary from WhatsApp")
+		t.Fatal("a signed-out phone is still notified")
+	}
+	select {
+	case <-ph.sent:
+		t.Fatal("a notification went out with push off or no phone")
+	case <-time.After(200 * time.Millisecond):
 	}
 }
