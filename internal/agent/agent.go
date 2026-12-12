@@ -20,6 +20,7 @@ const (
 	minSure    = 0.7  // intent confidence below this never writes to the khata
 	undoWindow = 10 * time.Minute
 	setupPause = 15 * time.Minute
+	heldFor    = 24 * time.Hour
 )
 
 // Sender delivers messages to other people (distributors, customers) over WhatsApp.
@@ -1283,6 +1284,7 @@ func (t *turn) status(ctx context.Context) (*Reply, error) {
 // name and no owner answer. Entries said before setup is done wait in the pending question.
 type setupState struct {
 	Held    []heldEntry `json:"held,omitempty"`
+	expired []heldEntry
 	greeted bool
 	away    bool
 }
@@ -1293,6 +1295,7 @@ type heldEntry struct {
 	Intent  nlu.Intent `json:"intent"`
 	Said    string     `json:"said"`
 	AudioID *int64     `json:"audio_id,omitempty"`
+	At      time.Time  `json:"at"`
 }
 
 func (a *Agent) readSetup(ctx context.Context, shopID int64, p *store.Pending) (setupState, error) {
@@ -1302,6 +1305,15 @@ func (a *Agent) readSetup(ctx context.Context, shopID int64, p *store.Pending) (
 			return s, err
 		}
 	}
+	var fresh []heldEntry
+	for _, h := range s.Held {
+		if time.Since(h.At) > heldFor {
+			s.expired = append(s.expired, h)
+		} else {
+			fresh = append(fresh, h)
+		}
+	}
+	s.Held = fresh
 	last, err := a.Store.LastKayaAt(ctx, shopID)
 	if err != nil {
 		return s, err
@@ -1326,7 +1338,7 @@ func isEntry(in *nlu.Intent) bool {
 }
 
 func (t *turn) heldNow() heldEntry {
-	return heldEntry{Intent: *t.intent, Said: t.text, AudioID: t.in.AudioID}
+	return heldEntry{Intent: *t.intent, Said: t.text, AudioID: t.in.AudioID, At: time.Now()}
 }
 
 // same is the same entry said again, as a repeat or a WhatsApp retry.
@@ -1361,7 +1373,28 @@ func heldList(held []heldEntry) line {
 }
 
 // onboard sets up a new shop one question at a time: the shop's name, then what to call the owner.
+// Entries held for more than a day are dropped, with a note, rather than written as if said today.
 func (t *turn) onboard(ctx context.Context, s setupState) (*Reply, error) {
+	if len(s.expired) == 0 {
+		return t.setupStep(ctx, s)
+	}
+	var err error
+	if len(s.Held) > 0 {
+		err = t.a.Store.SetPending(ctx, t.shop.ID, "onboard", s)
+	} else {
+		err = t.a.Store.ClearPending(ctx, t.shop.ID)
+	}
+	if err != nil {
+		return nil, err
+	}
+	r, err := t.setupStep(ctx, s)
+	if err != nil {
+		return nil, err
+	}
+	return sayRich(plain(lHeldExpired.fl(heldList(s.expired))), t.lang).and(r), nil
+}
+
+func (t *turn) setupStep(ctx context.Context, s setupState) (*Reply, error) {
 	q := s.question(t.shop)
 	switched, err := t.setupLang(ctx, q == nlu.SetupStart)
 	if err != nil {
@@ -1410,7 +1443,7 @@ func (t *turn) askedShop(ctx context.Context, s setupState, q string, switched b
 	case q == nlu.SetupStart:
 		return sayRich(rIntro.then(rPitch).then(rAskShop), t.lang).with("welcome", nil), nil
 	default:
-		return t.askAgain(rShopHint, rAskShop, switched, s.away), nil
+		return t.askAgain(rShopHint, rAskShop, switched, s, true), nil
 	}
 	if err := t.a.Store.SetShopName(ctx, t.shop.ID, name); err != nil {
 		return nil, err
@@ -1441,7 +1474,7 @@ func (t *turn) askedOwner(ctx context.Context, s setupState, switched bool) (*Re
 	case in.Type == nlu.No:
 		owner = ""
 	case in.Type != nlu.Onboard || !plausibleName(owner):
-		return t.askAgain(rOwnerHint, rAskOwner, switched, false), nil
+		return t.askAgain(rOwnerHint, rAskOwner, switched, s, false), nil
 	}
 	return t.finishWith(ctx, s, owner, rich{})
 }
@@ -1550,13 +1583,15 @@ func (t *turn) setupLang(ctx context.Context, first bool) (bool, error) {
 }
 
 // askAgain repeats a setup question after an answer that was not one: with a hint, or plainly after
-// a language switch or a long pause.
-func (t *turn) askAgain(hint, question rich, switched, away bool) *Reply {
+// a language switch, or after a long pause with what is still waiting to be written.
+func (t *turn) askAgain(hint, question rich, switched bool, s setupState, restart bool) *Reply {
 	r := hint
 	switch {
 	case switched:
 		r = rSwitched.then(question)
-	case away:
+	case s.away && len(s.Held) > 0:
+		r = rHeldWaiting.fl(heldList(s.Held)).then(question)
+	case s.away && restart:
 		r = rAway.then(question)
 	}
 	return sayRich(r, t.lang).with("ask", nil)

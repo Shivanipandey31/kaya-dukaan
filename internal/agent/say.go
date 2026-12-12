@@ -195,6 +195,7 @@ var (
 	}
 	lHeldCredit  = line{"%s ke %s", "%s के %s रुपये", "%s's %s"}
 	lHeldPaid    = line{"%s ke %s jama", "%s के %s रुपये जमा", "%[2]s paid by %[1]s"}
+	lHeldExpired = line{"%s ek din se zyada purane the, isliye nahi likhe. Zaroorat ho to phir se boliye.", "%s एक दिन से ज़्यादा पुराने थे, इसलिए नहीं लिखे। ज़रूरत हो तो फिर से बोलिए।", "%s was more than a day old, so I didn't write it. Say it again if you still need it."}
 	rHeldWaiting = rich{
 		line{"📝 %s abhi likhne baaki hain.", "📝 %s अभी लिखने बाकी हैं।", "📝 Still to write: %s."},
 		line{"%s abhi likhne baaki hain.", "%s अभी लिखने बाकी हैं।", "Still to write: %s."},
