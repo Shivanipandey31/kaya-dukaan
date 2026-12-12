@@ -94,10 +94,14 @@ func (l *loginLimiter) take(key string, now time.Time) (wait time.Duration, n in
 	return 0, f.n
 }
 
-// done clears a key after the right password.
+// done clears a key after the right password. take always leaves the key tracked unless it was sent
+// to the shared overflow bucket, so an untracked key clears that bucket instead.
 func (l *loginLimiter) done(key string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if _, ok := l.keys[key]; !ok {
+		key = "overflow"
+	}
 	delete(l.keys, key)
 }
 
