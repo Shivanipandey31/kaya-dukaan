@@ -44,6 +44,7 @@ type Agent struct {
 	Fallback  nlu.Parser
 	Translate nlu.ChatJSON
 	Sender    Sender
+	SummaryAt string // when the daily summary goes out, HH:MM IST; "" is 21:00
 	OnChange  func(shopID int64)
 	Log       *slog.Logger
 }
@@ -70,6 +71,17 @@ type Reply struct {
 	Intent  *nlu.Intent `json:"intent,omitempty"`
 	Saved   bool        `json:"saved"`
 	Free    bool        `json:"-"`
+	Ledger  string      `json:"-"` // a small khata card for chat apps, kept out of the dashboard text
+}
+
+// WhatsAppText is the reply as sent on WhatsApp, with the khata card in a monospace block under the
+// first line.
+func (r *Reply) WhatsAppText() string {
+	if r.Ledger == "" {
+		return r.Text
+	}
+	head, rest, _ := strings.Cut(r.Text, "\n")
+	return strings.TrimSpace(head + "\n```" + r.Ledger + "```\n" + rest)
 }
 
 type shopData struct {
@@ -635,11 +647,40 @@ func (t *turn) saveEntry(ctx context.Context, customerID int64, call, kind strin
 	default:
 		r = t.say(lPaidAdvance.f(call, rupees(amount), rupees(-cust.Balance)))
 	}
+	n, err := t.a.Store.EntriesEver(ctx, t.shop.ID)
+	if err != nil {
+		return nil, err
+	}
+	if n == 1 {
+		r = t.firstKhata(r, cust, kind, amount, call)
+	}
 	r.Saved = true
 	return r.with("entry", map[string]any{
 		"entry_id": id, "customer": cust.Name, "call": call, "kind": kind, "amount": amount,
 		"balance": cust.Balance, "items": items, "said": said, "audio_id": audioID,
 	}, "Galat hai, hata do"), nil
+}
+
+// firstKhata marks the shop's first entry: the entry as a small khata card, then what else Kaya can do.
+func (t *turn) firstKhata(entry *Reply, cust *store.Customer, kind string, amount int64, call string) *Reply {
+	r := sayRich(rSaved.then(rFirstKhata.fl(line{call, call, call}, summaryClock(t.a.SummaryAt))), t.lang)
+	r.Speak = entry.Speak + " " + r.Speak
+	r.Ledger = ledgerCard(cust, kind, amount, t.lang)
+	return r
+}
+
+func ledgerCard(cust *store.Customer, kind string, amount int64, lang string) string {
+	entry := lCardCredit
+	if kind == "payment" {
+		entry = lCardPaid
+	}
+	due := lCardDue.f(rupees(cust.Balance))
+	if cust.Balance < 0 {
+		due = lCardAdvance.f(rupees(-cust.Balance))
+	}
+	e, _ := entry.f(rupees(amount)).in(lang)
+	d, _ := due.in(lang)
+	return "📒 " + cust.Name + "\n" + e + "\n" + d
 }
 
 func (t *turn) balance(ctx context.Context) (*Reply, error) {

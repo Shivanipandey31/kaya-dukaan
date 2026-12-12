@@ -17,6 +17,22 @@ func (l line) f(args ...any) line {
 	return line{fmt.Sprintf(l.hi, args...), fmt.Sprintf(l.hiSpeak, args...), fmt.Sprintf(l.en, args...)}
 }
 
+// fl fills each language with the same language of the args, for words that differ by language.
+func (l line) fl(args ...line) line {
+	pick := func(field func(line) string) []any {
+		out := make([]any, len(args))
+		for i, a := range args {
+			out[i] = field(a)
+		}
+		return out
+	}
+	return line{
+		fmt.Sprintf(l.hi, pick(func(a line) string { return a.hi })...),
+		fmt.Sprintf(l.hiSpeak, pick(func(a line) string { return a.hiSpeak })...),
+		fmt.Sprintf(l.en, pick(func(a line) string { return a.en })...),
+	}
+}
+
 func (l line) join(o line) line {
 	return line{strings.TrimSpace(l.hi + " " + o.hi), strings.TrimSpace(l.hiSpeak + " " + o.hiSpeak), strings.TrimSpace(l.en + " " + o.en)}
 }
@@ -92,6 +108,8 @@ func plain(l line) rich { return rich{l, l} }
 
 func (r rich) f(args ...any) rich { return rich{r.show.f(args...), r.voice.f(args...)} }
 
+func (r rich) fl(args ...line) rich { return rich{r.show.fl(args...), r.voice.fl(args...)} }
+
 func (r rich) then(o rich) rich {
 	nl := func(a, b string) string { return strings.TrimSpace(a + "\n" + b) }
 	return rich{line{nl(r.show.hi, o.show.hi), nl(r.show.hiSpeak, o.show.hiSpeak), nl(r.show.en, o.show.en)}, r.voice.join(o.voice)}
@@ -138,7 +156,24 @@ var (
 		line{"Theek hai 🙂", "ठीक है 🙂", "Sure 🙂"},
 		line{"Theek hai.", "ठीक है।", "Sure."},
 	}
-	rTryEntry = rich{
+	rSaved      = rich{line{"✅ Likh diya!", "✅ लिख दिया!", "✅ Saved!"}, line{}}
+	rFirstKhata = rich{
+		line{
+			"🎉 Aapka pehla khata ban gaya!\nAb aap ye sab bol sakte hain:\n💰 \"%[1]s ne 100 diye\"\n🔍 \"%[1]s ka kitna baaki hai?\"\n📦 \"Aata kitna bacha hai?\"\n↩️ \"Galti ho gayi, hata do\"\n🌙 Roz %[2]s baje aapka hisaab aa jayega.",
+			"🎉 आपका पहला खाता बन गया!\nअब आप ये सब बोल सकते हैं:\n💰 \"%[1]s ने 100 दिए\"\n🔍 \"%[1]s का कितना बाकी है?\"\n📦 \"आटा कितना बचा है?\"\n↩️ \"गलती हो गई, हटा दो\"\n🌙 रोज़ %[2]s बजे आपका हिसाब आ जाएगा।",
+			"🎉 Your first khata is ready!\nNow you can say things like:\n💰 \"%[1]s paid 100\"\n🔍 \"How much does %[1]s owe?\"\n📦 \"How much atta is left?\"\n↩️ \"That's wrong, remove it\"\n🌙 Every day at %[2]s your hisaab comes to you.",
+		},
+		line{
+			"Aapka pehla khata ban gaya! Ab aap bolke jama likhwa sakte hain, kisi ka baaki pooch sakte hain, stock dekh sakte hain, aur galti ho to bas boliye, hata do. Roz %[2]s baje aapka hisaab aa jayega.",
+			"आपका पहला खाता बन गया! अब आप बोलकर जमा लिखवा सकते हैं, किसी का बाकी पूछ सकते हैं, स्टॉक देख सकते हैं, और गलती हो तो बस बोलिए, हटा दो। रोज़ %[2]s बजे आपका हिसाब आ जाएगा।",
+			"Your first khata is ready! Now you can record payments, ask anyone's balance and check stock by voice, and if something's wrong, just say remove it. Every day at %[2]s your hisaab comes to you.",
+		},
+	}
+	lCardCredit  = line{"Udhaar: %s", "उधार: %s", "Credit: %s"}
+	lCardPaid    = line{"Jama: %s", "जमा: %s", "Paid: %s"}
+	lCardDue     = line{"Kul baaki: %s", "कुल बाकी: %s", "Total due: %s"}
+	lCardAdvance = line{"Advance: %s", "एडवांस: %s", "Advance: %s"}
+	rTryEntry    = rich{
 		line{"③ Ab ek baar try kijiye. Koi bhi udhaar bolke bhejiye,\njaise: \"Ramesh ne 200 ka udhaar liya\"", "③ अब एक बार ट्राई कीजिए। कोई भी उधार बोलकर भेजिए,\nजैसे: \"रमेश ने 200 का उधार लिया\"", "③ Now give it a try. Send any credit by voice,\nlike: \"Ramesh took 200 on credit\""},
 		line{"Ab ek baar try kijiye. Koi bhi udhaar bolke bhejiye, jaise, Ramesh ne 200 ka udhaar liya.", "अब एक बार ट्राई कीजिए। कोई भी उधार बोलकर भेजिए, जैसे, रमेश ने 200 का उधार लिया।", "Now give it a try. Send any credit by voice, like: Ramesh took 200 on credit."},
 	}
@@ -211,6 +246,28 @@ func rupees(n int64) string {
 }
 
 var ist = time.FixedZone("IST", 5*3600+1800)
+
+// summaryClock says when the daily summary goes out: "21:00" is raat 9, रात 9 and 9 pm.
+func summaryClock(at string) line {
+	t, err := time.Parse("15:04", at)
+	if err != nil {
+		t = time.Date(0, 1, 1, 21, 0, 0, 0, time.UTC)
+	}
+	clock := t.Format("3")
+	if t.Minute() != 0 {
+		clock = t.Format("3:04")
+	}
+	part := line{"subah", "सुबह", ""}
+	switch h := t.Hour(); {
+	case h >= 19 || h < 4:
+		part = line{"raat", "रात", ""}
+	case h >= 16:
+		part = line{"shaam", "शाम", ""}
+	case h >= 12:
+		part = line{"dopahar", "दोपहर", ""}
+	}
+	return line{part.hi + " " + clock, part.hiSpeak + " " + clock, clock + " " + strings.ToLower(t.Format("PM"))}
+}
 
 func shortDate(t time.Time) string {
 	return t.In(ist).Format("2 Jan")
