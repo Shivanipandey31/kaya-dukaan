@@ -102,6 +102,13 @@ func main() {
 		log.Warn("SUMMARY_TIME is not HH:MM, using 21:00", "value", env("SUMMARY_TIME", ""))
 	}
 	ag := &agent.Agent{Store: st, Fallback: nlu.Rules{}, SummaryAt: summaryAt, SignupURL: env("SIGNUP_URL", ""), Log: log}
+	switch mode := env("WHATSAPP_SIGNUP", "open"); mode {
+	case "code":
+		ag.SignupOnly = true
+	case "open":
+	default:
+		log.Warn("WHATSAPP_SIGNUP is open or code, using open", "value", mode)
+	}
 	srv := &web.Server{Store: st, Agent: ag, Log: log, AdminPassword: env("ADMIN_PASSWORD", ""), AdminKey: []byte(env("ADMIN_SESSION_KEY", ""))}
 	ag.OnChange = srv.Notify
 	if srv.TrustProxy, err = web.ParseTrustProxy(env("TRUST_PROXY", "")); err != nil {
@@ -208,8 +215,9 @@ func applyDemoPhones(ctx context.Context, st *store.Store, demoID int64, log *sl
 }
 
 // handleWhatsApp answers one message to the Kaya number. The sender's number finds their shop and
-// whether they are its owner or a helper. A number no shop knows can only send its sign-up code from
-// the app or a helper code; anything else gets where to sign up, and nothing is saved.
+// whether they are its owner or a helper. A number no shop knows may send its sign-up code or a
+// helper code; with WHATSAPP_SIGNUP=code anything else gets where to sign up and nothing is saved,
+// and otherwise it starts a shop.
 func handleWhatsApp(ctx context.Context, srv *web.Server, ag *agent.Agent, st *store.Store, owner string, in wa.Incoming) (*wa.Outgoing, error) {
 	shop, member, err := st.MemberByPhone(ctx, in.Phone)
 	if err != nil {
@@ -236,21 +244,29 @@ func handleWhatsApp(ctx context.Context, srv *web.Server, ag *agent.Agent, st *s
 		}
 	}
 	if shop == nil {
-		if owner == "" || in.Phone != owner {
+		switch {
+		case owner != "" && in.Phone == owner:
+			demo, err := st.DemoShop(ctx)
+			if err != nil || demo == nil {
+				return nil, fmt.Errorf("demo shop: %w", err)
+			}
+			if err := st.AttachPhone(ctx, demo.ID, owner); err != nil {
+				return nil, err
+			}
+		case ag.SignupOnly:
 			if r := ag.Stranger(in.Phone, in.Text, time.Now()); r != nil {
 				return &wa.Outgoing{Text: r.Text}, nil
 			}
 			return nil, nil
-		}
-		demo, err := st.DemoShop(ctx)
-		if err != nil || demo == nil {
-			return nil, fmt.Errorf("demo shop: %w", err)
-		}
-		if err := st.AttachPhone(ctx, demo.ID, owner); err != nil {
-			return nil, err
+		default:
+			created, err := st.CreateShop(ctx, in.Phone)
+			if err != nil {
+				return nil, err
+			}
+			srv.Notify(created.ID)
 		}
 		if shop, member, err = st.MemberByPhone(ctx, in.Phone); err != nil || shop == nil {
-			return nil, fmt.Errorf("demo shop for %s not found: %w", store.MaskPhone(in.Phone), err)
+			return nil, fmt.Errorf("new shop for %s not found: %w", store.MaskPhone(in.Phone), err)
 		}
 	}
 	said := in.Text

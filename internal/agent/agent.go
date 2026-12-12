@@ -53,8 +53,11 @@ type Agent struct {
 	Sender    Sender
 	SummaryAt string // when the daily summary goes out, HH:MM IST; "" is 21:00
 	SignupURL string // where a number that belongs to no shop is sent to sign up; "" leaves the link out
-	OnChange  func(shopID int64)
-	Log       *slog.Logger
+	// SignupOnly lets a number with no shop in only with a sign-up code. Off, any number that
+	// messages Kaya starts a shop, as in a demo.
+	SignupOnly bool
+	OnChange   func(shopID int64)
+	Log        *slog.Logger
 }
 
 type Input struct {
