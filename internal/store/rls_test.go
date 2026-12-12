@@ -17,40 +17,38 @@ import (
 
 var shopTables = []string{"actions", "audio", "customers", "distributors", "entries", "messages", "orders", "pending", "products", "reminders", "stock_moves"}
 
-func must[T any](v T, err error) T {
-	if err != nil {
-		panic(err)
-	}
-	return v
-}
-
 // fill makes a shop with a row in every shop table.
 func fill(t *testing.T, st *Store, pool *pgxpool.Pool, phone string) int64 {
 	t.Helper()
 	ctx := context.Background()
-	shop := must(st.CreateShop(ctx, phone)).ID
-	cust := must(st.CreateCustomer(ctx, shop, "Ramesh", []string{"ramesh"}))
-	audio := must(st.SaveAudio(ctx, shop, "audio/webm", []byte("x")))
-	must(st.AddEntry(ctx, shop, cust, "credit", 100, "", "", &audio, "web"))
+	ok := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	sh, err := st.CreateShop(ctx, phone)
+	ok(err)
+	shop := sh.ID
+	cust, err := st.CreateCustomer(ctx, shop, "Ramesh", []string{"ramesh"})
+	ok(err)
+	audio, err := st.SaveAudio(ctx, shop, "audio/webm", []byte("x"))
+	ok(err)
+	_, err = st.AddEntry(ctx, shop, cust, "credit", 100, "", "", &audio, "web")
+	ok(err)
 	var dist, prod int64
-	if err := pool.QueryRow(ctx, `INSERT INTO distributors (shop_id, name) VALUES ($1, 'Gupta') RETURNING id`, shop).Scan(&dist); err != nil {
-		t.Fatal(err)
-	}
-	if err := pool.QueryRow(ctx, `INSERT INTO products (shop_id, name, distributor_id) VALUES ($1, 'Aata', $2) RETURNING id`, shop, dist).Scan(&prod); err != nil {
-		t.Fatal(err)
-	}
-	must(st.CreateOrder(ctx, shop, dist, &prod, 2, "bori", "2 bori aata"))
-	must(st.CreateReminder(ctx, shop, cust, 100, "please pay", "approved"))
-	if err := st.RecordAction(ctx, shop, "entry", "100 credit", "entries", 1); err != nil {
-		t.Fatal(err)
-	}
-	if err := st.SetPending(ctx, shop, "confirm", map[string]int{"n": 1}); err != nil {
-		t.Fatal(err)
-	}
-	must(st.AddMessage(ctx, shop, Message{Role: "owner", Text: "hi", Source: "web"}))
-	if _, _, err := st.MoveStock(ctx, shop, prod, 3, ""); err != nil {
-		t.Fatal(err)
-	}
+	ok(pool.QueryRow(ctx, `INSERT INTO distributors (shop_id, name) VALUES ($1, 'Gupta') RETURNING id`, shop).Scan(&dist))
+	ok(pool.QueryRow(ctx, `INSERT INTO products (shop_id, name, distributor_id) VALUES ($1, 'Aata', $2) RETURNING id`, shop, dist).Scan(&prod))
+	_, err = st.CreateOrder(ctx, shop, dist, &prod, 2, "bori", "2 bori aata")
+	ok(err)
+	_, err = st.CreateReminder(ctx, shop, cust, 100, "please pay", "approved")
+	ok(err)
+	ok(st.RecordAction(ctx, shop, "entry", "100 credit", "entries", 1))
+	ok(st.SetPending(ctx, shop, "confirm", map[string]int{"n": 1}))
+	_, err = st.AddMessage(ctx, shop, Message{Role: "owner", Text: "hi", Source: "web"})
+	ok(err)
+	_, _, err = st.MoveStock(ctx, shop, prod, 3, "")
+	ok(err)
 	return shop
 }
 
@@ -222,7 +220,11 @@ func TestWritesIntoAnotherShopAreRefused(t *testing.T) {
 	if err := st.SetLang(ctx, b, "en"); err != nil {
 		t.Fatal(err)
 	}
-	if sh := must(st.Shop(ctx, b)); sh.Name != "" || sh.Lang != "en" {
+	sh, err := st.Shop(ctx, b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sh.Name != "" || sh.Lang != "en" {
 		t.Errorf("shop %d after shop %d's writes: %+v", b, a, sh)
 	}
 }
