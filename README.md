@@ -200,8 +200,14 @@ Amounts are whole rupees (`BIGINT`, no paise). Every `shop_id` is `NOT NULL` wit
 | `lang` | `TEXT` | not null, default `'hi'` | Reply language code, like `hi` (Hindi and Hinglish), `en`, `kn` or `ta`. |
 | `onboarded` | `BOOLEAN` | not null, default `false` | Set once setup is done. |
 | `paused` | `BOOLEAN` | not null, default `false` | "Ruk jao" sets it, "Chalu karo" clears it. |
-| `is_demo` | `BOOLEAN` | not null, default `false` | The seeded demo shop. A demo reset deletes and reseeds it. |
+| `is_demo` | `BOOLEAN` | not null, default `false` | The seeded demo shop. A demo reset deletes and reseeds it. It is never billed. |
 | `created_at` | `TIMESTAMPTZ` | not null, default `now()` | |
+| `paid_until` | `TIMESTAMPTZ` | nullable | End of the trial or the paid time. Set when setup is done (`TRIAL_PERIOD` from then); null for a shop that never finished setup and for the demo shop. |
+| `plan` | `TEXT` | not null, default `'trial'` | `trial`, or `paid` once a super admin marks the shop paid. |
+| `admin_paused` | `BOOLEAN` | not null, default `false` | The super admin's pause. It suspends the shop, and no owner message can change it (unlike `paused`). |
+| `due_warned_at` | `TIMESTAMPTZ` | nullable | When the last "plan is over" line went out, so it goes out at most once a day (IST). |
+
+The billing status (`trial`, `active`, `due`, `suspended`) is not stored. It is worked out on every read from `paid_until`, `plan`, `admin_paused` and `GRACE_PERIOD`; see [Trial, due and paused shops](#-trial-due-and-paused-shops).
 
 </details>
 
