@@ -10,6 +10,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/base64"
+	"html"
 	"io"
 	"math/big"
 	"mime"
@@ -59,6 +60,36 @@ func TestTheCodeEmailIsInHindiAndEnglish(t *testing.T) {
 	add := Code("ramesh@example.com", "482913", true)
 	if !strings.Contains(add.Text, "add this email to your shop") || strings.Contains(add.Text, "sign in to") {
 		t.Fatalf("the add email: %s", add.Text)
+	}
+}
+
+func TestTheCodeEmailPutsOneThoughtOnEachLine(t *testing.T) {
+	m := Code("ramesh@example.com", "482913", false)
+	lines := strings.Split(m.Text, "\n")
+	has := func(want string) bool {
+		for _, l := range lines {
+			if strings.TrimSpace(l) == want {
+				return true
+			}
+		}
+		return false
+	}
+	for _, want := range []string{"नमस्ते 🙏", "Hello 🙏", "482913"} {
+		if !has(want) {
+			t.Errorf("no line of its own for %q:\n%s", want, m.Text)
+		}
+	}
+	for _, start := range []string{"🔒 यह कोड किसी को मत बताइए", "⏱️ यह 10 मिनट", "🔒 Don't share this code", "⏱️ It works once, for 10 minutes"} {
+		found := false
+		for _, l := range lines {
+			found = found || strings.HasPrefix(l, start)
+		}
+		if !found {
+			t.Errorf("no line starts with %q:\n%s", start, m.Text)
+		}
+		if !strings.Contains(m.HTML, "<p>"+html.EscapeString(start)) {
+			t.Errorf("the html has no paragraph starting with %q", start)
+		}
 	}
 }
 
