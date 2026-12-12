@@ -265,3 +265,45 @@ func TestNotificationsStartWithAnEmojiLikeKayasChat(t *testing.T) {
 		}
 	}
 }
+
+func TestASummaryWaitsForRoomInAFullQueue(t *testing.T) {
+	tokens := &fakeTokens{tokens: map[int64][]store.PushToken{1: {{ID: 1, Token: "owner-phone"}}}}
+	s := &fakeSender{done: make(chan struct{}, queueSize+10)}
+	p := New(s, tokens, quiet())
+	for i := range queueSize {
+		p.Notify(int64(i+100), HelperEntry)
+	}
+	if p.Notify(1, HelperEntry) {
+		t.Fatal("the queue is not full")
+	}
+
+	short, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	if p.NotifyWait(short, 1, Summary) {
+		t.Fatal("queued into a full queue")
+	}
+
+	queued := make(chan bool)
+	go func() { queued <- p.NotifyWait(context.Background(), 1, Summary) }()
+	select {
+	case <-queued:
+		t.Fatal("did not wait for room")
+	case <-time.After(100 * time.Millisecond):
+	}
+	running(t, p)
+	select {
+	case ok := <-queued:
+		if !ok {
+			t.Fatal("the summary was dropped")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the summary never got into the queue")
+	}
+	wait(t, s, 1)
+	for _, m := range s.got {
+		if m.Token == "owner-phone" && m.Data["kind"] == "summary" {
+			return
+		}
+	}
+	t.Fatal("the summary never reached the owner")
+}
