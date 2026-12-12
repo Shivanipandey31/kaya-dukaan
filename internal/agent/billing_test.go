@@ -92,6 +92,23 @@ func TestADueShopIsWarnedOnceAndKeepsWorking(t *testing.T) {
 	r.expect("status batao", "प्लान खत्म")
 }
 
+func TestADueShopIsWarnedAgainOnTheNextISTDay(t *testing.T) {
+	r := newShopRig(t)
+	ctx := context.Background()
+	r.must(r.st.MakeOverdue(ctx, r.shop))
+	r.expect("status batao", "प्लान खत्म")
+	// Fell due and was warned at 23:58 and 23:59 IST yesterday, a few hours ago at most.
+	_, err := r.pool.Exec(ctx, `
+UPDATE shops SET paid_until = date_trunc('day', now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata' - interval '2 minutes',
+                 due_warned_at = date_trunc('day', now() AT TIME ZONE 'Asia/Kolkata') AT TIME ZONE 'Asia/Kolkata' - interval '1 minute'
+WHERE id = $1`, r.shop)
+	r.must(err)
+	r.expect("status batao", "प्लान खत्म")
+	if rep := r.say("status batao"); strings.Contains(rep.Text, "प्लान") {
+		t.Fatalf("warned twice on the same day: %q", rep.Text)
+	}
+}
+
 func TestTheDailySummaryCarriesTheDueWarning(t *testing.T) {
 	r := newShopRig(t)
 	ctx := context.Background()
