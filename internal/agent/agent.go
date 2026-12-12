@@ -1978,7 +1978,7 @@ func (a *Agent) translate(ctx context.Context, text, lang string) (string, error
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	raw, err := a.Translate.ChatJSON(ctx,
-		"You translate short replies of a friendly shop assistant named Kaya into "+name+" in native script. Keep person names, ₹ amounts and dates unchanged. Return JSON {\"text\": \"...\"}.",
+		"You translate short replies of a friendly shop assistant named Kaya into "+name+" in native script. Keep person names, ₹ amounts and dates unchanged. Keep every emoji, line break, link and the symbols ⋯ and → where they are. Return JSON {\"text\": \"...\"}.",
 		"Hinglish reply: "+text)
 	if err != nil {
 		return "", err
