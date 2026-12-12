@@ -15,6 +15,11 @@ type line struct {
 	hi, hiSpeak, en string
 }
 
+// is reports whether r says l, in any language.
+func (r *Reply) is(l line) bool {
+	return r != nil && (r.Text == l.hi || r.Text == l.hiSpeak || r.Text == l.en)
+}
+
 func (l line) f(args ...any) line {
 	return line{fmt.Sprintf(l.hi, args...), fmt.Sprintf(l.hiSpeak, args...), fmt.Sprintf(l.en, args...)}
 }

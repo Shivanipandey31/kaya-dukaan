@@ -250,7 +250,18 @@ func (a *Agent) VerifySignup(ctx context.Context, phone, text string, shop *stor
 		if !a.codeTriesLeft(phone, shopID, now) {
 			return say(lCodeWait, lang).with("signup", nil), true, nil
 		}
-		a.codeTried(phone, shopID, now)
+		// "Kaya, code 268271" may be a helper code said to Kaya by name: let it join. Join counts
+		// a wrong code itself, so only the stale line is left to send.
+		r, ok, err := a.Join(ctx, phone, text, shopID)
+		if err != nil {
+			return nil, false, err
+		}
+		if ok && !r.is(lBadCode) {
+			return r, true, nil
+		}
+		if !ok && shopID == 0 {
+			a.codeTried(phone, shopID, now)
+		}
 		return say(lSignupStale, lang).with("signup", nil), true, nil
 	}
 	if !a.codeTriesLeft(phone, shopID, now) {
