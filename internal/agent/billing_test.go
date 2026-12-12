@@ -92,6 +92,21 @@ func TestADueShopIsWarnedOnceAndKeepsWorking(t *testing.T) {
 	r.expect("status batao", "प्लान खत्म")
 }
 
+func TestAFailedWarningNeverFailsTheReply(t *testing.T) {
+	r := newShopRig(t)
+	ctx := context.Background()
+	r.must(r.st.MakeOverdue(ctx, r.shop))
+	_, err := r.pool.Exec(ctx, `ALTER TABLE shops DROP COLUMN due_warned_at`)
+	r.must(err)
+	r.expect("Kamla didi ne 300 ka udhaar liya", "नया खाता खोलूँ")
+	r.expect("haan", "Kamla didi के खाते में ₹300")
+	entries, err := r.st.Entries(ctx, r.shop, 10)
+	r.must(err)
+	if len(entries) != 1 {
+		t.Fatalf("%d entries, want the one credit", len(entries))
+	}
+}
+
 func TestASuspendedShopOnlyGetsTheOffLine(t *testing.T) {
 	r := newShopRig(t)
 	ctx := context.Background()
