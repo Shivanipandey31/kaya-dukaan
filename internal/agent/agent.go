@@ -147,6 +147,9 @@ func (a *Agent) Handle(ctx context.Context, shopID int64, in Input) (*Reply, err
 	if err != nil {
 		return nil, err
 	}
+	if err := a.warnDue(ctx, shop, r); err != nil {
+		return nil, err
+	}
 	a.finish(ctx, r)
 	meta, _ := json.Marshal(map[string]any{"card": r.Card, "options": r.Options, "intent": r.Intent, "saved": r.Saved})
 	if _, err := a.Store.AddMessage(ctx, shopID, store.Message{Role: "kaya", Text: r.Text, Speak: r.Speak, Lang: r.Lang, Source: in.Source, Meta: meta}); err != nil {

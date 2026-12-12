@@ -1,0 +1,26 @@
+package agent
+
+import (
+	"context"
+	"strings"
+	"time"
+
+	"github.com/dhananjay6561/kaya-dukaan/internal/billing"
+	"github.com/dhananjay6561/kaya-dukaan/internal/store"
+)
+
+// warnDue adds the plan-ended line to the reply of a due shop, at most once a day.
+func (a *Agent) warnDue(ctx context.Context, shop *store.Shop, r *Reply) error {
+	b := shop.Billing
+	if b.Status != billing.Due || b.SuspendsAt == nil {
+		return nil
+	}
+	first, err := a.Store.WarnDue(ctx, shop.ID)
+	if err != nil || !first {
+		return err
+	}
+	text, speak := lPlanDue.fill(timeLeft(time.Until(*b.SuspendsAt), b.DaysLeft)).in(r.Lang)
+	r.Text = strings.TrimSpace(r.Text + " " + text)
+	r.Speak = strings.TrimSpace(r.Speak + " " + speak)
+	return nil
+}
