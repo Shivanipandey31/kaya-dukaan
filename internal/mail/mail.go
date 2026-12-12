@@ -228,17 +228,17 @@ func Code(to, code string, add bool) Message {
 	if add {
 		hi, en = "यह ईमेल अपनी Kaya Dukaan दुकान में जोड़ने के लिए यह कोड डालिए:", "Enter this code to add this email to your shop on Kaya Dukaan:"
 	}
-	hiRule := "यह कोड 10 मिनट तक और एक ही बार चलेगा। इसे किसी को मत बताइए, Kaya कभी यह कोड नहीं माँगेगी।"
-	enRule := "It works once, for 10 minutes. Don't share it with anyone; Kaya will never ask you for it."
+	hiShare, enShare := "🔒 यह कोड किसी को मत बताइए, Kaya कभी यह कोड नहीं माँगेगी।", "🔒 Don't share this code with anyone; Kaya will never ask you for it."
+	hiTime, enTime := "⏱️ यह 10 मिनट तक और एक ही बार चलेगा।", "⏱️ It works once, for 10 minutes."
 	hiIgnore := "अगर आपने यह कोड नहीं माँगा, तो इस ईमेल को अनदेखा कीजिए।"
 	enIgnore := "If you didn't ask for this code, you can ignore this email."
-	text := "नमस्ते,\n\n" + hi + "\n\n    " + code + "\n\n" + hiRule + "\n\n---\n\nHello,\n\n" + en + "\n\n    " + code + "\n\n" + enRule +
+	text := "नमस्ते 🙏\n\n" + hi + "\n\n    " + code + "\n\n" + hiShare + "\n" + hiTime + "\n\n---\n\nHello 🙏\n\n" + en + "\n\n    " + code + "\n\n" + enShare + "\n" + enTime +
 		"\n\n" + hiIgnore + "\n" + enIgnore + "\n"
 	p := func(s string) string { return "<p>" + html.EscapeString(s) + "</p>" }
 	box := `<p style="font:600 30px/1.2 ui-monospace,Menlo,monospace;letter-spacing:6px;color:#17633d;margin:18px 0">` + html.EscapeString(code) + `</p>`
 	body := `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5;color:#16211b;max-width:480px">` +
-		p("नमस्ते,") + p(hi) + box + p(hiRule) + `<hr style="border:0;border-top:1px solid #e4e0d6;margin:20px 0">` +
-		p("Hello,") + p(en) + box + p(enRule) +
+		p("नमस्ते 🙏") + p(hi) + box + p(hiShare) + p(hiTime) + `<hr style="border:0;border-top:1px solid #e4e0d6;margin:20px 0">` +
+		p("Hello 🙏") + p(en) + box + p(enShare) + p(enTime) +
 		`<p style="color:#6b7280;font-size:13px">` + html.EscapeString(hiIgnore) + "<br>" + html.EscapeString(enIgnore) + "</p></div>"
 	return Message{To: to, Subject: "Kaya Dukaan code: " + code, Text: text, HTML: body}
 }
