@@ -62,6 +62,7 @@ type signup struct {
 	isNew    bool
 	doneAt   time.Time
 	claimed  bool
+	signedIn bool
 }
 
 // signups is kept in memory: a code lives ten minutes, so a restart costs at most one more tap,
@@ -194,6 +195,25 @@ func (a *Agent) SignupStatus(token string, now time.Time) SignupState {
 		return SignupState{Status: "waiting"}
 	}
 	return SignupState{Status: "verified", ShopID: su.shopID, MemberID: su.memberID, Role: su.role, New: su.isNew}
+}
+
+// SignupSession is SignupStatus for the one caller that may sign in with it: first is true only
+// for the first call that finds the sign-up verified, so a token gives one session, however often
+// it is asked about.
+func (a *Agent) SignupSession(token string, now time.Time) (st SignupState, first bool) {
+	st = a.SignupStatus(token, now)
+	if st.Status != "verified" {
+		return st, false
+	}
+	s := &a.su
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	su, ok := s.byToken[hashOf(token)]
+	if !ok || su.signedIn {
+		return st, false
+	}
+	su.signedIn = true
+	return st, true
 }
 
 var kayaWord = regexp.MustCompile(`(?i)^\s*kaa?yaa?\b[\s:,.-]*`)
