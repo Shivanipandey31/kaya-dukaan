@@ -290,3 +290,12 @@ func TestFailedLoginAuditLinesAreCappedPerClient(t *testing.T) {
 		t.Fatalf("30 wrong passwords wrote %s", got)
 	}
 }
+
+func TestTrustProxyRefusesWholePrivateNetworks(t *testing.T) {
+	for _, v := range []string{"private", "loopback, private", "172.18.0.1,private"} {
+		_, err := ParseTrustProxy(v)
+		if err == nil || !strings.Contains(err.Error(), `"private"`) || !strings.Contains(err.Error(), "exact address") {
+			t.Errorf("TRUST_PROXY=%q: %v, want it refused at start with a pointer to the exact address", v, err)
+		}
+	}
+}
