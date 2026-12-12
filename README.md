@@ -252,7 +252,7 @@ Amounts are whole rupees (`BIGINT`, no paise). Every `shop_id` is `NOT NULL` wit
 | `id` | `BIGSERIAL` | primary key | The shop. Every other table points here. |
 | `name` | `TEXT` | not null, default `''` | Shop name, saved as soon as setup hears it. |
 | `owner_name` | `TEXT` | not null, default `''` | What to call the owner ("Sharma ji"). Empty when skipped. |
-| `phone` | `TEXT` | `UNIQUE`, nullable | The owner's WhatsApp number. Null for a shop used only from the dashboard. |
+| `phone` | `TEXT` | `UNIQUE`, nullable | The owner's WhatsApp number. A shop made from the dashboard gets a `web-…` placeholder, which the daily WhatsApp summary skips. The seeded demo shop has none until `WHATSAPP_OWNER_PHONE` attaches a number. |
 | `lang` | `TEXT` | not null, default `'hi'` | Reply language code, like `hi` (Hindi and Hinglish) or `en`. |
 | `onboarded` | `BOOLEAN` | not null, default `false` | Set once setup is done. |
 | `paused` | `BOOLEAN` | not null, default `false` | "Ruk jao" sets it, "Chalu karo" clears it. |
