@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="splash_tagline">சொல்லுங்கள், காயா எழுதுவாள்</string>
+    <string name="splash_skip">தவிர்க்க அழுத்தவும்</string>
+
+    <string name="lang_title">உங்கள் மொழியைத் தேர்ந்தெடுங்கள்</string>
+    <string name="lang_subtitle">இதைப் பிறகு அமைப்புகளில் மாற்றலாம்.</string>
+    <string name="lang_continue">தொடரவும்</string>
+
+    <string name="login_title">WhatsApp மூலம் தொடங்குங்கள்</string>
+    <string name="login_subtitle">ஒரு WhatsApp செய்தி மூலம் உங்கள் எண்ணைச் சரிபார்க்கவும். இலவசம், SMS தேவையில்லை.</string>
+    <string name="login_phone_label">மொபைல் எண்</string>
+    <string name="login_phone_invalid">6, 7, 8 அல்லது 9-ல் தொடங்கும் 10 இலக்க மொபைல் எண்ணை உள்ளிடுங்கள்</string>
+    <string name="login_send">WhatsApp-ல் அனுப்புங்கள்</string>
+    <string name="login_sending">குறியீட்டைப் பெறுகிறோம்…</string>
+    <string name="login_privacy">உங்கள் கடையைக் கண்டறிய உங்கள் எண் மட்டுமே பயன்படுத்தப்படும்.</string>
+
+    <string name="waiting_title">இப்போது காயாவுக்குக் குறியீட்டை அனுப்புங்கள்</string>
+    <string name="waiting_body">காயாவுக்கான செய்தி தயாராக WhatsApp திறக்கும். Send அழுத்தினால் போதும்.</string>
+    <string name="waiting_message_label">செய்தி</string>
+    <string name="waiting_to">காயாவுக்கு: +%1$s</string>
+    <string name="waiting_checking">குறியீட்டுக்காகக் காத்திருக்கிறோம்…</string>
+    <string name="waiting_time_left">%1$s மீதம்</string>
+    <string name="waiting_offline">சர்வருடன் இணைக்க முடியவில்லை. தொடர்ந்து முயல்கிறோம்…</string>
+    <string name="waiting_open_again">WhatsApp-ஐ மீண்டும் திறங்கள்</string>
+    <string name="waiting_resend">புதிய குறியீடு பெறுங்கள்</string>
+    <string name="waiting_change_number">எண்ணை மாற்றுங்கள்</string>
+    <string name="waiting_no_whatsapp">இந்த போனில் WhatsApp இல்லை. இந்த எண்ணின் WhatsApp உள்ள எந்த போனிலிருந்தும் மேலே உள்ள செய்தியை +%1$s-க்கு அனுப்புங்கள்.</string>
+    <string name="waiting_verified">சரிபார்க்கப்பட்டது. உங்கள் கணக்கு திறக்கிறது…</string>
+    <string name="waiting_expired_title">இந்தக் குறியீட்டின் நேரம் முடிந்தது</string>
+    <string name="waiting_expired_body">குறியீடு 10 நிமிடங்கள் மட்டுமே செல்லும். புதியதைப் பெற்று மீண்டும் அனுப்புங்கள்.</string>
+
+    <string name="error_bad_phone">10 இலக்க மொபைல் எண்ணை உள்ளிடுங்கள், எ.கா. 98123 45678.</string>
+    <string name="error_too_many">பல குறியீடுகள் கேட்கப்பட்டன. சிறிது நேரம் கழித்து முயலுங்கள்.</string>
+    <string name="error_whatsapp_off">காயாவின் WhatsApp இப்போது இணைக்கப்படவில்லை. சிறிது நேரம் கழித்து முயலுங்கள்.</string>
+    <string name="error_expired">குறியீட்டின் நேரம் முடிந்தது. புதிய குறியீடு பெறுங்கள்.</string>
+    <string name="error_no_session">எண் சரிபார்க்கப்பட்டது, ஆனால் உள்நுழைவு முடியவில்லை. புதிய குறியீடு பெற்று மீண்டும் அனுப்புங்கள்.</string>
+    <string name="error_network">காயா சர்வருடன் இணைக்க முடியவில்லை. இணையத்தைச் சரிபார்த்து மீண்டும் முயலுங்கள்.</string>
+    <string name="error_server">ஏதோ தவறு நடந்தது. மீண்டும் முயலுங்கள்.</string>
+    <string name="error_logged_out">நீங்கள் வெளியேற்றப்பட்டீர்கள். தயவுசெய்து மீண்டும் உள்நுழையுங்கள்.</string>
+    <string name="error_not_your_shop">இந்தக் கடை உங்களுடையது அல்ல.</string>
+
+    <string name="home_settings">அமைப்புகள்</string>
+    <string name="home_live">நேரலை</string>
+    <string name="home_offline">ஆஃப்லைன்</string>
+    <string name="home_new_shop">புதிய கடை</string>
+    <string name="home_sub">கடை உதவியாளரிடம் சொல்வது போல் பேசுங்கள்.</string>
+    <string name="home_not_onboarded">கடை இன்னும் அமைக்கப்படவில்லை. தொடங்க “நமஸ்தே” என்று சொல்லுங்கள்.</string>
+    <string name="home_paused">காயா நிறுத்தப்பட்டுள்ளாள். மீண்டும் தொடங்க “chalu karo” என்று சொல்லுங்கள்.</string>
+    <string name="home_total">மொத்த பாக்கி</string>
+    <string name="home_today">இன்றைய கடன்</string>
+    <string name="home_paid">இன்றைய வரவு</string>
+    <plurals name="home_owe">
+        <item quantity="one">%d பேர் பாக்கி</item>
+        <item quantity="other">%d பேர் பாக்கி</item>
+    </plurals>
+    <plurals name="home_entries">
+        <item quantity="one">%d பதிவு</item>
+        <item quantity="other">%d பதிவுகள்</item>
+    </plurals>
+    <plurals name="home_payments">
+        <item quantity="one">%d வரவு</item>
+        <item quantity="other">%d வரவுகள்</item>
+    </plurals>
+    <plurals name="home_unpaid">
+        <item quantity="one">%d பேர் 14+ நாட்களாக செலுத்தவில்லை</item>
+        <item quantity="other">%d பேர் 14+ நாட்களாக செலுத்தவில்லை</item>
+    </plurals>
+    <string name="tab_khata">கணக்கு</string>
+    <string name="tab_ledger">லெட்ஜர்</string>
+    <string name="tab_chat">காயா</string>
+    <string name="empty_customers">இன்னும் வாடிக்கையாளர்கள் இல்லை. “ரமேஷ் 200 ரூபாய் கடன் வாங்கினார்” என்று சொல்லுங்கள், காயா கணக்கைத் திறப்பாள்.</string>
+    <string name="empty_ledger">இன்னும் எதுவும் எழுதப்படவில்லை.</string>
+    <string name="empty_chat">மைக்கை அழுத்திப் பேசுங்கள். காயா கணக்கு எழுதுவாள், ஒவ்வொரு தொகையையும் படித்துச் சொல்வாள், வேறொருவருக்கு அனுப்பும் முன் கேட்பாள்.</string>
+    <string name="empty_setup">கடையை அமைக்க “நமஸ்தே” என்று சொல்லுங்கள்.</string>
+    <string name="chip_credit">கடன்</string>
+    <string name="chip_paid">வரவு</string>
+    <string name="chip_overdue">14+ நாள்</string>
+    <string name="balance_clear">தீர்ந்தது</string>
+    <string name="balance_advance">%1$s முன்பணம்</string>
+    <string name="due">பாக்கி</string>
+    <string name="entry_undone">ரத்தானது</string>
+    <string name="via_whatsapp">WhatsApp</string>
+    <string name="kaya_name">காயா</string>
+    <string name="customer_no_entries">சமீபத்திய பதிவுகள் இல்லை.</string>
+
+    <string name="input_hint">பதிவைத் தட்டச்சு செய்யுங்கள், எ.கா. “ரமேஷ் 200 கடன்”</string>
+    <string name="input_send">அனுப்பு</string>
+    <string name="mic_start">பேச அழுத்தவும்</string>
+    <string name="mic_stop">கேட்கிறேன்… அனுப்ப மீண்டும் அழுத்தவும்</string>
+    <string name="mic_busy">காயா எழுதுகிறாள்…</string>
+    <string name="mic_permission">பதிவுகளைக் கேட்க காயாவுக்கு மைக் தேவை.</string>
+    <string name="mic_unavailable">இந்த போனில் குரல் தட்டச்சு இல்லை. பதிவைத் தட்டச்சு செய்யுங்கள்.</string>
+    <string name="mic_failed">பதிவு செய்ய முடியவில்லை. மீண்டும் முயலுங்கள்.</string>
+    <string name="voice_failed">குரல் செய்தி புரியவில்லை. மீண்டும் சொல்லுங்கள் அல்லது தட்டச்சு செய்யுங்கள்.</string>
+    <string name="voice_no_key">சர்வர் இன்னும் குரல் செய்திகளைப் படிக்காது. போனின் குரல் தட்டச்சைப் பயன்படுத்த மைக்கை மீண்டும் அழுத்துங்கள்.</string>
+    <string name="load_failed">கணக்கைத் திறக்க முடியவில்லை. மீண்டும் முயல கீழே இழுங்கள்.</string>
+
+    <string name="settings_title">அமைப்புகள்</string>
+    <string name="settings_back">பின்செல்</string>
+    <string name="settings_language">மொழி</string>
+    <string name="settings_account">உங்கள் விவரம்</string>
+    <string name="settings_shop">கடை #%1$d</string>
+    <string name="role_owner">உரிமையாளர்</string>
+    <string name="role_helper">உதவியாளர்</string>
+    <string name="settings_devices">உள்நுழைந்துள்ள சாதனங்கள்</string>
+    <string name="settings_devices_mock">சர்வரில் சாதன உள்நுழைவு வரும் வரை இந்த போன் மட்டுமே காட்டப்படும்.</string>
+    <string name="settings_this_device">இந்தச் சாதனம்</string>
+    <string name="settings_device_app">ஆப்</string>
+    <string name="settings_device_web">பிரவுசர்</string>
+    <string name="settings_last_seen">கடைசியாகப் பயன்படுத்தியது %1$s</string>
+    <string name="settings_remove_device">இந்தச் சாதனத்தை வெளியேற்றுங்கள்</string>
+    <string name="settings_devices_failed">சாதனங்களைக் காட்ட முடியவில்லை.</string>
+    <string name="settings_logout">வெளியேறு</string>
+    <string name="settings_logout_confirm">இந்த போனில் காயாவிலிருந்து வெளியேறவா?</string>
+    <string name="settings_cancel">வேண்டாம்</string>
+    <string name="settings_server">சர்வர் URL</string>
+    <string name="settings_server_note">டீபக் பில்டில் மட்டும். எமுலேட்டர்: http://10.0.2.2:3000. உண்மையான போன்: http://&lt;உங்கள் கணினியின் LAN IP&gt;:3000.</string>
+    <string name="settings_server_save">சேமி</string>
+    <string name="settings_server_saved">சர்வர் சேமிக்கப்பட்டது</string>
+    <string name="settings_server_invalid">http:// அல்லது https:// என்று தொடங்கும் URL-ஐ உள்ளிடுங்கள்</string>
+    <string name="settings_version">பதிப்பு %1$s</string>
+</resources>
