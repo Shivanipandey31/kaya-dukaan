@@ -345,6 +345,11 @@ func TestWithLoginRequiredKayasQRIsForTheAdminOnly(t *testing.T) {
 	if got := ev.next(); got["type"] != "shop" || got["shop_id"] != float64(x.a.ID) {
 		t.Fatalf("expected only its own shop's change, got %v", got)
 	}
+	// Kaya's WhatsApp going up or down still reaches a signed-in page, without the QR code.
+	s.broadcast(event(eventWhatsApp, map[string]any{"status": s.waStatus()}))
+	if got := ev.next(); got["type"] != "whatsapp" || strings.Contains(fmt.Sprint(got), "secret-pairing") {
+		t.Fatalf("expected Kaya's WhatsApp status, got %v", got)
+	}
 }
 
 func openStreamBearer(t *testing.T, url, bearer string) *stream {
