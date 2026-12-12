@@ -392,34 +392,63 @@ func dailySummaries(ctx context.Context, srv *web.Server, ag *agent.Agent, st *s
 		if err != nil {
 			continue
 		}
-		day := now.Format("2006-01-02")
-		for _, shop := range shops {
-			if !shop.Onboarded || done[shop.ID] == day {
-				continue
-			}
-			done[shop.ID] = day
-			reply, err := ag.DailySummary(ctx, shop.ID, "scheduled")
-			if errors.Is(err, agent.ErrSuspended) {
-				continue
-			}
-			if err != nil {
-				log.Warn("daily summary", "shop", shop.ID, "err", err)
-				continue
-			}
-			if srv.WA == nil || !srv.WA.Connected() || shop.Phone == "" || strings.HasPrefix(shop.Phone, "web-") {
-				continue
-			}
-			out := &wa.Outgoing{Text: reply.Text}
-			if srv.TTS != nil && voice.FFmpegAvailable() {
-				if mp3, err := srv.TTS.Speak(ctx, reply.Speak); err == nil {
-					if ogg, secs, err := voice.ToVoiceNote(ctx, mp3); err == nil {
-						out.Voice, out.Seconds = ogg, secs
-					}
-				}
-			}
-			if err := srv.WA.SendVoice(ctx, shop.Phone, out); err != nil {
-				log.Warn("daily summary send", "shop", shop.ID, "err", err)
+		phones, notes := ownerSummaries(ctx, ag, shops, done, now.Format("2006-01-02"), log)
+		if srv.WA == nil || !srv.WA.Connected() {
+			continue
+		}
+		for _, phone := range phones {
+			out := voiced(ctx, srv, &wa.Outgoing{Text: notes[phone].text}, notes[phone].speak)
+			if err := srv.WA.SendVoice(ctx, phone, out); err != nil {
+				log.Warn("daily summary send", "phone", store.MaskPhone(phone), "err", err)
 			}
 		}
 	}
+}
+
+type summaryNote struct{ text, speak string }
+
+// ownerSummaries makes each shop's summary for day, once, and joins them by the owner's number, so
+// an owner with several shops gets one message with a part for each, under its name.
+func ownerSummaries(ctx context.Context, ag *agent.Agent, shops []store.Shop, done map[int64]string, day string, log *slog.Logger) ([]string, map[string]*summaryNote) {
+	var phones []string
+	notes := map[string]*summaryNote{}
+	parts := map[string][]summaryNote{}
+	for _, shop := range shops {
+		if !shop.Onboarded || done[shop.ID] == day {
+			continue
+		}
+		done[shop.ID] = day
+		reply, err := ag.DailySummary(ctx, shop.ID, "scheduled")
+		if errors.Is(err, agent.ErrSuspended) {
+			continue
+		}
+		if err != nil {
+			log.Warn("daily summary", "shop", shop.ID, "err", err)
+			continue
+		}
+		if shop.Phone == "" || strings.HasPrefix(shop.Phone, "web-") {
+			continue
+		}
+		if _, ok := parts[shop.Phone]; !ok {
+			phones = append(phones, shop.Phone)
+		}
+		parts[shop.Phone] = append(parts[shop.Phone], summaryNote{
+			text:  agent.Label(&shop, reply.Lang) + "\n" + reply.Text,
+			speak: shop.Name + ". " + reply.Speak,
+		})
+		notes[shop.Phone] = &summaryNote{text: reply.Text, speak: reply.Speak}
+	}
+	for _, phone := range phones {
+		if p := parts[phone]; len(p) > 1 {
+			n := &summaryNote{}
+			for i, part := range p {
+				if i > 0 {
+					n.text, n.speak = n.text+"\n\n", n.speak+" "
+				}
+				n.text, n.speak = n.text+part.text, n.speak+part.speak
+			}
+			notes[phone] = n
+		}
+	}
+	return phones, notes
 }
