@@ -284,12 +284,25 @@ func (s *Server) emailAddVerify(w http.ResponseWriter, r *http.Request) {
 	if !ok || !s.useCode(w, r, email, store.PurposeAdd, x.MemberID, body.Code) {
 		return
 	}
+	old, err := s.Store.MemberEmail(r.Context(), x.ShopID, x.MemberID)
+	if err != nil {
+		fail(w, http.StatusInternalServerError, "db", err.Error())
+		return
+	}
 	switch err := s.Store.SetMemberEmail(r.Context(), x.ShopID, x.MemberID, email); {
 	case errors.Is(err, store.ErrEmailTaken):
 		fail(w, http.StatusConflict, "email_taken", err.Error())
+		return
 	case err != nil:
 		fail(w, http.StatusInternalServerError, "db", err.Error())
-	default:
-		writeJSON(w, http.StatusOK, map[string]any{"email": email})
+		return
 	}
+	if old != "" && old != email {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), emailSendTimeout)
+		defer cancel()
+		if err := s.Mail.Send(ctx, mail.EmailChanged(old, email)); err != nil {
+			s.Log.Error("email change notice not sent", "shop", x.ShopID, "err", err)
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"email": email})
 }

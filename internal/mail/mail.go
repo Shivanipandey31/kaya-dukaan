@@ -242,3 +242,27 @@ func Code(to, code string, add bool) Message {
 		`<p style="color:#6b7280;font-size:13px">` + html.EscapeString(hiIgnore) + "<br>" + html.EscapeString(enIgnore) + "</p></div>"
 	return Message{To: to, Subject: "Kaya Dukaan code: " + code, Text: text, HTML: body}
 }
+
+// EmailChanged tells the old address that a shop now signs in with another email, so an owner
+// whose session was used by someone else hears about it.
+func EmailChanged(to, now string) Message {
+	shown := now
+	if at := strings.LastIndexByte(now, '@'); at > 1 {
+		shown = now[:1] + strings.Repeat("*", at-1) + now[at:]
+	}
+	hi := []string{"नमस्ते 🙏", "आपकी Kaya Dukaan दुकान अब इस ईमेल से नहीं, " + shown + " से लॉगिन होती है।", "🔒 अगर यह आपने नहीं किया, तो WhatsApp से लॉगिन करके मेन्यू में ईमेल बदलिए और अनजान डिवाइस साइन आउट कीजिए।"}
+	en := []string{"Hello 🙏", "Your Kaya Dukaan shop now signs in with " + shown + " instead of this email.", "🔒 If this wasn't you, sign in with WhatsApp, change the email from the menu and sign out any device you don't know."}
+	text := strings.Join(hi, "\n\n") + "\n\n---\n\n" + strings.Join(en, "\n\n") + "\n"
+	var body strings.Builder
+	body.WriteString(`<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5;color:#16211b;max-width:480px">`)
+	for i, part := range [][]string{hi, en} {
+		if i > 0 {
+			body.WriteString(`<hr style="border:0;border-top:1px solid #e4e0d6;margin:20px 0">`)
+		}
+		for _, l := range part {
+			body.WriteString("<p>" + html.EscapeString(l) + "</p>")
+		}
+	}
+	body.WriteString("</div>")
+	return Message{To: to, Subject: "Kaya Dukaan: your sign-in email changed", Text: text, HTML: body.String()}
+}
