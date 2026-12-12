@@ -37,11 +37,11 @@ func suspendedLine(lang string) *Reply {
 	return say(lSuspended, lang).with("suspended", nil)
 }
 
-// warnDue adds the plan-ended line to the reply of a due shop, at most once a day. The reply may
+// warnDue adds the plan-ended line to the reply of an onboarded due shop, at most once a day. The reply may
 // already have written to the khata, so a failure is only logged.
 func (a *Agent) warnDue(ctx context.Context, shop *store.Shop, r *Reply) {
 	b := shop.Billing
-	if b.Status != billing.Due {
+	if b.Status != billing.Due || !shop.Onboarded {
 		return
 	}
 	first, err := a.Store.WarnDue(ctx, shop.ID)
