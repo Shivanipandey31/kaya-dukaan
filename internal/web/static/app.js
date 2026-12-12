@@ -413,7 +413,7 @@ function renderChat(messages, first) {
   if (!messages.length) {
     const groups = ideaGroups();
     chat.innerHTML = `<div class="empty"><div class="big">${esc(S.data.shop.onboarded ? t("emptyBig") : t("emptySetup"))}</div>
-      <p>${esc(t("emptyText"))}</p>${ideasHTML([groups[0]], false)}</div>`;
+      <p>${esc(t("emptyText"))}</p>${ideasHTML(groups, true)}</div>`;
     S.lastMsgId = 0;
     return;
   }
