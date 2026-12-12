@@ -3,7 +3,7 @@
 const $ = (sel) => document.querySelector(sel);
 const IST = 330 * 60000;
 const ACTIONS = {
-  paid: { label: "Mark paid", ask: (s) => `Mark ${s} paid for 30 more days?` },
+  paid: { label: "Mark paid", ask: (s) => `Mark ${s} paid for 30 days?` },
   pause: { label: "Pause", ask: (s) => `Pause ${s}? Kaya stops answering until you resume.` },
   resume: { label: "Resume", ask: (s) => `Resume ${s}?` },
   overdue: { label: "Make overdue", ask: (s) => `End ${s}'s paid time now? It turns due and suspends after the grace.` },
