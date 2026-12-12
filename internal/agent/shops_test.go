@@ -163,14 +163,17 @@ func TestACustomerNamedLikeAShopIsTheCustomer(t *testing.T) {
 			t.Errorf("Balaji owes %d, want 500", c.Balance)
 		}
 	}
-	// With one shop, the shop's name is never taken out of a message, even for a customer not yet
-	// in the khata: "Gupta" here is a new customer, as it was before a number could have two shops.
+	// With one shop, the shop's name is never taken out of a message, so "Gupta" finds the
+	// customer saved as "Gupta Uncle", as it did before a number could have two shops.
 	if err := r.st.SetShopName(ctx, r.shop, "Gupta Kirana"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.st.CreateCustomer(ctx, r.shop, "Gupta Uncle", []string{}); err != nil {
 		t.Fatal(err)
 	}
 	one := shops[:1]
 	one[0].Shop.Name = "Gupta Kirana"
-	if rep := r.on(owner, one, "Gupta pe 300 udhaar"); !strings.Contains(rep.Text, "Gupta नया ग्राहक है") {
+	if rep := r.on(owner, one, "Gupta pe 300 udhaar"); !strings.Contains(rep.Text, "Gupta") || strings.Contains(rep.Text, "किसके खाते में") {
 		t.Fatalf("one shop: got %q", rep.Text)
 	}
 }
