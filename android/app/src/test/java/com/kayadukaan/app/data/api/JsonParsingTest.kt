@@ -115,13 +115,14 @@ class JsonParsingTest {
             ListSerializer(DeviceSession.serializer()),
             """[{"id":901,"shop_id":12,"member_id":34,"role":"owner","client":"app","device":"Google Pixel 7",
                  "created_at":"2026-12-01T10:00:00.123456+05:30","last_seen":"2026-12-12T09:00:00+05:30","expires_at":"2027-02-10T09:00:00+05:30","current":true},
-                {"id":902,"shop_id":12,"member_id":34,"role":"owner","client":"web","device":"",
+                {"id":902,"shop_id":12,"member_id":35,"role":"helper","client":"web","device":"",
                  "created_at":"2026-12-02T10:00:00Z","last_seen":"2026-12-11T09:00:00Z","expires_at":"2027-02-09T09:00:00Z","current":false}]""",
         )
         assertEquals(listOf("901", "902"), list.map { it.id })
         assertTrue(list[0].current)
         assertEquals("Google Pixel 7", list[0].device)
         assertEquals("", list[1].device)
+        assertEquals(listOf("owner", "helper"), list.map { it.role })
     }
 
     @Test
