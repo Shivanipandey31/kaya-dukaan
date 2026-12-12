@@ -240,3 +240,23 @@ func TestAnExpiredSessionsTokenIsNeverUsedAndIsSweptAway(t *testing.T) {
 		t.Fatalf("tokens left: %v", got)
 	}
 }
+
+func TestARemovedMembersTokenIsNeverUsedEvenIfLeftBehind(t *testing.T) {
+	st := New(dbtest.New(t))
+	ctx := context.Background()
+	shop, owner := newShop(t, st, "919812345601")
+	helper := joinHelper(t, st, shop.ID, owner.ID, "919812345603")
+	sid := session(t, st, shop.ID, helper.ID, "h1")
+	if err := st.SavePushToken(ctx, shop.ID, sid, "helper-phone", "android"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.system().exec(ctx, `UPDATE shop_members SET removed_at = now() WHERE id = $1`, helper.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := storedPushTokens(t, st); !slices.Equal(got, []string{"helper-phone"}) {
+		t.Fatalf("the row should still be there for this test: %v", got)
+	}
+	if got := pushTokens(t, st, shop.ID, false); len(got) != 0 {
+		t.Fatalf("a removed helper's phone is still told: %v", got)
+	}
+}
