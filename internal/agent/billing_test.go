@@ -355,8 +355,8 @@ func TestMarkPaidExtendsFromTheEndOfPaidTime(t *testing.T) {
 	if err := r.st.MarkPaid(ctx, r.shop, 0); err == nil {
 		t.Fatal("a zero payment period was accepted")
 	}
-	if err := r.st.MarkPaid(ctx, 999999, time.Hour); err == nil {
-		t.Fatal("marking an unknown shop paid did not fail")
+	if err := r.st.MarkPaid(ctx, 999999, time.Hour); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("marking an unknown shop paid: %v, want ErrNotFound", err)
 	}
 }
 
@@ -372,8 +372,8 @@ func TestTheDemoShopIsNeverBilled(t *testing.T) {
 			t.Errorf("%s on the demo shop: %v, want ErrDemoShop", name, err)
 		}
 	}
-	if err := r.st.SetAdminPaused(ctx, 999999, true); err == nil || errors.Is(err, store.ErrDemoShop) {
-		t.Errorf("pausing an unknown shop: %v, want not found", err)
+	if err := r.st.SetAdminPaused(ctx, 999999, true); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("pausing an unknown shop: %v, want ErrNotFound", err)
 	}
 	_, err := r.pool.Exec(ctx, `UPDATE shops SET paid_until = now() - interval '60 days', admin_paused = TRUE WHERE is_demo`)
 	r.must(err)
