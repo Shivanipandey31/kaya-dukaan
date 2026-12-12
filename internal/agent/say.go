@@ -35,7 +35,6 @@ var (
 	lPaidAdvance   = line{"%s ke %s jama kar liye. Unka %s advance hai.", "%s के %s रुपये जमा कर लिए। उनका %s रुपये एडवांस है।", "Got %[2]s from %[1]s. They have %[3]s in advance."}
 	lBalance       = line{"%s ka %s baaki hai.", "%s का %s रुपये बाकी है।", "%s owes %s."}
 	lBalanceClear  = line{"%s ka koi baaki nahi hai.", "%s का कोई बाकी नहीं है।", "%s owes nothing."}
-	lLastEntries   = line{"Pichhli entries: %s.", "पिछली एंट्री: %s।", "Last entries: %s."}
 	lNoCustomer    = line{"%s naam ka koi khata nahi mila.", "%s नाम का कोई खाता नहीं मिला।", "I couldn't find a khata for %s."}
 	lOrderAsk      = line{"%s ko %d %s %s ka order bhejun?", "%s को %d %s %s का ऑर्डर भेजूँ?", "Send %s an order for %d %s of %s?"}
 	lOrderSent     = line{"Order bhej diya. %s ko WhatsApp par mil gaya.", "ऑर्डर भेज दिया। %s को व्हाट्सऐप पर मिल गया।", "Order sent. %s got it on WhatsApp."}
@@ -82,7 +81,6 @@ var (
 	lWelcome       = line{"Namaste, main Kaya hoon. Apni dukaan ka naam aur apni bhasha boliye.", "नमस्ते, मैं काया हूँ। अपनी दुकान का नाम और अपनी भाषा बोलिए।", "Hello, I'm Kaya. Tell me your shop's name and your language."}
 	lOnboarded     = line{"Badhiya! %s ka khata taiyaar hai. Ab boliye, jaise: 'Ramesh ne 200 udhaar liya'.", "बढ़िया! %s का खाता तैयार है। अब बोलिए, जैसे: रमेश ने दो सौ उधार लिया।", "Great! %s's khata is ready. Now just speak, like 'Ramesh took 200 on credit'."}
 	lAskShopName   = line{"Dukaan ka naam kya hai?", "दुकान का नाम क्या है?", "What's the shop's name?"}
-	lSummaryTitle  = line{"Aaj ka hisaab", "आज का हिसाब", "Today's summary"}
 )
 
 // in returns the shown and spoken text. Hindi is shown in Devanagari, like it is spoken, with
