@@ -124,4 +124,7 @@
     <string name="settings_server_saved">सर्वर सेव हो गया</string>
     <string name="settings_server_invalid">http:// या https:// से शुरू होने वाला URL डालें</string>
     <string name="settings_version">वर्ज़न %1$s</string>
+    <string name="settings_close">बंद करें</string>
+    <string name="settings_licences_body">काया में Anek Project Authors के Anek फ़ॉन्ट हैं, SIL Open Font License 1.1 के तहत।</string>
+    <string name="settings_licences">फ़ॉन्ट और लाइसेंस</string>
 </resources>

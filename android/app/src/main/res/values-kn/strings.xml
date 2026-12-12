@@ -124,4 +124,7 @@
     <string name="settings_server_saved">ಸರ್ವರ್ ಉಳಿಸಲಾಗಿದೆ</string>
     <string name="settings_server_invalid">http:// ಅಥವಾ https:// ನಿಂದ ಶುರುವಾಗುವ URL ಹಾಕಿ</string>
     <string name="settings_version">ಆವೃತ್ತಿ %1$s</string>
+    <string name="settings_close">ಮುಚ್ಚಿ</string>
+    <string name="settings_licences_body">ಕಾಯಾ Anek Project Authors ಅವರ Anek ಫಾಂಟ್‌ಗಳನ್ನು SIL Open Font License 1.1 ಅಡಿಯಲ್ಲಿ ಬಳಸುತ್ತದೆ.</string>
+    <string name="settings_licences">ಫಾಂಟ್‌ಗಳು ಮತ್ತು ಪರವಾನಗಿಗಳು</string>
 </resources>
