@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // line is one reply in Hinglish (shown), Hindi in Devanagari (spoken) and English.
@@ -16,6 +17,22 @@ type line struct {
 
 func (l line) f(args ...any) line {
 	return line{fmt.Sprintf(l.hi, args...), fmt.Sprintf(l.hiSpeak, args...), fmt.Sprintf(l.en, args...)}
+}
+
+// fl fills each language with the same language of the args, for words that differ by language.
+func (l line) fl(args ...line) line {
+	pick := func(field func(line) string) []any {
+		out := make([]any, len(args))
+		for i, a := range args {
+			out[i] = field(a)
+		}
+		return out
+	}
+	return line{
+		fmt.Sprintf(l.hi, pick(func(a line) string { return a.hi })...),
+		fmt.Sprintf(l.hiSpeak, pick(func(a line) string { return a.hiSpeak })...),
+		fmt.Sprintf(l.en, pick(func(a line) string { return a.en })...),
+	}
 }
 
 func (l line) join(o line) line {
@@ -79,11 +96,155 @@ var (
 	lUnknown       = line{"Maaf kijiye, samajh nahi aaya. Aise boliye: 'Sharma ji ne 500 diye'.", "माफ़ कीजिए, समझ नहीं आया। ऐसे बोलिए: शर्मा जी ने पाँच सौ दिए।", "Sorry, I didn't get that. Try: 'Sharma paid 500'."}
 	lCancelled     = line{"Theek hai, cancel kar diya.", "ठीक है, कैंसल कर दिया।", "Okay, cancelled."}
 	lWhatFor       = line{"Kis baat ke liye? Boliye kya likhna hai.", "किस बात के लिए? बोलिए क्या लिखना है।", "For what? Tell me what to write."}
-	lWelcome       = line{"Namaste, main Kaya hoon. Apni dukaan ka naam aur apni bhasha boliye.", "नमस्ते, मैं काया हूँ। अपनी दुकान का नाम और अपनी भाषा बोलिए।", "Hello, I'm Kaya. Tell me your shop's name and your language."}
-	lOnboarded     = line{"Badhiya! %s ka khata taiyaar hai. Ab boliye, jaise: 'Ramesh ne 200 udhaar liya'.", "बढ़िया! %s का खाता तैयार है। अब बोलिए, जैसे: रमेश ने दो सौ उधार लिया।", "Great! %s's khata is ready. Now just speak, like 'Ramesh took 200 on credit'."}
-	lAskShopName   = line{"Dukaan ka naam kya hai?", "दुकान का नाम क्या है?", "What's the shop's name?"}
+	lHello         = line{"Namaste %s!", "नमस्ते %s!", "Hello %s!"}
 	lSuspended     = line{"Service abhi band hai. Dobara chalu karne ke liye admin se sampark karein.", "सर्विस अभी बंद है। दोबारा चालू करने के लिए एडमिन से संपर्क करें।", "Service is off right now. Please contact the admin to turn it back on."}
 	lPlanDue       = line{"Aapka plan khatam ho gaya hai, %s mein service ruk jayegi.", "आपका प्लान खत्म हो गया है, %s में सर्विस रुक जाएगी।", "Your plan has ended. Service stops in %s."}
+)
+
+// speakable drops what a voice cannot say from a chat reply (emojis, circled numbers, card and
+// markdown characters) and joins its lines.
+func speakable(s string) string {
+	var b strings.Builder
+	dropped := false
+	for _, r := range s {
+		switch {
+		case unicode.In(r, unicode.So, unicode.No) || r > 0x7f && unicode.Is(unicode.Sm, r) || strings.ContainsRune("`*_~", r):
+			dropped = true
+			continue
+		case r == 0xFE0F || r == 0x20E3 || r == 0x200D && dropped:
+			continue
+		case r == '\n':
+			b.WriteRune(' ')
+		default:
+			b.WriteRune(r)
+		}
+		dropped = false
+	}
+	return strings.Join(strings.Fields(b.String()), " ")
+}
+
+// rich is a reply laid out for a chat screen (emojis, numbered steps, one thought per line) with a
+// plain form for the voice.
+type rich struct {
+	show, voice line
+}
+
+func plain(l line) rich { return rich{l, l} }
+
+func (r rich) f(args ...any) rich { return rich{r.show.f(args...), r.voice.f(args...)} }
+
+func (r rich) fl(args ...line) rich { return rich{r.show.fl(args...), r.voice.fl(args...)} }
+
+// shows fills only the shown text, for lines whose voice does not repeat the words filled in.
+func (r rich) shows(args ...any) rich { return rich{r.show.f(args...), r.voice} }
+
+func (r rich) then(o rich) rich {
+	nl := func(a, b string) string { return strings.TrimSpace(a + "\n" + b) }
+	return rich{line{nl(r.show.hi, o.show.hi), nl(r.show.hiSpeak, o.show.hiSpeak), nl(r.show.en, o.show.en)}, r.voice.join(o.voice)}
+}
+
+func sayRich(r rich, lang string) *Reply {
+	text, _ := r.show.in(lang)
+	_, speak := r.voice.in(lang)
+	return &Reply{Text: text, Speak: speak, Lang: lang}
+}
+
+var (
+	rIntro = rich{
+		line{"Namaste 🙏 Main Kaya hoon, aapki dukaan ki munim.", "नमस्ते 🙏 मैं काया हूँ, आपकी दुकान की मुनीम।", "Namaste 🙏 I'm Kaya, your shop's munim."},
+		line{"Namaste, main Kaya hoon, aapki dukaan ki munim.", "नमस्ते, मैं काया हूँ, आपकी दुकान की मुनीम।", "Namaste, I'm Kaya, your shop's munim."},
+	}
+	rPitch = rich{
+		line{"Udhaar, payment, stock: bas bolke likhwaiye, main likh lungi.\nSetup mein bas 30 second ⏱️", "उधार, पेमेंट, स्टॉक: बस बोलकर लिखवाइए, मैं लिख लूँगी।\nसेटअप में बस 30 सेकंड ⏱️", "Credit, payments, stock: just say it and I'll write it down.\nSetup takes just 30 seconds ⏱️"},
+		line{"Udhaar, payment, stock, bas bolke likhwaiye, main likh lungi. Setup mein bas 30 second lagenge.", "उधार, पेमेंट, स्टॉक, बस बोलकर लिखवाइए, मैं लिख लूँगी। सेटअप में बस 30 सेकंड लगेंगे।", "Credit, payments, stock: just say it and I'll write it down. Setup takes just 30 seconds."},
+	}
+	rAskShop = rich{
+		line{"① Aapki dukaan ka naam kya hai?", "① आपकी दुकान का नाम क्या है?", "① What's your shop called?"},
+		line{"Aapki dukaan ka naam kya hai?", "आपकी दुकान का नाम क्या है?", "What's your shop called?"},
+	}
+	rHoldCredit = plain(line{"Pehle dukaan ka naam bata dijiye, phir %s ka %s likh dungi.", "पहले दुकान का नाम बता दीजिए, फिर %s के %s रुपये लिख दूँगी।", "First tell me your shop's name, then I'll write %s's %s."})
+	rHoldPaid   = plain(line{"Pehle dukaan ka naam bata dijiye, phir %s ke %s jama kar lungi.", "पहले दुकान का नाम बता दीजिए, फिर %s के %s रुपये जमा कर लूँगी।", "First tell me your shop's name, then I'll record %[2]s paid by %[1]s."})
+	rNiceName   = rich{
+		line{"%s ✨ bahut pyaara naam hai!", "%s ✨ बहुत प्यारा नाम है!", "%s ✨ what a lovely name!"},
+		line{"%s, bahut pyaara naam hai!", "%s, बहुत प्यारा नाम है!", "%s, what a lovely name!"},
+	}
+	rAskOwner = rich{
+		line{"② Aapko kya bulaaun? (jaise Sharma ji)", "② आपको क्या बुलाऊँ? (जैसे शर्मा जी)", "② What should I call you? (like Sharma ji)"},
+		line{"Aapko kya bulaaun? Jaise Sharma ji.", "आपको क्या बुलाऊँ? जैसे शर्मा जी।", "What should I call you? Like Sharma ji."},
+	}
+	rOwnerOK = rich{
+		line{"Theek hai %s 🙂", "ठीक है %s 🙂", "Okay %s 🙂"},
+		line{"Theek hai %s.", "ठीक है %s।", "Okay %s."},
+	}
+	rOwnerSkip = rich{
+		line{"Koi baat nahi 🙂", "कोई बात नहीं 🙂", "No problem 🙂"},
+		line{"Koi baat nahi.", "कोई बात नहीं।", "No problem."},
+	}
+	rShopHint = rich{
+		line{"① Bas dukaan ka naam boliye, jaise: Shree Ganesh Kirana", "① बस दुकान का नाम बोलिए, जैसे: श्री गणेश किराना", "① Just tell me the shop's name, like: Shree Ganesh Kirana"},
+		line{"Bas dukaan ka naam boliye, jaise, Shree Ganesh Kirana.", "बस दुकान का नाम बोलिए, जैसे, श्री गणेश किराना।", "Just tell me the shop's name, like Shree Ganesh Kirana."},
+	}
+	rOwnerHint = rich{
+		line{"② Bas itna bataiye ki aapko kya bulaaun, jaise: Sharma ji. Ya 'skip' boliye.", "② बस इतना बताइए कि आपको क्या बुलाऊँ, जैसे: शर्मा जी। या 'skip' बोलिए।", "② Just tell me what to call you, like: Sharma ji. Or say 'skip'."},
+		line{"Bas itna bataiye ki aapko kya bulaaun, jaise Sharma ji. Ya skip boliye.", "बस इतना बताइए कि आपको क्या बुलाऊँ, जैसे शर्मा जी। या स्किप बोलिए।", "Just tell me what to call you, like Sharma ji. Or say skip."},
+	}
+	rAway = rich{
+		line{"Chaliye, phir se shuru karte hain 🙂", "चलिए, फिर से शुरू करते हैं 🙂", "Let's start again 🙂"},
+		line{"Chaliye, phir se shuru karte hain.", "चलिए, फिर से शुरू करते हैं।", "Let's start again."},
+	}
+	rShopAgain = rich{
+		line{"Theek hai, phir se bataiye 🙂", "ठीक है, फिर से बताइए 🙂", "Okay, tell me again 🙂"},
+		line{"Theek hai, phir se bataiye.", "ठीक है, फिर से बताइए।", "Okay, tell me again."},
+	}
+	lHeldCredit  = line{"%s ke %s", "%s के %s रुपये", "%s's %s"}
+	lHeldPaid    = line{"%s ke %s jama", "%s के %s रुपये जमा", "%[2]s paid by %[1]s"}
+	lHeldExpired = line{"%s ek din se zyada purane the, isliye nahi likhe. Zaroorat ho to phir se boliye.", "%s एक दिन से ज़्यादा पुराने थे, इसलिए नहीं लिखे। ज़रूरत हो तो फिर से बोलिए।", "%s was more than a day old, so I didn't write it. Say it again if you still need it."}
+	rHeldWaiting = rich{
+		line{"📝 %s abhi likhne baaki hain.", "📝 %s अभी लिखने बाकी हैं।", "📝 Still to write: %s."},
+		line{"%s abhi likhne baaki hain.", "%s अभी लिखने बाकी हैं।", "Still to write: %s."},
+	}
+	rDropHeld = plain(line{"Theek hai, wo nahi likhungi.", "ठीक है, वो नहीं लिखूँगी।", "Okay, I won't write that."})
+	rSwitched = rich{
+		line{"Theek hai 🙂", "ठीक है 🙂", "Sure 🙂"},
+		line{"Theek hai.", "ठीक है।", "Sure."},
+	}
+	rSaved      = rich{line{"✅ Likh diya!", "✅ लिख दिया!", "✅ Saved!"}, line{}}
+	rFirstKhata = rich{
+		line{
+			"🎉 Aapka pehla khata ban gaya!\nAb aap ye sab bol sakte hain:\n💰 \"%[1]s ne 100 diye\"\n🔍 \"%[1]s ka kitna baaki hai?\"",
+			"🎉 आपका पहला खाता बन गया!\nअब आप ये सब बोल सकते हैं:\n💰 \"%[1]s ने 100 दिए\"\n🔍 \"%[1]s का कितना बाकी है?\"",
+			"🎉 Your first khata is ready!\nNow you can say things like:\n💰 \"%[1]s paid 100\"\n🔍 \"How much does %[1]s owe?\"",
+		},
+		line{
+			"Aapka pehla khata ban gaya! Ab aap bolke jama likhwa sakte hain, kisi ka baaki pooch sakte hain,",
+			"आपका पहला खाता बन गया! अब आप बोलकर जमा लिखवा सकते हैं, किसी का बाकी पूछ सकते हैं,",
+			"Your first khata is ready! Now you can record payments and ask anyone's balance by voice,",
+		},
+	}
+	rTipStock = rich{
+		line{"📦 \"%s kitna bacha hai?\"", "📦 \"%s कितना बचा है?\"", "📦 \"How much %s is left?\""},
+		line{"stock dekh sakte hain,", "स्टॉक देख सकते हैं,", "check stock,"},
+	}
+	rTipEnd = rich{
+		line{
+			"↩️ \"Galti ho gayi, hata do\"\n🌙 Roz %s baje aapka hisaab aa jayega.",
+			"↩️ \"गलती हो गई, हटा दो\"\n🌙 रोज़ %s बजे आपका हिसाब आ जाएगा।",
+			"↩️ \"That's wrong, remove it\"\n🌙 Every day at %s your hisaab comes to you.",
+		},
+		line{
+			"aur galti ho to bas boliye, hata do. Roz %s baje aapka hisaab aa jayega.",
+			"और गलती हो तो बस बोलिए, हटा दो। रोज़ %s बजे आपका हिसाब आ जाएगा।",
+			"and if something's wrong, just say remove it. Every day at %s your hisaab comes to you.",
+		},
+	}
+	lCardCredit  = line{"Udhaar: %s", "उधार: %s", "Credit: %s"}
+	lCardPaid    = line{"Jama: %s", "जमा: %s", "Paid: %s"}
+	lCardDue     = line{"Kul baaki: %s", "कुल बाकी: %s", "Total due: %s"}
+	lCardAdvance = line{"Advance: %s", "एडवांस: %s", "Advance: %s"}
+	rTryEntry    = rich{
+		line{"③ Ab ek baar try kijiye. Koi bhi udhaar bolke bhejiye,\njaise: \"Ramesh ne 200 ka udhaar liya\"", "③ अब एक बार ट्राई कीजिए। कोई भी उधार बोलकर भेजिए,\nजैसे: \"रमेश ने 200 का उधार लिया\"", "③ Now give it a try. Send any credit by voice,\nlike: \"Ramesh took 200 on credit\""},
+		line{"Ab ek baar try kijiye. Koi bhi udhaar bolke bhejiye, jaise, Ramesh ne 200 ka udhaar liya.", "अब एक बार ट्राई कीजिए। कोई भी उधार बोलकर भेजिए, जैसे, रमेश ने 200 का उधार लिया।", "Now give it a try. Send any credit by voice, like: Ramesh took 200 on credit."},
+	}
 )
 
 // in returns the shown and spoken text. Hindi is shown in Devanagari, like it is spoken, with
@@ -152,11 +313,6 @@ func rupees(n int64) string {
 	return "₹" + s
 }
 
-// fill puts one phrase per language into a line's single %s.
-func (l line) fill(arg line) line {
-	return line{fmt.Sprintf(l.hi, arg.hi), fmt.Sprintf(l.hiSpeak, arg.hiSpeak), fmt.Sprintf(l.en, arg.en)}
-}
-
 // timeLeft says a remaining time in days, hours or minutes, rounded up so it never reads zero.
 func timeLeft(d time.Duration, days int) line {
 	unit := func(n int, hi, hiOne, speak, speakOne, en string) line {
@@ -175,6 +331,28 @@ func timeLeft(d time.Duration, days int) line {
 }
 
 var ist = time.FixedZone("IST", 5*3600+1800)
+
+// summaryClock says when the daily summary goes out: "21:00" is raat 9, रात 9 and 9 pm.
+func summaryClock(at string) line {
+	t, err := time.Parse("15:04", at)
+	if err != nil {
+		t = time.Date(0, 1, 1, 21, 0, 0, 0, time.UTC)
+	}
+	clock := t.Format("3")
+	if t.Minute() != 0 {
+		clock = t.Format("3:04")
+	}
+	part := line{"subah", "सुबह", ""}
+	switch h := t.Hour(); {
+	case h >= 19 || h < 4:
+		part = line{"raat", "रात", ""}
+	case h >= 16:
+		part = line{"shaam", "शाम", ""}
+	case h >= 12:
+		part = line{"dopahar", "दोपहर", ""}
+	}
+	return line{part.hi + " " + clock, part.hiSpeak + " " + clock, clock + " " + strings.ToLower(t.Format("PM"))}
+}
 
 func shortDate(t time.Time) string {
 	return t.In(ist).Format("2 Jan")

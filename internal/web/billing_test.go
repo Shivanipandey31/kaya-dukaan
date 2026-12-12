@@ -51,7 +51,7 @@ func suspendedShopServer(t *testing.T) (ts *httptest.Server, pool *pgxpool.Pool,
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := st.FinishOnboarding(ctx, shop.ID, "Naya Kirana", "hi"); err != nil {
+	if err := st.FinishOnboarding(ctx, shop.ID, "Naya Kirana", "", "hi"); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.MakeSuspended(ctx, shop.ID); err != nil {

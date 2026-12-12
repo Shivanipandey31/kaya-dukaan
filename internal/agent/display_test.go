@@ -39,7 +39,7 @@ func TestHindiRepliesAreShownInDevanagari(t *testing.T) {
 }
 
 func TestEveryHindiLineHasDevanagari(t *testing.T) {
-	for i, l := range []line{lUnclear, lNotSure, lAskAmount, lAskCustomer, lNewCustomer, lCredited, lPaid, lPaidClear, lBalance, lOrderAsk, lOrderSaved, lLowStock, lStockFine, lStockAdded, lStockRemoved, lSummary, lUndone, lNothingUndo, lPaused, lResumed, lGreeting, lHelp, lUnknown, lCancelled, lWelcome, lOnboarded, lTooLong, lSlowDown} {
+	for i, l := range []line{lUnclear, lNotSure, lAskAmount, lAskCustomer, lNewCustomer, lCredited, lPaid, lPaidClear, lBalance, lOrderAsk, lOrderSaved, lLowStock, lStockFine, lStockAdded, lStockRemoved, lSummary, lUndone, lNothingUndo, lPaused, lResumed, lGreeting, lHelp, lUnknown, lCancelled, lTooLong, lSlowDown} {
 		text, _ := l.in("hi")
 		if !hasDevanagari(text) {
 			t.Errorf("line %d has no Devanagari for Hindi: %q", i, text)

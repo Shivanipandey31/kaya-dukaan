@@ -93,7 +93,7 @@ func (a *Agent) warnDue(ctx context.Context, shop *store.Shop, r *Reply) {
 	if !first {
 		return
 	}
-	text, speak := lPlanDue.fill(timeLeft(b.Left, b.DaysLeft)).in(r.Lang)
+	text, speak := lPlanDue.fl(timeLeft(b.Left, b.DaysLeft)).in(r.Lang)
 	r.Text = strings.TrimSpace(r.Text + "\n" + text)
 	r.Speak = strings.TrimSpace(r.Speak + " " + speak)
 }

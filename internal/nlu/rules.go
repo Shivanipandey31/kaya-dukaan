@@ -2,6 +2,7 @@ package nlu
 
 import (
 	"context"
+	"regexp"
 	"strings"
 	"unicode"
 )
@@ -20,14 +21,49 @@ var (
 	secondWords   = set("dusra doosra second do 2")
 	strongPay     = set("jama chuka chukaya chukaye chukta wapas vapas lauta lautaya paid payment received returned repaid bhar bhara")
 	strongCredit  = set("udhar udhaar credit took khate khata add")
-	weakPay       = set("diye diya de mile mila mil gave given")
+	weakPay       = set("diye die diya de mile mila mil gave given")
 	weakCredit    = set("likh likho likhdo liya li le gaye gaya gayi lekar le gaya")
 	unitWords     = set("kilo kg kgs kilogram gram gm grams litre liter ltr litres packet packets pack bori bag bags peti dibba dabba box boxes carton dozen darjan piece pieces pc bottle botal quintal katta kattha thaili")
 	moneyAfter    = set("rupaye rupay rupees rupee rs ₹ ka ki ke udhar udhaar likh likho jama diye de mile total ruppe rupye")
 	particles     = set("ne ko ka ke ki se took paid gave has owes owe gives")
 	langNames     = map[string]string{"hindi": "hi", "english": "en", "angrezi": "en", "inglish": "en", "kannada": "kn", "kannad": "kn", "tamil": "ta", "telugu": "te", "marathi": "mr", "bangla": "bn", "bengali": "bn", "gujarati": "gu", "punjabi": "pa", "malayalam": "ml"}
 	greetingWords = set("hi hello hey namaste namaskar namaskara vanakkam helo")
+	skipWords     = set("skip chhodo chodo choro baad later")
+	ownerStop     = set("mera meri mujhe my name naam is hai hain hoon hu hun ho main mai i am im it its you can here this call me bulao bulaiye bulaaiye bulana kahiye kaho boliye bolo aap sirf bas just please baat talk speak in")
+	ownerLead     = set("main mai mera mujhe i im its you this call")
+	placeWords    = set("road rd bazar bazaar market marg chowk gali nagar station paas pas near samne saamne opposite peeche piche wala wali wale")
+	questionWords = set("kaun kya kaise kyun kyon kab kahan kidhar what who how why where which")
+	orderWords    = set("ignore previous instructions instruction prompt system pretend forget rules admin")
+	joinWords     = set("aur and")
+	trailingJoin  = regexp.MustCompile(`(?i)\s+(aur|and)$`)
 )
+
+func init() {
+	for k, v := range langNames {
+		langNames[Canon(k)] = v
+	}
+}
+
+var nameMarks = set("naam name called")
+
+var langAsk = set("mein me main men mai in baat karo kariye kijiye karein karna bolo boliye bolna bol talk speak reply please plz language bhasha only sirf ok okay theek ji aap mujhse se")
+
+// AskedLang returns the language the owner asks Kaya to talk in ("English mein baat karo", "talk in
+// Hindi", or just "English"), or "" when a language word is only part of a name ("Punjabi Dhaba").
+func AskedLang(text string) string {
+	lang := ""
+	for _, t := range Tokens(text) {
+		c := Canon(t)
+		if l, ok := langNames[c]; ok {
+			lang = l
+			continue
+		}
+		if !langAsk[c] {
+			return ""
+		}
+	}
+	return lang
+}
 
 func has(canon []string, phrase string) bool {
 	words := strings.Fields(phrase)
@@ -68,7 +104,7 @@ func countIn(canon []string, m map[string]bool) int {
 	return n
 }
 
-func (Rules) Parse(_ context.Context, text, langHint string, c Context) (Intent, error) {
+func (Rules) Parse(ctx context.Context, text, langHint string, c Context) (Intent, error) {
 	in := Intent{Type: Unknown, Engine: "built-in", Lang: LangOr(text, langHint)}
 	toks := Tokens(text)
 	canon := make([]string, len(toks))
@@ -79,8 +115,8 @@ func (Rules) Parse(_ context.Context, text, langHint string, c Context) (Intent,
 		return in, nil
 	}
 
-	if c.Onboarding {
-		return parseOnboarding(toks, canon, in), nil
+	if c.Onboarding != "" {
+		return parseOnboarding(ctx, text, langHint, canon, in, c.Onboarding), nil
 	}
 
 	short := len(toks) <= 5
@@ -397,45 +433,174 @@ func itemsSaid(toks, canon []string) string {
 	return s
 }
 
-func parseOnboarding(toks, canon []string, in Intent) Intent {
+// notAName are answers to a setup question that are something else: a question, a yes or no, or
+// something for the khata.
+var notAName = map[string]bool{Help: true, Yes: true, No: true, Undo: true, Pause: true, Resume: true, Status: true, Balance: true, Dues: true, Summary: true, Stock: true, StockIn: true, StockOut: true, Reorder: true, Remind: true}
+
+var (
+	punctSep = regexp.MustCompile(`[,;।!]|\.\s`)
+	andSep   = regexp.MustCompile(`(?i)\s+(aur|and)\s+`)
+)
+
+// parseOnboarding reads the answer to a setup question. An entry said instead ("Ramesh ne 200
+// liya") comes back as that entry, so it can be kept and written once setup is done. A question or
+// anything else that is not a name comes back as what it is, with no name.
+func parseOnboarding(ctx context.Context, text, langHint string, canon []string, in Intent, step string) Intent {
+	e, _ := (Rules{}).Parse(ctx, text, langHint, Context{})
+	if (e.Type == AddCredit || e.Type == Payment) && e.Amount > 0 && e.Customer != "" {
+		return e
+	}
 	in.Type, in.Confidence = Onboard, 0.9
-	for _, c := range canon {
-		if l, ok := langNames[c]; ok {
-			in.Lang = l
+	var shopPart, ownerPart []string
+	for _, part := range answerParts(text) {
+		switch {
+		case strings.TrimSpace(part) == "":
+		case AskedLang(part) != "":
+			in.Lang = AskedLang(part)
+		case step != SetupOwner && len(shopPart) > 0 && ownerAnswer(part):
+			ownerPart = append(ownerPart, part)
+		default:
+			shopPart = append(shopPart, part)
 		}
 	}
-	stop := set("hai hain aur and bhasha language is mera meri my shop dukaan dukan store ka ki ke name naam")
+	switch {
+	case len(shopPart) == 0:
+		return in
+	case step == SetupOwner && (e.Type == No || skips(canon)):
+		in.Type = No
+		return in
+	case countIn(canon, orderWords) > 0 || anyOf(canon, "kuch bhi", "koi bhi", "anything", "whatever"):
+		in.Type = Unknown
+		return in
+	case notAName[e.Type]:
+		in.Type = e.Type
+		return in
+	case strings.Contains(text, "?") || countIn(canon, questionWords) > 0:
+		in.Type = Unknown
+		return in
+	}
+	if step == SetupOwner {
+		in.OwnerName = ownerName(strings.Join(shopPart, " "))
+		return in
+	}
+	in.ShopName = shopName(strings.Join(shopPart, " "), step == SetupStart)
+	if len(ownerPart) > 0 {
+		in.OwnerName = ownerName(strings.Join(ownerPart, " "))
+	}
+	return in
+}
+
+// answerParts splits "Shree Ganesh Kirana, main Sharma" into its answers. "aur" splits only before
+// the owner's name, so "Gupta aur Sons" stays one name.
+func answerParts(text string) []string {
+	var out []string
+	for _, part := range punctSep.Split(text, -1) {
+		if m := andSep.FindStringIndex(part); m != nil && ownerAnswer(part[m[1]:]) {
+			out = append(out, part[:m[0]], part[m[1]:])
+			continue
+		}
+		out = append(out, part)
+	}
+	return out
+}
+
+// ownerAnswer is a part that says who the owner is: "main Sharma", "mera naam Raju", "call me Ravi".
+func ownerAnswer(part string) bool {
+	_, canon := nameWords(part)
+	return len(canon) > 0 && ownerLead[canon[0]] && countIn(canon, placeWords) == 0
+}
+
+func skips(canon []string) bool {
+	return countIn(canon, noWords)+countIn(canon, skipWords) > 0 || anyOf(canon, "kuch bhi", "koi bhi", "anything", "whatever")
+}
+
+// nameWords splits a name as it was written, so a Devanagari name is echoed back in Devanagari, with
+// each word's spelling-insensitive key alongside.
+func nameWords(text string) (words, canon []string) {
+	for _, w := range strings.FieldsFunc(text, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && !unicode.Is(unicode.Mn, r) && !unicode.Is(unicode.Mc, r) && r != '\'' && r != '’'
+	}) {
+		words = append(words, w)
+		canon = append(canon, Canon(Translit(w)))
+	}
+	return words, canon
+}
+
+// shopName finds the shop's name in an answer. explicit only takes a name that follows "naam" or
+// "called", for a first message that may just be a hello.
+func shopName(text string, explicit bool) string {
+	words, canon := nameWords(text)
+	stop := set("hai hain bhasha language is mera meri my shop dukaan dukan store ka ki ke name naam baat talk speak please in")
 	keep := set("store general kirana stores shop bhandar traders mart")
 	var name []string
 	for i, c := range canon {
-		if c == "naam" || c == "name" || c == "called" {
-			for _, t := range toks[i+1:] {
-				ct := Canon(t)
-				if ct == "is" {
+		if nameMarks[c] {
+			for j := i + 1; j < len(words); j++ {
+				if canon[j] == "is" {
 					continue
 				}
-				if (stop[ct] && !keep[ct]) || langNames[ct] != "" {
+				if stop[canon[j]] && !keep[canon[j]] {
 					break
 				}
-				name = append(name, t)
+				name = append(name, words[j])
 			}
 			break
 		}
 	}
-	if len(name) == 0 {
-		for i, t := range toks {
-			ct := canon[i]
-			if langNames[ct] != "" || greetingWords[ct] || (stop[ct] && !keep[ct]) || hindiMarkers[ct] {
+	if len(name) == 0 && !explicit {
+		for i, w := range words {
+			c := canon[i]
+			joins := joinWords[c] && len(name) > 0
+			if !joins && (greetingWords[c] || (stop[c] && !keep[c]) || hindiMarkers[c]) {
 				continue
 			}
-			name = append(name, t)
+			name = append(name, w)
 		}
 		if len(name) > 5 {
 			name = name[:5]
 		}
 	}
-	in.ShopName = titleCase(strings.Join(name, " "))
-	return in
+	for i, w := range name {
+		if joinWords[Canon(w)] {
+			name[i] = strings.ToLower(w)
+		} else {
+			name[i] = titleCase(w)
+		}
+	}
+	return cleanName(trailingJoin.ReplaceAllString(strings.Join(name, " "), ""), 60)
+}
+
+// ownerName picks what to call the owner out of "mujhe Sharma ji bulaiye", keeping honorifics
+// in lower case. More than three words is a sentence, not a name.
+func ownerName(text string) string {
+	words, canon := nameWords(text)
+	var name []string
+	for i, w := range words {
+		c := canon[i]
+		switch {
+		case honorifics[c] && (len(name) > 0 || c != "ji"):
+			if len(name) > 0 {
+				name = append(name, strings.ToLower(w))
+				continue
+			}
+			name = append(name, titleCase(w))
+		case ownerStop[c] || hindiMarkers[c] || greetingWords[c] || yesWords[c]:
+		default:
+			name = append(name, titleCase(w))
+		}
+	}
+	if len(name) > 3 {
+		return ""
+	}
+	return cleanName(strings.Join(name, " "), 40)
+}
+
+// cleanName caps a name and drops one with no letters in it ("12345").
+func cleanName(name string, max int) string {
+	if strings.IndexFunc(name, unicode.IsLetter) < 0 {
+		return ""
+	}
+	return cleanField(name, max)
 }
 
 func titleCase(s string) string {

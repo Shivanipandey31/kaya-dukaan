@@ -13,8 +13,8 @@ import (
 
 const suspendedText = "सर्विस अभी बंद है। दोबारा चालू करने के लिए एडमिन से संपर्क करें।"
 
-// newShopRig is a rig on a fresh, onboarded, non-demo shop that starts on a trial.
-func newShopRig(t *testing.T) *rig {
+// newBillingRig is a rig on a fresh, onboarded, non-demo shop that starts on a trial.
+func newBillingRig(t *testing.T) *rig {
 	t.Helper()
 	r := newRig(t)
 	ctx := context.Background()
@@ -22,7 +22,7 @@ func newShopRig(t *testing.T) *rig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := r.st.FinishOnboarding(ctx, shop.ID, "Naya Kirana", "hi"); err != nil {
+	if err := r.st.FinishOnboarding(ctx, shop.ID, "Naya Kirana", "", "hi"); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.st.StartTrial(ctx, shop.ID); err != nil {
@@ -56,11 +56,11 @@ func (r *rig) expectExactly(text, want string) {
 }
 
 func TestANewShopStartsOnATrialAndWorks(t *testing.T) {
-	r := newShopRig(t)
+	r := newBillingRig(t)
 	if b := r.billing(); b.Status != billing.Trial || b.Plan != "trial" || b.DaysLeft != 30 {
 		t.Fatalf("new shop billing %+v, want a 30 day trial", b)
 	}
-	rep := r.expect("Kamla didi ne 300 ka udhaar liya", "नया खाता खोलूँ")
+	rep := r.expect("Kamla didi ne 300 ka udhaar liya", "लिख दिया")
 	if strings.Contains(rep.Text, "प्लान") {
 		t.Fatalf("a trial shop was warned: %q", rep.Text)
 	}
@@ -81,7 +81,11 @@ func TestTheTrialStartsWhenOnboardingFinishes(t *testing.T) {
 	if b := r.billing(); n != 0 || b.PaidUntil != nil {
 		t.Fatalf("a restart started %d trials, billing %+v: a shop still onboarding must wait", n, b)
 	}
-	r.expect("Naya Kirana Store, Hindi", "खाता तैयार है")
+	r.expect("Naya Kirana Store, Hindi", "आपको क्या बुलाऊँ")
+	if b := r.billing(); b.PaidUntil != nil {
+		t.Fatalf("billing %+v after the shop's name, want the trial to wait for the end of setup", b)
+	}
+	r.expect("Sharma ji", "ट्राई कीजिए")
 	if b := r.billing(); b.Status != billing.Trial || b.PaidUntil == nil || b.DaysLeft != 30 {
 		t.Fatalf("after onboarding: %+v, want a 30 day trial", b)
 	}
@@ -101,20 +105,20 @@ func TestNoDueWarningWhileOnboarding(t *testing.T) {
 }
 
 func TestADueShopIsWarnedOnceAndKeepsWorking(t *testing.T) {
-	r := newShopRig(t)
+	r := newBillingRig(t)
 	ctx := context.Background()
 	r.must(r.st.MakeOverdue(ctx, r.shop))
 	if b := r.billing(); b.Status != billing.Due || b.DaysLeft != 7 {
 		t.Fatalf("billing %+v, want due with 7 days left", b)
 	}
-	rep := r.expect("Kamla didi ne 300 ka udhaar liya", "नया खाता खोलूँ")
-	if !strings.HasSuffix(rep.Text, "खोलूँ?\nआपका प्लान खत्म हो गया है, 7 दिन में सर्विस रुक जाएगी।") {
-		t.Fatalf("no warning on the first reply after the plan ended: %q", rep.Text)
+	rep := r.expect("Kamla didi ne 300 ka udhaar liya", "लिख दिया")
+	if !strings.HasSuffix(rep.Text, "आ जाएगा।\nआपका प्लान खत्म हो गया है, 7 दिन में सर्विस रुक जाएगी।") {
+		t.Fatalf("no warning on its own line after the first reply after the plan ended: %q", rep.Text)
 	}
 	if !strings.Contains(rep.Speak, "सात दिन में सर्विस रुक जाएगी") {
 		t.Fatalf("the warning is not spoken: %q", rep.Speak)
 	}
-	rep = r.expect("haan", "Kamla didi के खाते में ₹300")
+	rep = r.expect("Kamla didi ne 50 diye", "Kamla didi के ₹50 जमा कर लिए")
 	if strings.Contains(rep.Text, "प्लान") {
 		t.Fatalf("warned twice: %q", rep.Text)
 	}
@@ -131,7 +135,7 @@ func TestADueShopIsWarnedOnceAndKeepsWorking(t *testing.T) {
 }
 
 func TestADueShopIsWarnedAgainOnTheNextISTDay(t *testing.T) {
-	r := newShopRig(t)
+	r := newBillingRig(t)
 	ctx := context.Background()
 	r.must(r.st.MakeOverdue(ctx, r.shop))
 	r.expect("status batao", "प्लान खत्म")
@@ -148,7 +152,7 @@ WHERE id = $1`, r.shop)
 }
 
 func TestTheDailySummaryCarriesTheDueWarning(t *testing.T) {
-	r := newShopRig(t)
+	r := newBillingRig(t)
 	ctx := context.Background()
 	r.must(r.st.MakeOverdue(ctx, r.shop))
 	rep, err := r.a.DailySummary(ctx, r.shop, "scheduled")
@@ -175,7 +179,7 @@ func TestTheDailySummaryCarriesTheDueWarning(t *testing.T) {
 }
 
 func TestASlowDownReplyDoesNotUseUpTheWarning(t *testing.T) {
-	r := newShopRig(t)
+	r := newBillingRig(t)
 	ctx := context.Background()
 	r.a.RateLimit = 1
 	r.say("status batao")
@@ -188,13 +192,12 @@ func TestASlowDownReplyDoesNotUseUpTheWarning(t *testing.T) {
 }
 
 func TestAFailedWarningNeverFailsTheReply(t *testing.T) {
-	r := newShopRig(t)
+	r := newBillingRig(t)
 	ctx := context.Background()
 	r.must(r.st.MakeOverdue(ctx, r.shop))
 	_, err := r.pool.Exec(ctx, `ALTER TABLE shops DROP COLUMN due_warned_at`)
 	r.must(err)
-	r.expect("Kamla didi ne 300 ka udhaar liya", "नया खाता खोलूँ")
-	r.expect("haan", "Kamla didi के खाते में ₹300")
+	r.expect("Kamla didi ne 300 ka udhaar liya", "लिख दिया")
 	entries, err := r.st.Entries(ctx, r.shop, 10)
 	r.must(err)
 	if len(entries) != 1 {
@@ -203,9 +206,13 @@ func TestAFailedWarningNeverFailsTheReply(t *testing.T) {
 }
 
 func TestASuspendedShopOnlyGetsTheOffLine(t *testing.T) {
-	r := newShopRig(t)
+	r := newBillingRig(t)
 	ctx := context.Background()
-	r.expect("Kamla didi ne 300 ka udhaar liya", "नया खाता खोलूँ")
+	r.expect("Kamla didi ne 300 ka udhaar liya", "लिख दिया")
+	r.expect("Raju ne 80 ka udhaar liya", "नया खाता खोलूँ")
+	acts, err := r.st.Actions(ctx, r.shop, 10)
+	r.must(err)
+	before := len(acts)
 	r.must(r.st.MakeSuspended(ctx, r.shop))
 	if b := r.billing(); b.Status != billing.Suspended {
 		t.Fatalf("billing %+v, want suspended", b)
@@ -225,10 +232,10 @@ func TestASuspendedShopOnlyGetsTheOffLine(t *testing.T) {
 	r.must(err)
 	entries, err := r.st.Entries(ctx, r.shop, 10)
 	r.must(err)
-	acts, err := r.st.Actions(ctx, r.shop, 10)
+	acts, err = r.st.Actions(ctx, r.shop, 10)
 	r.must(err)
-	if len(cust) != 0 || len(entries) != 0 || len(acts) != 0 {
-		t.Fatalf("a suspended shop wrote %d customers, %d entries, %d actions", len(cust), len(entries), len(acts))
+	if len(cust) != 1 || len(entries) != 1 || len(acts) != before {
+		t.Fatalf("a suspended shop wrote: %d customers, %d entries, %d actions, want 1, 1 and %d", len(cust), len(entries), len(acts), before)
 	}
 	shop, err := r.st.Shop(ctx, r.shop)
 	r.must(err)
@@ -243,12 +250,11 @@ func TestASuspendedShopOnlyGetsTheOffLine(t *testing.T) {
 	if b := r.billing(); b.Status != billing.Active || b.Plan != "paid" || b.DaysLeft != 30 {
 		t.Fatalf("after paying: %+v, want active for 30 days", b)
 	}
-	r.expect("Kamla didi ne 300 ka udhaar liya", "नया खाता खोलूँ")
-	r.expect("haan", "Kamla didi के खाते में ₹300")
+	r.expect("haan", "Raju के खाते में ₹80")
 }
 
 func TestASuspendedShopIsStillRateLimited(t *testing.T) {
-	r := newShopRig(t)
+	r := newBillingRig(t)
 	r.must(r.st.MakeSuspended(context.Background(), r.shop))
 	r.a.RateLimit = 2
 	r.expectExactly("haan", suspendedText)
@@ -264,7 +270,7 @@ func (c *countingTranslator) ChatJSON(context.Context, string, string) (string, 
 }
 
 func TestASuspendedShopsOffLineIsNeverTranslated(t *testing.T) {
-	r := newShopRig(t)
+	r := newBillingRig(t)
 	tr := &countingTranslator{}
 	r.a.Translate = tr
 	r.must(r.st.MakeSuspended(context.Background(), r.shop))
@@ -276,7 +282,7 @@ func TestASuspendedShopsOffLineIsNeverTranslated(t *testing.T) {
 }
 
 func TestAdminPauseSuspendsAPaidShop(t *testing.T) {
-	r := newShopRig(t)
+	r := newBillingRig(t)
 	ctx := context.Background()
 	r.must(r.st.MarkPaid(ctx, r.shop, 30*24*time.Hour))
 	r.must(r.st.SetAdminPaused(ctx, r.shop, true))
@@ -285,11 +291,11 @@ func TestAdminPauseSuspendsAPaidShop(t *testing.T) {
 	}
 	r.expectExactly("chalu karo", suspendedText)
 	r.must(r.st.SetAdminPaused(ctx, r.shop, false))
-	r.expect("Kamla didi ne 300 ka udhaar liya", "नया खाता खोलूँ")
+	r.expect("Kamla didi ne 300 ka udhaar liya", "लिख दिया")
 }
 
 func TestLiftingAnAdminPauseExpiresTheRemindersItHeld(t *testing.T) {
-	r := newShopRig(t)
+	r := newBillingRig(t)
 	ctx := context.Background()
 	cust, err := r.st.CreateCustomer(ctx, r.shop, "Kamla Devi", []string{})
 	r.must(err)
@@ -314,7 +320,7 @@ func TestLiftingAnAdminPauseExpiresTheRemindersItHeld(t *testing.T) {
 }
 
 func TestMarkPaidExtendsFromTheEndOfPaidTime(t *testing.T) {
-	r := newShopRig(t)
+	r := newBillingRig(t)
 	ctx := context.Background()
 	r.must(r.st.MarkPaid(ctx, r.shop, 30*24*time.Hour))
 	if b := r.billing(); b.DaysLeft != 60 {
@@ -384,7 +390,7 @@ func TestTheDemoShopIsNeverBilled(t *testing.T) {
 }
 
 func TestExistingShopsGetATrialOnStart(t *testing.T) {
-	r := newShopRig(t)
+	r := newBillingRig(t)
 	ctx := context.Background()
 	r.must(r.st.MakeSuspended(ctx, r.shop))
 	_, err := r.pool.Exec(ctx, `UPDATE shops SET paid_until = NULL`)
@@ -404,7 +410,7 @@ func TestExistingShopsGetATrialOnStart(t *testing.T) {
 }
 
 func TestASuspendedShopGetsNoDailySummary(t *testing.T) {
-	r := newShopRig(t)
+	r := newBillingRig(t)
 	ctx := context.Background()
 	r.must(r.st.MakeSuspended(ctx, r.shop))
 	before, err := r.st.Messages(ctx, r.shop, 100)
@@ -424,7 +430,7 @@ func TestASuspendedShopGetsNoDailySummary(t *testing.T) {
 }
 
 func TestASuspendedShopsQueuedRemindersWaitAndExpireOnPaying(t *testing.T) {
-	r := newShopRig(t)
+	r := newBillingRig(t)
 	ctx := context.Background()
 	cust, err := r.st.CreateCustomer(ctx, r.shop, "Kamla Devi", []string{})
 	r.must(err)

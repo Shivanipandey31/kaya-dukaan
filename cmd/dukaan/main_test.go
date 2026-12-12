@@ -41,7 +41,7 @@ func TestASuspendedShopsVoiceNoteCostsNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := st.FinishOnboarding(ctx, shop.ID, "Naya Kirana", "hi"); err != nil {
+	if err := st.FinishOnboarding(ctx, shop.ID, "Naya Kirana", "", "hi"); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.MakeSuspended(ctx, shop.ID); err != nil {
@@ -92,5 +92,22 @@ FROM messages WHERE shop_id = $1`, shop.ID).Scan(&owner, &kaya, &first); err != 
 	}
 	if audio != 0 {
 		t.Fatalf("%d voice notes were saved for a suspended shop", audio)
+	}
+}
+
+func TestClockHHMM(t *testing.T) {
+	for in, want := range map[string]struct {
+		at string
+		ok bool
+	}{
+		"21:00": {"21:00", true},
+		"9:00":  {"09:00", true},
+		" 8:30": {"08:30", true},
+		"9pm":   {"21:00", false},
+		"":      {"21:00", false},
+	} {
+		if at, ok := clockHHMM(in); at != want.at || ok != want.ok {
+			t.Errorf("%q: got %q %v, want %q %v", in, at, ok, want.at, want.ok)
+		}
 	}
 }

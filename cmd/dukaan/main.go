@@ -38,6 +38,16 @@ func envFloat(key string, def float64) float64 {
 	return def
 }
 
+// clockHHMM reads SUMMARY_TIME ("9:00" or "21:00") as the HH:MM the scheduler compares against, so
+// the time Kaya promises is the time the summary goes out.
+func clockHHMM(s string) (string, bool) {
+	t, err := time.Parse("15:04", strings.TrimSpace(s))
+	if err != nil {
+		return "21:00", false
+	}
+	return t.Format("15:04"), true
+}
+
 func digits(s string) string {
 	var b strings.Builder
 	for _, r := range s {
@@ -87,7 +97,11 @@ func main() {
 	}
 	applyDemoPhones(ctx, st, demo.ID, log)
 
-	ag := &agent.Agent{Store: st, Fallback: nlu.Rules{}, Log: log}
+	summaryAt, ok := clockHHMM(env("SUMMARY_TIME", "21:00"))
+	if !ok {
+		log.Warn("SUMMARY_TIME is not HH:MM, using 21:00", "value", env("SUMMARY_TIME", ""))
+	}
+	ag := &agent.Agent{Store: st, Fallback: nlu.Rules{}, SummaryAt: summaryAt, Log: log}
 	srv := &web.Server{Store: st, Agent: ag, Log: log}
 	ag.OnChange = srv.Notify
 
@@ -130,7 +144,7 @@ func main() {
 			go srv.WatchWhatsApp(ctx)
 		}
 	}
-	go dailySummaries(ctx, srv, ag, st, log, env("SUMMARY_TIME", "21:00"))
+	go dailySummaries(ctx, srv, ag, st, log, summaryAt)
 	go func() {
 		t := time.NewTicker(30 * time.Second)
 		defer t.Stop()
@@ -239,9 +253,9 @@ func handleWhatsApp(ctx context.Context, srv *web.Server, ag *agent.Agent, st *s
 	if err != nil {
 		return nil, err
 	}
-	out := &wa.Outgoing{Text: reply.Text}
+	out := &wa.Outgoing{Text: reply.WhatsAppText()}
 	if len(in.Audio) > 0 && input.Text != "" {
-		out.Text = "🎙️ " + input.Text + "\n\n" + reply.Text
+		out.Text = "🎙️ " + input.Text + "\n\n" + out.Text
 	}
 	if srv.TTS != nil && voice.FFmpegAvailable() {
 		if mp3, err := srv.TTS.Speak(ctx, reply.Speak); err == nil {

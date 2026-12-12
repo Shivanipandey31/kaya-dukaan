@@ -29,7 +29,7 @@ func TestTimeLeftIsSaidInTheRightUnit(t *testing.T) {
 			t.Errorf("%s: got %q want %q", c.d, en, c.en)
 		}
 	}
-	text, _ := lPlanDue.fill(timeLeft(90*time.Second, 1)).in("hi")
+	text, _ := lPlanDue.fl(timeLeft(90*time.Second, 1)).in("hi")
 	if want := "आपका प्लान खत्म हो गया है, 2 मिनट में सर्विस रुक जाएगी।"; text != want {
 		t.Errorf("got %q want %q", text, want)
 	}

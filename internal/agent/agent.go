@@ -20,6 +20,8 @@ const (
 	minHeard   = 0.35 // speech-to-text clarity below this is treated as noise
 	minSure    = 0.7  // intent confidence below this never writes to the khata
 	undoWindow = 10 * time.Minute
+	setupPause = 15 * time.Minute
+	heldFor    = 24 * time.Hour
 )
 
 // Sender delivers messages to other people (distributors, customers) over WhatsApp.
@@ -46,6 +48,7 @@ type Agent struct {
 	Fallback  nlu.Parser
 	Translate nlu.ChatJSON
 	Sender    Sender
+	SummaryAt string // when the daily summary goes out, HH:MM IST; "" is 21:00
 	OnChange  func(shopID int64)
 	Log       *slog.Logger
 }
@@ -72,6 +75,19 @@ type Reply struct {
 	Intent  *nlu.Intent `json:"intent,omitempty"`
 	Saved   bool        `json:"saved"`
 	Free    bool        `json:"-"`
+	Ledger  string      `json:"-"` // a small khata card for chat apps, kept out of the dashboard text
+	cardAt  int         // the line of Text the card goes under
+}
+
+// WhatsAppText is the reply as sent on WhatsApp, with the khata card in a monospace block under the
+// line it belongs to.
+func (r *Reply) WhatsAppText() string {
+	if r.Ledger == "" {
+		return r.Text
+	}
+	lines := strings.Split(r.Text, "\n")
+	at := min(r.cardAt, len(lines))
+	return strings.TrimSpace(strings.Join(lines[:at], "\n") + "\n```" + r.Ledger + "```\n" + strings.Join(lines[at:], "\n"))
 }
 
 type shopData struct {
@@ -200,6 +216,43 @@ func say(l line, lang string) *Reply {
 	return &Reply{Text: text, Speak: speak, Lang: lang}
 }
 
+// and puts next below r as one message. The khata card stays under its own line, and next's card
+// and buttons, if it has them, are the ones shown, so "hata do" undoes what was written last.
+func (r *Reply) and(next *Reply) *Reply {
+	if r.Ledger == "" && next.Ledger != "" {
+		r.Ledger, r.cardAt = next.Ledger, next.cardAt+strings.Count(r.Text, "\n")+1
+	}
+	if next.Card != nil {
+		r.Card = next.Card
+	}
+	if len(next.Options) > 0 {
+		r.Options = next.Options
+	}
+	r.Text += "\n" + next.Text
+	r.Speak += " " + next.Speak
+	r.Saved = r.Saved || next.Saved
+	return r
+}
+
+// stack joins replies into one message: entries in the order they were written, then any question,
+// so the message ends with what the owner has to answer.
+func stack(rs []*Reply) *Reply {
+	var saved, asks []*Reply
+	for _, r := range rs {
+		if r.Saved {
+			saved = append(saved, r)
+		} else {
+			asks = append(asks, r)
+		}
+	}
+	order := append(saved, asks...)
+	out := order[0]
+	for _, r := range order[1:] {
+		out = out.and(r)
+	}
+	return out
+}
+
 func (r *Reply) with(card string, data any, options ...string) *Reply {
 	r.Card = &Card{Type: card, Data: data}
 	r.Options = options
@@ -276,18 +329,21 @@ func (a *Agent) respond(ctx context.Context, shop *store.Shop, in Input) (*Reply
 		return nil, err
 	}
 
-	if !shop.Onboarded && (pending == nil || pending.Kind != "onboard") {
-		if err := a.Store.SetPending(ctx, shop.ID, "onboard", map[string]any{}); err != nil {
+	var setup setupState
+	if !shop.Onboarded {
+		if setup, err = a.readSetup(ctx, shop.ID, pending); err != nil {
 			return nil, err
 		}
-		return say(lWelcome, replyLang(lang, text)).with("welcome", nil), nil
 	}
 
 	data, err := a.load(ctx, shop.ID)
 	if err != nil {
 		return nil, err
 	}
-	pc := nlu.Context{Customers: data.customerCands(), Asking: askingFor(pending), Onboarding: !shop.Onboarded}
+	pc := nlu.Context{Customers: data.customerCands(), Asking: askingFor(pending)}
+	if !shop.Onboarded {
+		pc.Onboarding = setup.question(shop)
+	}
 	for _, p := range data.products {
 		pc.Products = append(pc.Products, nlu.Candidate{ID: p.ID, Name: p.Name, Aliases: p.Aliases})
 	}
@@ -312,7 +368,8 @@ func (a *Agent) respond(ctx context.Context, shop *store.Shop, in Input) (*Reply
 	t := turn{a: a, shop: shop, data: data, in: in, intent: &intent, lang: lang, text: text}
 
 	if !shop.Onboarded {
-		return t.onboard(ctx)
+		r, err := t.onboard(ctx, setup)
+		return t.tag(r), err
 	}
 	// A paused Kaya does nothing, not even finish a question she asked before the pause.
 	if shop.Paused && intent.Type != nlu.Resume && intent.Type != nlu.Status {
@@ -573,10 +630,7 @@ func (t *turn) write(ctx context.Context, kind string, amount int64, items strin
 		return t.say(lNotSure).with("unsure", nil), nil
 	case cust == nil:
 		pe.Name = newName
-		if err := t.a.Store.SetPending(ctx, t.shop.ID, "create_customer", pe); err != nil {
-			return nil, err
-		}
-		return t.say(lNewCustomer.f(newName)).with("confirm", map[string]any{"name": newName}, "Haan", "Nahi"), nil
+		return t.newCustomer(ctx, pe, t.text, t.in.AudioID)
 	case amount <= 0:
 		pe.CustomerID, pe.Call = cust.ID, call
 		if err := t.a.Store.SetPending(ctx, t.shop.ID, "ask_amount", pe); err != nil {
@@ -585,6 +639,35 @@ func (t *turn) write(ctx context.Context, kind string, amount int64, items strin
 		return t.say(lAskAmount.f(call)).with("ask", nil), nil
 	}
 	return t.saveEntry(ctx, cust.ID, call, kind, amount, items, t.text, t.in.AudioID)
+}
+
+// newCustomer handles an entry for a name the khata does not have. The shop's first customer gets a
+// khata straight away, since there is nobody to mix them up with; any later one is asked about first.
+func (t *turn) newCustomer(ctx context.Context, pe pendingEntry, said string, audio *int64) (*Reply, error) {
+	if len(t.data.customers) > 0 {
+		if err := t.a.Store.SetPending(ctx, t.shop.ID, "create_customer", pe); err != nil {
+			return nil, err
+		}
+		return t.say(lNewCustomer.f(pe.Name)).with("confirm", map[string]any{"name": pe.Name}, "Haan", "Nahi"), nil
+	}
+	id, err := t.openKhata(ctx, pe.Name)
+	if err != nil {
+		return nil, err
+	}
+	return t.saveEntry(ctx, id, pe.Name, pe.Kind, pe.Amount, pe.Items, said, audio)
+}
+
+func (t *turn) openKhata(ctx context.Context, name string) (int64, error) {
+	aliases := []string{strings.ToLower(name)}
+	id, err := t.a.Store.CreateCustomer(ctx, t.shop.ID, name, aliases)
+	if err != nil {
+		return 0, err
+	}
+	if err := t.a.Store.RecordAction(ctx, t.shop.ID, "customer", "Naya khata: "+name, "customers", id); err != nil {
+		return 0, err
+	}
+	t.data.customers = append(t.data.customers, store.Customer{ID: id, Name: name, Aliases: aliases})
+	return id, nil
 }
 
 func (t *turn) askChoose(ctx context.Context, pe pendingEntry, ties []nlu.Match) (*Reply, error) {
@@ -631,11 +714,45 @@ func (t *turn) saveEntry(ctx context.Context, customerID int64, call, kind strin
 	default:
 		r = t.say(lPaidAdvance.f(call, rupees(amount), rupees(-cust.Balance)))
 	}
+	n, err := t.a.Store.EntriesEver(ctx, t.shop.ID)
+	if err != nil {
+		return nil, err
+	}
+	if n == 1 {
+		r = t.firstKhata(r, cust, kind, amount, call)
+	}
 	r.Saved = true
 	return r.with("entry", map[string]any{
 		"entry_id": id, "customer": cust.Name, "call": call, "kind": kind, "amount": amount,
 		"balance": cust.Balance, "items": items, "said": said,
 	}, "Galat hai, hata do"), nil
+}
+
+// firstKhata marks the shop's first entry: the entry as a small khata card, then what else Kaya can do.
+func (t *turn) firstKhata(entry *Reply, cust *store.Customer, kind string, amount int64, call string) *Reply {
+	tips := rFirstKhata.shows(call)
+	if len(t.data.products) > 0 {
+		tips = tips.then(rTipStock.shows(t.data.products[0].Name))
+	}
+	tips = tips.then(rTipEnd.fl(summaryClock(t.a.SummaryAt)))
+	r := sayRich(rSaved.then(tips), t.lang)
+	r.Speak = entry.Speak + " " + r.Speak
+	r.Ledger, r.cardAt = ledgerCard(cust, kind, amount, t.lang), 1
+	return r
+}
+
+func ledgerCard(cust *store.Customer, kind string, amount int64, lang string) string {
+	entry := lCardCredit
+	if kind == "payment" {
+		entry = lCardPaid
+	}
+	due := lCardDue.f(rupees(cust.Balance))
+	if cust.Balance < 0 {
+		due = lCardAdvance.f(rupees(-cust.Balance))
+	}
+	e, _ := entry.f(rupees(amount)).in(lang)
+	d, _ := due.in(lang)
+	return "📒 " + cust.Name + "\n" + e + "\n" + d
 }
 
 func (t *turn) balance(ctx context.Context) (*Reply, error) {
@@ -1174,26 +1291,347 @@ func (t *turn) status(ctx context.Context) (*Reply, error) {
 	return t.say(lStatus.f(strings.Join(parts, "; "))).with("status", acts), nil
 }
 
-func (t *turn) onboard(ctx context.Context) (*Reply, error) {
-	name := strings.TrimSpace(t.intent.ShopName)
-	if name == "" {
-		return t.say(lAskShopName).with("ask", nil), nil
+// setupState is where a new shop is in setup. The step comes from the shop row: no name yet, or a
+// name and no owner answer. Entries said before setup is done wait in the pending question.
+type setupState struct {
+	Held    []heldEntry `json:"held,omitempty"`
+	expired []heldEntry
+	greeted bool
+	away    bool
+}
+
+// heldEntry is an entry said before setup was done. Kaya reads it back ("phir Ramesh ke ₹200 likh
+// dungi") and writes it once setup is done.
+type heldEntry struct {
+	Intent  nlu.Intent `json:"intent"`
+	Said    string     `json:"said"`
+	AudioID *int64     `json:"audio_id,omitempty"`
+	At      time.Time  `json:"at"`
+}
+
+func (a *Agent) readSetup(ctx context.Context, shopID int64, p *store.Pending) (setupState, error) {
+	var s setupState
+	if p != nil && p.Kind == "onboard" {
+		if err := json.Unmarshal(p.Payload, &s); err != nil {
+			return s, err
+		}
 	}
-	lang := t.intent.Lang
-	if lang == "" {
-		lang = "hi"
+	var fresh []heldEntry
+	for _, h := range s.Held {
+		if time.Since(h.At) > heldFor {
+			s.expired = append(s.expired, h)
+		} else {
+			fresh = append(fresh, h)
+		}
 	}
-	if err := t.a.Store.FinishOnboarding(ctx, t.shop.ID, name, lang); err != nil {
+	s.Held = fresh
+	last, err := a.Store.LastKayaAt(ctx, shopID)
+	if err != nil {
+		return s, err
+	}
+	s.greeted = last != nil
+	s.away = last != nil && time.Since(*last) > setupPause
+	return s, nil
+}
+
+func (s setupState) question(shop *store.Shop) string {
+	switch {
+	case shop.Name != "":
+		return nlu.SetupOwner
+	case s.greeted:
+		return nlu.SetupShop
+	}
+	return nlu.SetupStart
+}
+
+func isEntry(in *nlu.Intent) bool {
+	return (in.Type == nlu.AddCredit || in.Type == nlu.Payment) && in.Amount > 0 && in.Customer != "" && plausibleName(cleanName(in.Customer))
+}
+
+func (t *turn) heldNow() heldEntry {
+	return heldEntry{Intent: *t.intent, Said: t.text, AudioID: t.in.AudioID, At: time.Now()}
+}
+
+// same is the same entry said again, as a repeat or a WhatsApp retry.
+func (h heldEntry) same(o heldEntry) bool {
+	return h.Intent.Type == o.Intent.Type && h.Intent.Amount == o.Intent.Amount && strings.EqualFold(cleanName(h.Intent.Customer), cleanName(o.Intent.Customer))
+}
+
+func (s setupState) holds(h heldEntry) bool {
+	for _, o := range s.Held {
+		if o.same(h) {
+			return true
+		}
+	}
+	return false
+}
+
+// heldList names the entries waiting for setup: "Ramesh ke ₹200, Suresh ke ₹100 jama".
+func heldList(held []heldEntry) line {
+	var out line
+	for i, h := range held {
+		item := lHeldCredit
+		if h.Intent.Type == nlu.Payment {
+			item = lHeldPaid
+		}
+		l := item.f(cleanName(h.Intent.Customer), rupees(h.Intent.Amount))
+		if i > 0 {
+			l = line{", " + l.hi, ", " + l.hiSpeak, ", " + l.en}
+		}
+		out = line{out.hi + l.hi, out.hiSpeak + l.hiSpeak, out.en + l.en}
+	}
+	return out
+}
+
+// onboard sets up a new shop one question at a time: the shop's name, then what to call the owner.
+// Entries held for more than a day are dropped, with a note, rather than written as if said today.
+func (t *turn) onboard(ctx context.Context, s setupState) (*Reply, error) {
+	if len(s.expired) == 0 {
+		return t.setupStep(ctx, s)
+	}
+	var err error
+	if len(s.Held) > 0 {
+		err = t.a.Store.SetPending(ctx, t.shop.ID, "onboard", s)
+	} else {
+		err = t.a.Store.ClearPending(ctx, t.shop.ID)
+	}
+	if err != nil {
 		return nil, err
 	}
-	if err := t.a.Store.StartTrial(ctx, t.shop.ID); err != nil {
+	r, err := t.setupStep(ctx, s)
+	if err != nil {
 		return nil, err
 	}
-	if err := t.a.Store.ClearPending(ctx, t.shop.ID); err != nil {
+	return sayRich(plain(lHeldExpired.fl(heldList(s.expired))), t.lang).and(r), nil
+}
+
+func (t *turn) setupStep(ctx context.Context, s setupState) (*Reply, error) {
+	q := s.question(t.shop)
+	switched, err := t.setupLang(ctx, q == nlu.SetupStart)
+	if err != nil {
 		return nil, err
+	}
+	switch {
+	case isEntry(t.intent) && q == nlu.SetupOwner:
+		return t.entryAtOwner(ctx, s)
+	case isEntry(t.intent):
+		return t.hold(ctx, s, q)
+	case q == nlu.SetupOwner:
+		return t.askedOwner(ctx, s, switched)
+	}
+	return t.askedShop(ctx, s, q, switched)
+}
+
+func (t *turn) hold(ctx context.Context, s setupState, q string) (*Reply, error) {
+	in := t.intent
+	if h := t.heldNow(); !s.holds(h) {
+		s.Held = append(s.Held, h)
+		if err := t.a.Store.SetPending(ctx, t.shop.ID, "onboard", s); err != nil {
+			return nil, err
+		}
+	}
+	hold := rHoldCredit
+	if in.Type == nlu.Payment {
+		hold = rHoldPaid
+	}
+	r := hold.f(cleanName(in.Customer), rupees(in.Amount)).then(rAskShop)
+	if q == nlu.SetupStart {
+		r = rIntro.then(r)
+	}
+	return sayRich(r, t.lang).with("ask", nil), nil
+}
+
+func (t *turn) askedShop(ctx context.Context, s setupState, q string, switched bool) (*Reply, error) {
+	in := t.intent
+	name := strings.TrimSpace(in.ShopName)
+	switch {
+	case in.Type == nlu.No && len(s.Held) > 0:
+		if err := t.a.Store.ClearPending(ctx, t.shop.ID); err != nil {
+			return nil, err
+		}
+		return sayRich(rDropHeld.then(rAskShop), t.lang).with("cancelled", nil), nil
+	case in.Type == nlu.Onboard && name != "":
+	case q == nlu.SetupStart:
+		return sayRich(rIntro.then(rPitch).then(rAskShop), t.lang).with("welcome", nil), nil
+	default:
+		return t.askAgain(rShopHint, rAskShop, switched, s, true), nil
+	}
+	if err := t.a.Store.SetShopName(ctx, t.shop.ID, name); err != nil {
+		return nil, err
+	}
+	t.shop.Name = name
+	r := rNiceName.f(name)
+	if q == nlu.SetupStart {
+		r = rIntro.then(rPitch).then(r)
+	}
+	if owner := titleCase(strings.TrimSpace(in.OwnerName)); plausibleName(owner) {
+		return t.finishWith(ctx, s, owner, r)
+	}
+	if len(s.Held) > 0 {
+		r = r.then(rHeldWaiting.fl(heldList(s.Held)))
+	}
+	return sayRich(r.then(rAskOwner), t.lang).with("ask", nil), nil
+}
+
+func (t *turn) askedOwner(ctx context.Context, s setupState, switched bool) (*Reply, error) {
+	in := t.intent
+	owner := titleCase(strings.TrimSpace(in.OwnerName))
+	switch {
+	case in.Type == nlu.Undo:
+		if err := t.a.Store.SetShopName(ctx, t.shop.ID, ""); err != nil {
+			return nil, err
+		}
+		return sayRich(rShopAgain.then(rAskShop), t.lang).with("ask", nil), nil
+	case in.Type == nlu.No:
+		owner = ""
+	case in.Type != nlu.Onboard || !plausibleName(owner):
+		return t.askAgain(rOwnerHint, rAskOwner, switched, s, false), nil
+	}
+	return t.finishWith(ctx, s, owner, rich{})
+}
+
+// entryAtOwner takes an entry said instead of the owner's name: setup ends without one, the held
+// entries are written, then this one, through the usual checks, unless it repeats a held one.
+func (t *turn) entryAtOwner(ctx context.Context, s setupState) (*Reply, error) {
+	now := t.heldNow()
+	if err := t.finishSetup(ctx, ""); err != nil {
+		return nil, err
+	}
+	if s.holds(now) {
+		return t.writeHeld(ctx, s.Held)
+	}
+	var out []*Reply
+	if len(s.Held) > 0 {
+		r, err := t.writeHeld(ctx, s.Held)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	t.intent, t.text, t.in.AudioID = &now.Intent, now.Said, now.AudioID
+	r, err := t.write(ctx, now.Intent.Type, now.Intent.Amount, now.Intent.Items)
+	if err != nil {
+		return nil, err
+	}
+	return stack(append(out, r)), nil
+}
+
+// finishWith ends setup with the owner's name (or none), then writes the entries held during setup
+// or asks for a first one.
+func (t *turn) finishWith(ctx context.Context, s setupState, owner string, lead rich) (*Reply, error) {
+	if err := t.finishSetup(ctx, owner); err != nil {
+		return nil, err
+	}
+	head := rOwnerSkip
+	if owner != "" {
+		head = rOwnerOK.f(owner)
+	}
+	head = lead.then(head)
+	if len(s.Held) > 0 {
+		r, err := t.writeHeld(ctx, s.Held)
+		if err != nil {
+			return nil, err
+		}
+		return sayRich(head, t.lang).and(r), nil
+	}
+	data := map[string]any{"name": t.shop.Name, "owner": owner, "lang": t.lang}
+	return sayRich(head.then(rTryEntry), t.lang).with("onboarded", data), nil
+}
+
+// writeHeld writes the entries held during setup, in the order they were said. Kaya read each name
+// back when she held it, so a name gets its own khata without asking, and only the same name, not a
+// similar one ("Rakesh" is not "Ramesh"), goes to a khata opened earlier in the batch.
+func (t *turn) writeHeld(ctx context.Context, held []heldEntry) (*Reply, error) {
+	var out []*Reply
+	for _, h := range held {
+		t.intent, t.text, t.in.AudioID = &h.Intent, h.Said, h.AudioID
+		in := h.Intent
+		name := cleanName(in.Customer)
+		id, err := t.khataNamed(ctx, name)
+		if err != nil {
+			return nil, err
+		}
+		r, err := t.saveEntry(ctx, id, name, in.Type, in.Amount, in.Items, h.Said, h.AudioID)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return stack(out), nil
+}
+
+// khataNamed is the khata with exactly this name, opened if there is none.
+func (t *turn) khataNamed(ctx context.Context, name string) (int64, error) {
+	for _, c := range t.data.customers {
+		if strings.EqualFold(c.Name, name) {
+			return c.ID, nil
+		}
+	}
+	return t.openKhata(ctx, name)
+}
+
+// setupLang picks the reply language during setup: the first message's, then the shop's, unless the
+// owner names another language or writes in another script. It saves a change and reports it.
+func (t *turn) setupLang(ctx context.Context, first bool) (bool, error) {
+	lang := t.shop.Lang
+	switch {
+	case nlu.AskedLang(t.text) != "":
+		lang = nlu.AskedLang(t.text)
+	case first:
+		lang = t.lang
+	case nlu.ScriptLang(t.text) != "":
+		lang = nlu.ScriptLang(t.text)
+	case nlu.EnglishSentence(t.text):
+		lang = "en"
 	}
 	t.lang = lang
-	return t.say(lOnboarded.f(name)).with("onboarded", map[string]any{"name": name, "lang": lang}), nil
+	if lang == t.shop.Lang {
+		return false, nil
+	}
+	if err := t.a.Store.SetLang(ctx, t.shop.ID, lang); err != nil {
+		return false, err
+	}
+	t.shop.Lang = lang
+	return true, nil
+}
+
+// askAgain repeats a setup question after an answer that was not one: with a hint, or plainly after
+// a language switch, or after a long pause with what is still waiting to be written.
+func (t *turn) askAgain(hint, question rich, switched bool, s setupState, restart bool) *Reply {
+	r := hint
+	switch {
+	case switched:
+		r = rSwitched.then(question)
+	case s.away && len(s.Held) > 0:
+		r = rHeldWaiting.fl(heldList(s.Held)).then(question)
+	case s.away && restart:
+		r = rAway.then(question)
+	}
+	return sayRich(r, t.lang).with("ask", nil)
+}
+
+func (t *turn) finishSetup(ctx context.Context, owner string) error {
+	if err := t.a.Store.FinishOnboarding(ctx, t.shop.ID, t.shop.Name, owner, t.lang); err != nil {
+		return err
+	}
+	if err := t.a.Store.StartTrial(ctx, t.shop.ID); err != nil {
+		return err
+	}
+	t.shop.OwnerName, t.shop.Onboarded = owner, true
+	return t.a.Store.ClearPending(ctx, t.shop.ID)
+}
+
+// cancelled answers a "nahi". Before the shop's first entry it asks for one again, as setup's last step.
+func (t *turn) cancelled(ctx context.Context) (*Reply, error) {
+	n, err := t.a.Store.EntriesEver(ctx, t.shop.ID)
+	if err != nil {
+		return nil, err
+	}
+	r := plain(lCancelled)
+	if n == 0 {
+		r = r.then(rTryEntry)
+	}
+	return sayRich(r, t.lang).with("cancelled", nil), nil
 }
 
 // resolvePending finishes what Kaya last asked about. It returns nil when the owner moved on to
@@ -1213,7 +1651,7 @@ func (t *turn) resolvePending(ctx context.Context, p *store.Pending) (*Reply, er
 		if err := clear(); err != nil {
 			return nil, err
 		}
-		return t.say(lCancelled).with("cancelled", nil), nil
+		return t.cancelled(ctx)
 	}
 	said := pe.Said
 	if said != t.text {
@@ -1254,10 +1692,7 @@ func (t *turn) resolvePending(ctx context.Context, p *store.Pending) (*Reply, er
 				return t.askChoose(ctx, pe, ties)
 			case cust == nil:
 				pe.Name = newName
-				if err := t.a.Store.SetPending(ctx, t.shop.ID, "create_customer", pe); err != nil {
-					return nil, err
-				}
-				return t.say(lNewCustomer.f(newName)).with("confirm", map[string]any{"name": newName}, "Haan", "Nahi"), nil
+				return t.newCustomer(ctx, pe, said, audio)
 			}
 			return t.saveEntry(ctx, cust.ID, call, pe.Kind, pe.Amount, pe.Items, said, audio)
 		}
@@ -1310,12 +1745,10 @@ func (t *turn) resolvePending(ctx context.Context, p *store.Pending) (*Reply, er
 			if err := clear(); err != nil {
 				return nil, err
 			}
-			id, err := t.a.Store.CreateCustomer(ctx, t.shop.ID, pe.Name, []string{strings.ToLower(pe.Name)})
+			id, err := t.openKhata(ctx, pe.Name)
 			if err != nil {
 				return nil, err
 			}
-			_ = t.a.Store.RecordAction(ctx, t.shop.ID, "customer", "Naya khata: "+pe.Name, "customers", id)
-			t.data.customers = append(t.data.customers, store.Customer{ID: id, Name: pe.Name})
 			if pe.Amount <= 0 {
 				pe.CustomerID, pe.Call, pe.Said = id, pe.Name, said
 				if err := t.a.Store.SetPending(ctx, t.shop.ID, "ask_amount", pe); err != nil {
@@ -1385,7 +1818,7 @@ func (a *Agent) finish(ctx context.Context, r *Reply) {
 	default:
 		if a.Translate != nil {
 			if text, err := a.translate(ctx, r.Text, r.Lang); err == nil && text != "" {
-				r.Text, r.Speak = text, text
+				r.Text, r.Speak = text, speakable(text)
 				return
 			}
 		}
@@ -1435,6 +1868,9 @@ func (a *Agent) DailySummary(ctx context.Context, shopID int64, source string) (
 	r, err := t.summary(ctx)
 	if err != nil {
 		return nil, err
+	}
+	if shop.OwnerName != "" {
+		r = t.say(lHello.f(shop.OwnerName)).and(r)
 	}
 	a.warnDue(ctx, shop, r)
 	a.finish(ctx, r)

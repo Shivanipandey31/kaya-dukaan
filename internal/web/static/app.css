@@ -85,7 +85,7 @@ select {
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .bubble { padding: 10px 14px; border-radius: 16px; line-height: 1.45; }
 .owner .bubble { background: var(--ink); color: var(--paper); border-bottom-right-radius: 5px; }
-.kaya .bubble { background: var(--paper); border: 1px solid var(--line); border-bottom-left-radius: 5px; }
+.kaya .bubble { background: var(--paper); border: 1px solid var(--line); border-bottom-left-radius: 5px; white-space: pre-line; }
 .meta { display: flex; gap: 8px; align-items: center; font-size: 11.5px; color: var(--muted); }
 .via { padding: 1px 7px; border-radius: 999px; background: var(--paper-2); }
 .via.wa { background: #dff3e4; color: #1f6b3a; }
