@@ -46,8 +46,15 @@ type adminRig struct {
 
 func newAdminRig(t *testing.T, password string, withDB bool) *adminRig {
 	t.Helper()
+	return newAdminRigPinging(t, password, withDB, 50*time.Millisecond)
+}
+
+// newAdminRigPinging sets how often streams ping. A long interval leaves a stream to end only by
+// the session check on a message or by logout.
+func newAdminRigPinging(t *testing.T, password string, withDB bool, ping time.Duration) *adminRig {
+	t.Helper()
 	r := &adminRig{t: t}
-	r.s = &Server{Log: slog.New(slog.NewTextHandler(io.Discard, nil)), AdminPassword: password, pingEvery: 50 * time.Millisecond}
+	r.s = &Server{Log: slog.New(slog.NewTextHandler(io.Discard, nil)), AdminPassword: password, pingEvery: ping}
 	if withDB {
 		r.pool = dbtest.New(t)
 		r.st = store.New(r.pool)
@@ -617,4 +624,36 @@ func TestALogoutThatCannotBeSavedSaysSoAndStillEndsSessions(t *testing.T) {
 	if got := r.do("GET", "/api/admin/session", "", nil); got.status != http.StatusUnauthorized {
 		t.Fatalf("the session still works after an unsaved logout: %d", got.status)
 	}
+}
+
+func TestAShopChangeAfterExpiryClosesTheStreamWithoutTheRow(t *testing.T) {
+	r := newAdminRigPinging(t, testPassword, true, time.Hour)
+	issued := strconv.FormatInt(time.Now().Add(-adminSession+time.Second).UnixMilli(), 10)
+	r.cookie = &http.Cookie{Name: adminCookie, Value: issued + ".abc." + r.s.adminMAC(issued, "abc")}
+	admin := openStreamAt(t, r.ts.URL+"/api/admin/events", r.cookie)
+	admin.until("hello", nil)
+	waitUntil(t, "admin subscriber", func() bool {
+		r.s.mu.Lock()
+		defer r.s.mu.Unlock()
+		return len(r.s.adminSubs) == 1
+	})
+	time.Sleep(1200 * time.Millisecond)
+	if got := r.do("POST", "/api/shops", "", nil); got.status != http.StatusCreated {
+		t.Fatalf("new shop: %d", got.status)
+	}
+	admin.closes("a shop change after the session expired")
+}
+
+func TestLogoutClosesAQuietAdminStream(t *testing.T) {
+	r := newAdminRigPinging(t, testPassword, false, time.Hour)
+	r.login()
+	admin := openStreamAt(t, r.ts.URL+"/api/admin/events", r.cookie)
+	admin.until("hello", nil)
+	waitUntil(t, "admin subscriber", func() bool {
+		r.s.mu.Lock()
+		defer r.s.mu.Unlock()
+		return len(r.s.adminSubs) == 1
+	})
+	r.do("POST", "/api/admin/logout", "", nil)
+	admin.closes("logout with nothing else sent to the stream")
 }
