@@ -1,0 +1,191 @@
+package agent
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/dhananjay6561/kaya-dukaan/internal/nlu"
+	"github.com/dhananjay6561/kaya-dukaan/internal/store"
+)
+
+// shopWithRamesh opens a second, onboarded shop that shares the rig's database and agent.
+func (r *rig) shopWithRamesh(phone string, owes int64) (*rig, int64) {
+	r.t.Helper()
+	ctx := context.Background()
+	sh, err := r.st.CreateShop(ctx, phone)
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	if err := r.st.FinishOnboarding(ctx, sh.ID, "Shop "+phone, "hi"); err != nil {
+		r.t.Fatal(err)
+	}
+	id, err := r.st.CreateCustomer(ctx, sh.ID, "Ramesh", []string{"ramesh"})
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	if _, err := r.st.AddEntry(ctx, sh.ID, id, "credit", owes, "", "", nil, "test"); err != nil {
+		r.t.Fatal(err)
+	}
+	other := *r
+	other.shop = sh.ID
+	return &other, id
+}
+
+func (r *rig) refuse(text, notWant string) {
+	r.t.Helper()
+	if rep := r.say(text); strings.Contains(rep.Text, notWant) {
+		r.t.Fatalf("%q in shop %d\n  got  %q\n  which shows %q from another shop", text, r.shop, rep.Text, notWant)
+	}
+}
+
+func notFound(t *testing.T, what string, err error) {
+	t.Helper()
+	if !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("%s across shops: got %v, want ErrNotFound", what, err)
+	}
+}
+
+func TestEachShopSeesOnlyItsOwnRamesh(t *testing.T) {
+	r := newRig(t)
+	a, _ := r.shopWithRamesh("919800000011", 700)
+	b, _ := r.shopWithRamesh("919800000012", 300)
+	a.expect("Ramesh ka kitna baaki hai?", "₹700")
+	a.refuse("Ramesh ka kitna baaki hai?", "₹300")
+	b.expect("Ramesh ka kitna baaki hai?", "₹300")
+	b.refuse("Ramesh ka kitna baaki hai?", "₹700")
+}
+
+func TestUndoInOneShopNeverTouchesAnother(t *testing.T) {
+	r := newRig(t)
+	a, _ := r.shopWithRamesh("919800000011", 700)
+	b, _ := r.shopWithRamesh("919800000012", 300)
+	b.expect("Ramesh ne 50 udhaar liya", "₹350")
+	a.expect("Ramesh ne 100 udhaar liya", "₹800")
+	a.expect("galat hai, hata do", "हटा दिया")
+	a.expect("galat hai, hata do", "हटाने को कुछ नहीं")
+	a.expect("Ramesh ka kitna baaki hai?", "₹700")
+	b.expect("Ramesh ka kitna baaki hai?", "₹350")
+	b.expect("galat hai, hata do", "हटा दिया")
+	b.expect("Ramesh ka kitna baaki hai?", "₹300")
+}
+
+func TestAnotherShopCannotReadOrChangeOrdersRemindersOrAudio(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	b, _ := r.shopWithRamesh("919800000012", 300)
+	r.expect("aata ka order bhej do", "ऑर्डर भेजूँ")
+	r.expect("haan, bhej do", "ऑर्डर पक्का")
+	order := r.orders()[0]
+
+	notFound(t, "order status", r.st.SetOrderStatus(ctx, b.shop, order.ID, "sent"))
+	if got := r.orders()[0].Status; got != order.Status {
+		t.Fatalf("order status changed from %s to %s by another shop", order.Status, got)
+	}
+	_, err := r.st.OrderInfo(ctx, b.shop, order.ID)
+	notFound(t, "order info", err)
+	if _, err := r.st.OrderInfo(ctx, r.shop, order.ID); err != nil {
+		t.Fatalf("own order info: %v", err)
+	}
+
+	custs, _ := r.st.Customers(ctx, r.shop)
+	rem, err := r.st.CreateReminder(ctx, r.shop, custs[0].ID, custs[0].Balance, "yaad", "approved")
+	if err != nil {
+		t.Fatal(err)
+	}
+	notFound(t, "reminder status", r.st.SetReminderStatus(ctx, b.shop, rem, "sent"))
+	if got := r.reminders()[0].Status; got != "approved" {
+		t.Fatalf("reminder status %s, want approved", got)
+	}
+
+	audio, err := r.st.SaveAudio(ctx, r.shop, "audio/ogg", []byte("voice"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _, err = r.st.Audio(ctx, b.shop, audio)
+	notFound(t, "audio", err)
+	if _, data, err := r.st.Audio(ctx, r.shop, audio); err != nil || string(data) != "voice" {
+		t.Fatalf("own audio: %q %v", data, err)
+	}
+}
+
+func TestAnotherShopsIDsCannotBeWritten(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	b, bRamesh := r.shopWithRamesh("919800000012", 300)
+	custs, _ := r.st.Customers(ctx, r.shop)
+	prods, _ := r.st.Products(ctx, r.shop)
+	dists, _ := r.st.Distributors(ctx, r.shop)
+	audio, _ := r.st.SaveAudio(ctx, r.shop, "audio/ogg", []byte("voice"))
+
+	_, err := r.st.AddEntry(ctx, b.shop, custs[0].ID, "credit", 100, "", "", nil, "test")
+	notFound(t, "entry for a customer", err)
+	_, err = r.st.CreateReminder(ctx, b.shop, custs[0].ID, 100, "yaad", "approved")
+	notFound(t, "reminder for a customer", err)
+	_, err = r.st.CreateOrder(ctx, b.shop, dists[0].ID, &prods[0].ID, 1, "bori", "order")
+	notFound(t, "order to a distributor", err)
+	_, _, err = r.st.MoveStock(ctx, b.shop, prods[0].ID, 5, "")
+	notFound(t, "stock move", err)
+
+	if _, err := r.st.AddEntry(ctx, b.shop, bRamesh, "credit", 10, "", "", &audio, "test"); err != nil {
+		t.Fatal(err)
+	}
+	if es, _ := r.st.Entries(ctx, b.shop, 1); es[0].AudioID != nil {
+		t.Fatalf("entry kept another shop's voice note %d", *es[0].AudioID)
+	}
+	m, err := r.st.AddMessage(ctx, b.shop, store.Message{Role: "owner", Text: "x", AudioID: &audio})
+	if err != nil || m.AudioID != nil {
+		t.Fatalf("message kept another shop's voice note: %v %v", m.AudioID, err)
+	}
+
+	after, _ := r.st.Customers(ctx, r.shop)
+	for i := range custs {
+		if after[i].Balance != custs[i].Balance {
+			t.Fatalf("%s balance moved from %d to %d", custs[i].Name, custs[i].Balance, after[i].Balance)
+		}
+	}
+	if p, _ := r.st.Products(ctx, r.shop); p[0].Stock != prods[0].Stock {
+		t.Fatalf("%s stock moved from %d to %d", prods[0].Name, prods[0].Stock, p[0].Stock)
+	}
+	if n := len(r.orders()); n != 0 {
+		t.Fatalf("%d orders landed in the demo shop", n)
+	}
+}
+
+func TestAPendingAnswerNamingAnotherShopsRowsWritesNothing(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	b, _ := r.shopWithRamesh("919800000012", 300)
+	custs, _ := r.st.Customers(ctx, r.shop)
+	prods, _ := r.st.Products(ctx, r.shop)
+	dists, _ := r.st.Distributors(ctx, r.shop)
+	foreign := custs[0]
+	opts := []pendingOpt{{ID: foreign.ID, Call: foreign.Name}, {ID: foreign.ID, Call: foreign.Name}}
+	cases := []struct {
+		kind, said string
+		pe         pendingEntry
+	}{
+		{"ask_amount", "500", pendingEntry{Kind: nlu.AddCredit, CustomerID: foreign.ID, Call: foreign.Name}},
+		{"choose_kind", "udhaar", pendingEntry{CustomerID: foreign.ID, Call: foreign.Name, Amount: 500}},
+		{"choose_customer", "pehla", pendingEntry{Kind: nlu.Balance, Options: opts}},
+		{"choose_customer", "pehla", pendingEntry{Kind: nlu.Remind, Options: opts}},
+		{"send_order", "haan", pendingEntry{Orders: []pendingOrder{{DistributorID: dists[0].ID, ProductID: prods[0].ID, Product: prods[0].Name, Qty: 1}}}},
+	}
+	for _, c := range cases {
+		if err := r.st.SetPending(ctx, b.shop, c.kind, c.pe); err != nil {
+			t.Fatal(err)
+		}
+		_, err := r.a.Handle(ctx, b.shop, Input{Text: c.said, STTConfidence: -1, Source: "test"})
+		notFound(t, c.kind+" "+c.pe.Kind, err)
+	}
+	if after, _ := r.st.Customer(ctx, r.shop, foreign.ID); after.Balance != foreign.Balance {
+		t.Fatalf("%s balance moved from %d to %d", foreign.Name, foreign.Balance, after.Balance)
+	}
+	if n := len(r.orders()); n != 0 {
+		t.Fatalf("%d orders landed in the demo shop", n)
+	}
+	if es, _ := r.st.Entries(ctx, b.shop, 10); len(es) != 1 {
+		t.Fatalf("shop b has %d entries, want only its seeded one", len(es))
+	}
+}
