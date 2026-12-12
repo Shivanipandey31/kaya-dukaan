@@ -116,3 +116,17 @@ func TestASuspendedShopsWebVoiceNoteCostsNothing(t *testing.T) {
 		t.Fatalf("chat kept %q (%v), want the off line", kept, err)
 	}
 }
+
+func TestASuspendedShopsSummaryButtonSaysTheOffLine(t *testing.T) {
+	ts, _, shopID, groqCalls := suspendedShopServer(t)
+	res, err := http.Post(fmt.Sprintf("%s/api/shops/%d/summary", ts.URL, shopID), "application/json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := replyText(t, res); got != offLine {
+		t.Fatalf("summary reply %q, want the off line", got)
+	}
+	if n := groqCalls.Load(); n != 0 {
+		t.Fatalf("groq was called %d times", n)
+	}
+}
