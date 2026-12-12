@@ -314,6 +314,20 @@ test("the ideas button is named in the chosen language", async () => {
   await page.close();
 });
 
+test("a browser without relative time formatting still shows the khata", async () => {
+  await freshDemo();
+  const page = await browser.newPage();
+  await page.setViewport({ width: 1440, height: 900 });
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.evaluateOnNewDocument(() => delete Intl.RelativeTimeFormat);
+  await page.goto(BASE, { waitUntil: "domcontentloaded" });
+  await ready(page);
+  const when = await page.$$eval(".cust .when", (els) => els.map((e) => e.textContent).filter(Boolean));
+  assert.ok(when.length > 0, "no customer rows");
+  for (const w of when) assert.match(w, /^(\d+ (मिनट|घंटे|दिन) पहले|कल|अभी)$/);
+  await page.close();
+});
+
 test("the menu and the signed-in devices box switch to Hindi", async () => {
   const id = await freshDemo();
   const page = await browser.newPage();
