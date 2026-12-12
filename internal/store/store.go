@@ -489,15 +489,15 @@ ORDER BY id DESC LIMIT 1 FOR UPDATE`, shopID, window.Seconds()).Scan(&a.ID, &a.K
 	}
 	switch a.RefTable {
 	case "entries":
-		_, err = tx.Exec(ctx, `UPDATE entries SET undone_at = now() WHERE id = $1 AND shop_id = $2`, a.RefID, shopID)
+		err = changed(tx.Exec(ctx, `UPDATE entries SET undone_at = now() WHERE id = $1 AND shop_id = $2`, a.RefID, shopID))
 	case "orders":
-		_, err = tx.Exec(ctx, `UPDATE orders SET undone_at = now() WHERE id = $1 AND shop_id = $2`, a.RefID, shopID)
+		err = changed(tx.Exec(ctx, `UPDATE orders SET undone_at = now() WHERE id = $1 AND shop_id = $2`, a.RefID, shopID))
 	case "stock_moves":
-		_, err = tx.Exec(ctx, `
+		err = changed(tx.Exec(ctx, `
 UPDATE products p SET stock = GREATEST(0, p.stock - m.delta)
-FROM stock_moves m WHERE m.id = $1 AND m.shop_id = $2 AND p.id = m.product_id AND p.shop_id = $2 AND m.undone_at IS NULL`, a.RefID, shopID)
+FROM stock_moves m WHERE m.id = $1 AND m.shop_id = $2 AND p.id = m.product_id AND p.shop_id = $2 AND m.undone_at IS NULL`, a.RefID, shopID))
 		if err == nil {
-			_, err = tx.Exec(ctx, `UPDATE stock_moves SET undone_at = now() WHERE id = $1 AND shop_id = $2`, a.RefID, shopID)
+			err = changed(tx.Exec(ctx, `UPDATE stock_moves SET undone_at = now() WHERE id = $1 AND shop_id = $2`, a.RefID, shopID))
 		}
 	}
 	if err != nil {
