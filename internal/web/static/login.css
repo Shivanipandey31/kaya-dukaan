@@ -1,14 +1,18 @@
 body.signin {
   min-height: 100vh;
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
   padding: 24px 16px;
   background: var(--ground);
   font-family: var(--font);
   color: var(--text);
 }
 .signin .card {
-  width: min(420px, 100%);
+  width: 100%;
+  max-width: 420px;
+  box-sizing: border-box;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 14px;
