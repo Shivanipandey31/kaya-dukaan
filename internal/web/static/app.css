@@ -298,7 +298,6 @@ code { font-size: 13px; background: var(--raised); padding: 1px 6px; border-radi
   .status-pill { width: 100%; overflow: hidden; }
   .status-pill .txt { overflow: hidden; text-overflow: ellipsis; }
   .pop { top: auto; bottom: calc(100% + 6px); left: 0; right: auto; }
-  .top-right .pop-wrap:last-child .pop { left: auto; right: 0; }
   .stats, .wa-banner, .panel { background: var(--surface); border-left: 1px solid var(--border); }
   .stats { grid-area: stats; }
   .stat { padding: 24px 32px 20px; }
