@@ -35,7 +35,7 @@ func (a *Agent) SuspendedReply(ctx context.Context, shop *store.Shop, in Input) 
 		if !a.allow(shop.ID, now) {
 			return nil, true, nil
 		}
-		if _, err := a.Store.AddMessage(ctx, shop.ID, store.Message{Role: "owner", Text: in.Text, Lang: lang, Source: in.Source}); err != nil {
+		if _, err := a.Store.AddMessage(ctx, shop.ID, store.Message{Role: "owner", Text: in.Text, Lang: lang, Source: in.Source, MemberID: memberID(in.Member)}); err != nil {
 			return nil, true, err
 		}
 		if !a.offLineDue(shop.ID, now) {
@@ -46,7 +46,7 @@ func (a *Agent) SuspendedReply(ctx context.Context, shop *store.Shop, in Input) 
 	r := suspendedLine(lang)
 	a.finish(ctx, r)
 	meta, _ := json.Marshal(map[string]any{"card": r.Card})
-	if _, err := a.Store.AddMessage(ctx, shop.ID, store.Message{Role: "kaya", Text: r.Text, Lang: r.Lang, Source: in.Source, Meta: meta}); err != nil {
+	if _, err := a.Store.AddMessage(ctx, shop.ID, store.Message{Role: "kaya", Text: r.Text, Lang: r.Lang, Source: in.Source, Meta: meta, MemberID: memberID(in.Member)}); err != nil {
 		return nil, true, err
 	}
 	a.changed(shop.ID)

@@ -1,0 +1,339 @@
+package agent
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/dhananjay6561/kaya-dukaan/internal/nlu"
+	"github.com/dhananjay6561/kaya-dukaan/internal/store"
+)
+
+const (
+	codeTTL     = 10 * time.Minute
+	codeTries   = 5
+	codeTriesIn = time.Hour
+)
+
+// ownerOnly is what a helper may not do. Everything else (entries, balances, stock, undoing their
+// own entry) a helper can.
+var ownerOnly = map[string]bool{
+	nlu.Remind: true, nlu.Reorder: true, nlu.Summary: true, nlu.Pause: true, nlu.Resume: true,
+	nlu.AddHelper: true, nlu.ListHelpers: true, nlu.RemoveHelper: true,
+}
+
+func memberID(m *store.Member) *int64 {
+	if m == nil {
+		return nil
+	}
+	return &m.ID
+}
+
+func (t *turn) memberID() *int64 { return memberID(t.member) }
+
+func (t *turn) setPending(ctx context.Context, kind string, payload any) error {
+	return t.a.Store.SetPending(ctx, t.shop.ID, kind, payload, t.memberID())
+}
+
+func (t *turn) record(ctx context.Context, kind, summary, refTable string, refID int64) error {
+	return t.a.Store.RecordAction(ctx, t.shop.ID, kind, summary, refTable, refID, t.memberID())
+}
+
+// member is who a message is from: m, who must belong to the shop, or the owner for the dashboard.
+func (a *Agent) member(ctx context.Context, shopID int64, m *store.Member) (*store.Member, error) {
+	if m == nil {
+		return a.Store.Owner(ctx, shopID)
+	}
+	if m.ShopID != shopID {
+		return nil, fmt.Errorf("member %d is not in shop %d", m.ID, shopID)
+	}
+	return m, nil
+}
+
+// numbers fills each %s of l with masked numbers: shown as 98xxxx12, spoken by their last digits.
+func numbers(l line, groups ...[]string) rich {
+	show, voice := make([]line, len(groups)), make([]line, len(groups))
+	for i, g := range groups {
+		var s, v line
+		for j, masked := range g {
+			last := strings.Join(strings.Split(masked[len(masked)-2:], ""), " ")
+			n := line{masked, masked, masked}
+			sp := line{"aakhir mein " + last + " wala number", "आख़िर में " + last + " वाला नंबर", "the number ending in " + last}
+			if j > 0 {
+				n = line{", " + n.hi, ", " + n.hiSpeak, ", " + n.en}
+				sp = line{", " + sp.hi, ", " + sp.hiSpeak, ", " + sp.en}
+			}
+			s = line{s.hi + n.hi, s.hiSpeak + n.hiSpeak, s.en + n.en}
+			v = line{v.hi + sp.hi, v.hiSpeak + sp.hiSpeak, v.en + sp.en}
+		}
+		show[i], voice[i] = s, v
+	}
+	return rich{l.fl(show...), l.fl(voice...)}
+}
+
+func masked(hs []store.Member) []string {
+	out := make([]string, len(hs))
+	for i, h := range hs {
+		out[i] = store.MaskPhone(h.Phone)
+	}
+	return out
+}
+
+func helperCards(hs []store.Member) []map[string]any {
+	out := make([]map[string]any, len(hs))
+	for i, h := range hs {
+		out[i] = map[string]any{"member_id": h.ID, "phone": store.MaskPhone(h.Phone), "since": h.CreatedAt}
+	}
+	return out
+}
+
+// matches reports whether a helper's phone is the number the owner said: 98xxxx12, or its digits.
+func matches(phone, ref string) bool {
+	d := lastTen(phone)
+	if pre, suf, ok := strings.Cut(ref, "xxxx"); ok {
+		return strings.HasPrefix(d, pre) && strings.HasSuffix(d, suf)
+	}
+	return ref != "" && strings.HasSuffix(d, lastTen(ref))
+}
+
+func lastTen(phone string) string {
+	var d []byte
+	for i := 0; i < len(phone); i++ {
+		if phone[i] >= '0' && phone[i] <= '9' {
+			d = append(d, phone[i])
+		}
+	}
+	if len(d) > 10 {
+		d = d[len(d)-10:]
+	}
+	return string(d)
+}
+
+func (t *turn) helpers(ctx context.Context) ([]store.Member, error) {
+	all, err := t.a.Store.Members(ctx, t.shop.ID)
+	if err != nil {
+		return nil, err
+	}
+	var hs []store.Member
+	for _, m := range all {
+		if m.Role == store.RoleHelper {
+			hs = append(hs, m)
+		}
+	}
+	return hs, nil
+}
+
+// addHelper gives the owner a code to send from the helper's phone, so a mistyped number never
+// joins the khata.
+func (t *turn) addHelper(ctx context.Context) (*Reply, error) {
+	code, err := t.a.Store.NewJoinCode(ctx, t.shop.ID, t.memberID(), codeTTL)
+	if err != nil {
+		return nil, err
+	}
+	spaced := strings.Join(strings.Split(code, ""), " ")
+	r := t.say(lHelperCode.f(spaced))
+	r.Text = strings.Replace(r.Text, spaced, code, 1)
+	return r.with("helper_code", map[string]any{"code": code, "minutes": int(codeTTL.Minutes())}), nil
+}
+
+func (t *turn) listHelpers(ctx context.Context) (*Reply, error) {
+	hs, err := t.helpers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if len(hs) == 0 {
+		return t.say(lNoHelpers).with("helpers", nil), nil
+	}
+	return sayRich(numbers(lHelpers, masked(hs)), t.lang).with("helpers", helperCards(hs)), nil
+}
+
+func (t *turn) removeHelper(ctx context.Context) (*Reply, error) {
+	hs, err := t.helpers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if len(hs) == 0 {
+		return t.say(lNoHelpers).with("helpers", nil), nil
+	}
+	pick := hs
+	if ref := t.intent.Helper; ref != "" {
+		pick = nil
+		for _, h := range hs {
+			if matches(h.Phone, ref) {
+				pick = append(pick, h)
+			}
+		}
+		if len(pick) == 0 {
+			said := ref
+			if !strings.Contains(ref, "xxxx") {
+				said = store.MaskPhone(ref)
+			}
+			return sayRich(numbers(lNoSuchHelper, []string{said}, masked(hs)), t.lang).with("helpers", helperCards(hs)), nil
+		}
+	}
+	if len(pick) == 1 {
+		return t.dropHelper(ctx, pick[0])
+	}
+	pe := pendingEntry{Said: t.text}
+	for _, h := range pick {
+		pe.Options = append(pe.Options, pendingOpt{ID: h.ID, Call: store.MaskPhone(h.Phone)})
+	}
+	if err := t.setPending(ctx, "choose_helper", pe); err != nil {
+		return nil, err
+	}
+	return sayRich(numbers(lWhichHelper, masked(pick)), t.lang).with("choose", helperCards(pick), masked(pick)...), nil
+}
+
+// chooseHelper answers "Kise hataun?": a number, or first or second. nil means the owner moved on.
+func (t *turn) chooseHelper(ctx context.Context, pe pendingEntry) (*Reply, error) {
+	hs, err := t.helpers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	asked := map[int64]store.Member{}
+	for _, h := range hs {
+		asked[h.ID] = h
+	}
+	var chosen []store.Member
+	if c := t.intent.Choice; c >= 1 && c <= len(pe.Options) {
+		if h, ok := asked[pe.Options[c-1].ID]; ok {
+			chosen = append(chosen, h)
+		}
+	} else if ref := nlu.HelperRef(t.text); ref != "" {
+		for _, o := range pe.Options {
+			if h, ok := asked[o.ID]; ok && matches(h.Phone, ref) {
+				chosen = append(chosen, h)
+			}
+		}
+	}
+	if len(chosen) == 1 {
+		if err := t.a.Store.ClearPending(ctx, t.shop.ID); err != nil {
+			return nil, err
+		}
+		return t.dropHelper(ctx, chosen[0])
+	}
+	if t.intent.Type == nlu.Yes || t.intent.Type == nlu.Unknown {
+		var left []store.Member
+		for _, o := range pe.Options {
+			if h, ok := asked[o.ID]; ok {
+				left = append(left, h)
+			}
+		}
+		if len(left) > 0 {
+			return sayRich(numbers(lWhichHelper, masked(left)), t.lang).with("choose", helperCards(left), masked(left)...), nil
+		}
+	}
+	return nil, nil
+}
+
+func (t *turn) dropHelper(ctx context.Context, h store.Member) (*Reply, error) {
+	if err := t.a.Store.RemoveMember(ctx, t.shop.ID, h.ID); err != nil {
+		return nil, err
+	}
+	m := store.MaskPhone(h.Phone)
+	if err := t.record(ctx, "helper", "Helper hataya: "+m, "shop_members", h.ID); err != nil {
+		return nil, err
+	}
+	r := sayRich(numbers(lHelperRemoved, []string{m}), t.lang)
+	r.Saved = true
+	return r.with("helper_removed", map[string]any{"member_id": h.ID, "phone": m}), nil
+}
+
+// Join answers a 6-digit helper code sent to Kaya. A number no shop knows joins the shop the code
+// belongs to; a number that belongs to a shop is refused. handled is false when the message is not
+// a code to act on, so it goes on as a normal message: any message for a known number whose code
+// matches nothing, or once the number has made too many wrong tries.
+func (a *Agent) Join(ctx context.Context, phone, text string, known bool) (r *Reply, handled bool, err error) {
+	code := nlu.JoinCode(text)
+	if code == "" {
+		return nil, false, nil
+	}
+	lang := "hi"
+	if nlu.DetectLang(text) == "en" {
+		lang = "en"
+	}
+	if !a.codeTriesLeft(phone, time.Now()) {
+		if known {
+			return nil, false, nil
+		}
+		return say(lCodeWait, lang).with("join", nil), true, nil
+	}
+	shop, m, err := a.Store.Join(ctx, phone, code)
+	switch {
+	case errors.Is(err, store.ErrBadCode):
+		a.codeTried(phone, time.Now())
+		if known {
+			return nil, false, nil
+		}
+		return say(lBadCode, lang).with("join", nil), true, nil
+	case errors.Is(err, store.ErrPhoneTaken):
+		a.codeTried(phone, time.Now())
+		return say(lCodeTaken, lang).with("join", nil), true, nil
+	case err != nil:
+		return nil, false, err
+	}
+	lang = shop.Lang
+	if lang != "en" {
+		lang = "hi"
+	}
+	a.helperJoined(ctx, shop, m, lang)
+	name := line{shop.Name, shop.Name, shop.Name}
+	if shop.Name == "" {
+		name = line{"is dukaan", "इस दुकान", "this shop"}
+	}
+	r = say(lJoinWelcome.fl(name), lang).with("joined", map[string]any{"shop": shop.Name})
+	a.finish(ctx, r)
+	return r, true, nil
+}
+
+// helperJoined tells the owner, on WhatsApp and in the shop's chat. The helper has joined already,
+// so a failure here is only logged.
+func (a *Agent) helperJoined(ctx context.Context, shop *store.Shop, m *store.Member, lang string) {
+	masked := store.MaskPhone(m.Phone)
+	if err := a.Store.RecordAction(ctx, shop.ID, "helper", "Helper juda: "+masked, "shop_members", m.ID, &m.ID); err != nil {
+		a.Log.Warn("helper joined", "shop", shop.ID, "err", err)
+	}
+	owner, err := a.Store.Owner(ctx, shop.ID)
+	if err != nil {
+		a.Log.Warn("helper joined", "shop", shop.ID, "err", err)
+	}
+	r := sayRich(numbers(lHelperJoined, []string{masked}), lang).with("helper_joined", map[string]any{"member_id": m.ID, "phone": masked})
+	a.finish(ctx, r)
+	if _, err := a.Store.AddMessage(ctx, shop.ID, store.Message{Role: "kaya", Text: r.Text, Speak: r.Speak, Lang: r.Lang, Source: "whatsapp", MemberID: memberID(owner)}); err != nil {
+		a.Log.Warn("helper joined", "shop", shop.ID, "err", err)
+	}
+	if owner != nil && !strings.HasPrefix(owner.Phone, "web-") && a.Sender != nil && a.Sender.Connected() {
+		if err := a.Sender.SendText(ctx, owner.Phone, r.Text); err != nil {
+			a.Log.Warn("helper joined", "shop", shop.ID, "err", err)
+		}
+	}
+	a.changed(shop.ID)
+}
+
+func (a *Agent) codeTriesLeft(phone string, now time.Time) bool {
+	a.rmu.Lock()
+	defer a.rmu.Unlock()
+	kept := a.tries[phone][:0]
+	for _, t := range a.tries[phone] {
+		if now.Sub(t) < codeTriesIn {
+			kept = append(kept, t)
+		}
+	}
+	if len(kept) == 0 {
+		delete(a.tries, phone)
+	} else {
+		a.tries[phone] = kept
+	}
+	return len(kept) < codeTries
+}
+
+func (a *Agent) codeTried(phone string, now time.Time) {
+	a.rmu.Lock()
+	defer a.rmu.Unlock()
+	if a.tries == nil {
+		a.tries = map[string][]time.Time{}
+	}
+	a.tries[phone] = append(a.tries[phone], now)
+}
