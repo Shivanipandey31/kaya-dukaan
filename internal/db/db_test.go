@@ -425,3 +425,42 @@ FROM shops s LEFT JOIN shop_members m ON m.shop_id = s.id`, &got)
 		})
 	}
 }
+
+func TestMigrateTurnsWholeNumberStockIntoDecimals(t *testing.T) {
+	ctx := context.Background()
+	pool := dbtest.New(t)
+	if _, err := pool.Exec(ctx, `
+ALTER TABLE products ALTER COLUMN stock TYPE INT, ALTER COLUMN reorder_level TYPE INT, ALTER COLUMN reorder_qty TYPE INT, DROP COLUMN packs;
+ALTER TABLE orders ALTER COLUMN qty TYPE INT;
+ALTER TABLE stock_moves ALTER COLUMN delta TYPE INT`); err != nil {
+		t.Fatal(err)
+	}
+	asSystem(t, pool, `
+WITH s AS (INSERT INTO shops (name) VALUES ('Old Kirana') RETURNING id),
+     d AS (INSERT INTO distributors (shop_id, name) SELECT id, 'Gupta Traders' FROM s RETURNING id, shop_id),
+     p AS (INSERT INTO products (shop_id, name, unit, stock, reorder_level, reorder_qty, distributor_id) SELECT shop_id, 'Cheeni', 'bori', 7, 3, 5, id FROM d RETURNING id, shop_id, distributor_id),
+     o AS (INSERT INTO orders (shop_id, distributor_id, product_id, qty, unit, message) SELECT shop_id, distributor_id, id, 5, 'bori', 'order' FROM p)
+INSERT INTO stock_moves (shop_id, product_id, delta) SELECT shop_id, id, -2 FROM p`)
+	for range 2 {
+		if err := db.Migrate(ctx, pool); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var types string
+	if err := pool.QueryRow(ctx, `
+SELECT string_agg(attrelid::regclass || '.' || attname || ' ' || format_type(atttypid, atttypmod), ', ' ORDER BY attrelid::regclass::text, attname)
+FROM pg_attribute WHERE (attrelid, attname) IN (('products'::regclass, 'stock'), ('products'::regclass, 'reorder_level'), ('products'::regclass, 'reorder_qty'),
+       ('products'::regclass, 'packs'), ('orders'::regclass, 'qty'), ('stock_moves'::regclass, 'delta'))`).Scan(&types); err != nil {
+		t.Fatal(err)
+	}
+	if want := "orders.qty numeric(12,3), products.packs jsonb, products.reorder_level numeric(12,3), products.reorder_qty numeric(12,3), products.stock numeric(12,3), stock_moves.delta numeric(12,3)"; types != want {
+		t.Fatalf("columns after migrate:\n%s\nwant\n%s", types, want)
+	}
+	var kept string
+	asSystem(t, pool, `
+SELECT p.stock || ' ' || p.reorder_level || ' ' || p.reorder_qty || ' ' || p.packs || ' ' || o.qty || ' ' || m.delta
+FROM products p JOIN orders o ON o.product_id = p.id JOIN stock_moves m ON m.product_id = p.id`, &kept)
+	if kept != "7.000 3.000 5.000 {} 5.000 -2.000" {
+		t.Fatalf("values after migrate: %s", kept)
+	}
+}
