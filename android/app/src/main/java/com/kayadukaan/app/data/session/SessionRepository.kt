@@ -43,9 +43,12 @@ class HttpSessionRepository(
     override val session = store.session
     override val mocked = false
 
+    /** Only the first verified answer carries the session; one without it cannot sign in. */
     override suspend fun signIn(verified: StatusResponse): Outcome<Session> {
-        val token = verified.session
-            ?: return Outcome.Fail(ApiError(0, "no_session", "the server sent no session"))
+        val token = verified.session?.takeIf { it.isNotBlank() }
+        if (verified.status != StatusResponse.VERIFIED || verified.shopId <= 0 || token == null) {
+            return Outcome.Fail(ApiError(0, ApiError.NO_SESSION, "the server sent no session"))
+        }
         val s = Session(token, verified.shopId, verified.memberId, verified.role, device, now(), mock = false)
         store.save(s)
         return Outcome.Ok(s)

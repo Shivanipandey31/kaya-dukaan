@@ -34,6 +34,7 @@
     <string name="error_too_many">बहुत सारे कोड माँगे गए। थोड़ी देर बाद कोशिश करें।</string>
     <string name="error_whatsapp_off">काया का WhatsApp अभी जुड़ा नहीं है। कुछ मिनट बाद कोशिश करें।</string>
     <string name="error_expired">कोड पुराना हो गया। नया कोड लें।</string>
+    <string name="error_no_session">नंबर की जाँच हो गई, पर लॉगिन पूरा नहीं हुआ। नया कोड लें और फिर से भेजें।</string>
     <string name="error_network">काया के सर्वर से जुड़ नहीं पा रहे। इंटरनेट देखकर फिर कोशिश करें।</string>
     <string name="error_server">सर्वर पर कुछ गड़बड़ हुई। फिर कोशिश करें।</string>
     <string name="error_logged_out">आप लॉग आउट हो गए। फिर से लॉग इन करें।</string>

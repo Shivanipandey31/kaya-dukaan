@@ -23,6 +23,7 @@ data class ApiError(val status: Int, val code: String, val message: String? = nu
         const val LOGIN = "login"
         const val NOT_YOUR_SHOP = "not_your_shop"
         const val KEY_NOT_SET = "key_not_set"
+        const val NO_SESSION = "no_session"
 
         fun from(status: Int, body: String?): ApiError {
             val parsed = body?.takeIf { it.isNotBlank() }?.let {

@@ -22,9 +22,13 @@ class LoginViewModel(auth: AuthRepository, private val sessions: SessionReposito
         viewModelScope.launch {
             flow.state.collect { s ->
                 if (s is LoginState.Verified) {
-                    val ok = sessions.signIn(s.status) is Outcome.Ok
-                    if (!ok) flow.restart(LoginError.Server)
-                    _signedIn.send(ok)
+                    when (val r = sessions.signIn(s.status)) {
+                        is Outcome.Ok -> _signedIn.send(true)
+                        is Outcome.Fail -> {
+                            flow.restart(r.error.toLoginError())
+                            _signedIn.send(false)
+                        }
+                    }
                 }
             }
         }

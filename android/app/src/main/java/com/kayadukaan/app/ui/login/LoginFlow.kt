@@ -18,7 +18,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.OffsetDateTime
 
-enum class LoginError { BadPhone, TooMany, WhatsAppOff, Expired, Network, Server }
+enum class LoginError { BadPhone, TooMany, WhatsAppOff, Expired, NoSession, Network, Server }
 
 sealed interface LoginState {
     data class EnterPhone(
@@ -44,7 +44,7 @@ sealed interface LoginState {
         val error: LoginError? = null,
     ) : LoginState
 
-    data class Verified(val status: StatusResponse) : LoginState
+    data class Verified(val phone: String, val status: StatusResponse) : LoginState
 }
 
 sealed interface LoginEffect {
@@ -56,6 +56,7 @@ fun ApiError.toLoginError(): LoginError = when (code) {
     ApiError.TOO_MANY -> LoginError.TooMany
     ApiError.WHATSAPP_OFF -> LoginError.WhatsAppOff
     ApiError.BAD_TOKEN -> LoginError.Expired
+    ApiError.NO_SESSION -> LoginError.NoSession
     ApiError.NETWORK -> LoginError.Network
     else -> if (status == 429) LoginError.TooMany else LoginError.Server
 }
@@ -119,7 +120,11 @@ class LoginFlow(
     /** Back to the phone field, for when a verified sign-up could not be turned into a session. */
     fun restart(error: LoginError?) {
         waitJob?.cancel()
-        val phone = (_state.value as? LoginState.Waiting)?.phone.orEmpty()
+        val phone = when (val s = _state.value) {
+            is LoginState.Waiting -> s.phone
+            is LoginState.Verified -> s.phone
+            else -> ""
+        }
         _state.value = LoginState.EnterPhone(phone = phone, error = error)
     }
 
@@ -189,7 +194,7 @@ class LoginFlow(
             is Outcome.Ok -> when (r.value.status) {
                 StatusResponse.VERIFIED -> {
                     waitJob?.cancel()
-                    _state.value = LoginState.Verified(r.value)
+                    _state.value = LoginState.Verified(current.phone, r.value)
                     true
                 }
                 StatusResponse.EXPIRED -> {

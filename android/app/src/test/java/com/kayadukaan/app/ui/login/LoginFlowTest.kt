@@ -91,7 +91,7 @@ class LoginFlowTest {
         val verified = StatusResponse(StatusResponse.VERIFIED, shopId = 7, memberId = 3, role = "owner", new = true)
         auth.status = Outcome.Ok(verified)
         advanceTimeBy(2_000)
-        assertEquals(LoginState.Verified(verified), f.state.value)
+        assertEquals(LoginState.Verified("9812345678", verified), f.state.value)
         val polls = auth.polls.size
         advanceTimeBy(10_000)
         assertEquals("stops polling once verified", polls, auth.polls.size)

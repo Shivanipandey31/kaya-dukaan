@@ -143,6 +143,7 @@ private fun errorText(e: LoginError): String = stringResource(
         LoginError.TooMany -> R.string.error_too_many
         LoginError.WhatsAppOff -> R.string.error_whatsapp_off
         LoginError.Expired -> R.string.error_expired
+        LoginError.NoSession -> R.string.error_no_session
         LoginError.Network -> R.string.error_network
         LoginError.Server -> R.string.error_server
     },

@@ -38,6 +38,7 @@
     <string name="error_too_many">Too many codes asked for. Wait a little and try again.</string>
     <string name="error_whatsapp_off">Kaya\'s WhatsApp is not connected right now. Try again in a few minutes.</string>
     <string name="error_expired">The code expired. Get a new one.</string>
+    <string name="error_no_session">Your number was checked, but signing in didn\'t finish. Get a new code and send it again.</string>
     <string name="error_network">Can\'t reach the Kaya server. Check the internet and try again.</string>
     <string name="error_server">Something went wrong on the server. Try again.</string>
     <string name="error_logged_out">You were logged out. Please log in again.</string>
