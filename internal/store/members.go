@@ -153,6 +153,22 @@ func (s *Store) Owner(ctx context.Context, shopID int64) (*Member, error) {
 	return scanMember(s.shop(shopID).row(ctx, `SELECT `+memberCols+` FROM shop_members WHERE shop_id = $1 AND role = 'owner' AND removed_at IS NULL`, shopID))
 }
 
+// DropNewShop deletes a shop that phone owns and has not named yet, when the number has another
+// shop to go back to. It reports whether it deleted one.
+func (s *Store) DropNewShop(ctx context.Context, phone string, shopID int64) (bool, error) {
+	var n int64
+	err := s.inSystem(ctx, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `
+DELETE FROM shops s USING shop_members m
+WHERE s.id = $2 AND m.shop_id = s.id AND m.phone = $1 AND m.role = 'owner' AND m.removed_at IS NULL
+  AND NOT s.onboarded AND s.name = '' AND NOT s.is_demo AND NOT EXISTS (SELECT 1 FROM entries e WHERE e.shop_id = s.id)
+  AND EXISTS (SELECT 1 FROM shop_members o WHERE o.phone = $1 AND o.removed_at IS NULL AND o.shop_id <> s.id)`, phone, shopID)
+		n = tag.RowsAffected()
+		return err
+	})
+	return n > 0, err
+}
+
 // RemoveMember takes a helper out of the shop. The row stays, so what they wrote still says who
 // wrote it. The number's next message goes to its other shop, or starts a shop of its own if it has
 // none. The owner cannot be removed.

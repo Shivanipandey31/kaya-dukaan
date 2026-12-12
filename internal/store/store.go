@@ -254,11 +254,19 @@ func (s *Store) AddShop(ctx context.Context, phone, lang, ownerName string) (*Sh
 }
 
 // StartTrial starts a shop's trial when it finishes onboarding, so a number that messaged once
-// and never set up is not suspended before it starts.
+// and never set up is not suspended before it starts. A shop added by an owner whose other shop
+// is past its paid-until date, or paused by the admin, gets no trial: it starts due.
 func (s *Store) StartTrial(ctx context.Context, shopID int64) error {
-	_, err := s.shop(shopID).exec(ctx, `UPDATE shops SET paid_until = now() + make_interval(secs => $2) WHERE id = $1 AND paid_until IS NULL AND NOT is_demo`,
-		shopID, s.Periods.Trial.Seconds())
-	return err
+	return s.inSystem(ctx, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `
+UPDATE shops s SET paid_until = CASE WHEN EXISTS (
+    SELECT 1 FROM shop_members m JOIN shop_members o ON o.phone = m.phone AND o.role = 'owner' AND o.removed_at IS NULL AND o.shop_id <> s.id
+    JOIN shops os ON os.id = o.shop_id AND NOT os.is_demo
+    WHERE m.shop_id = s.id AND m.role = 'owner' AND m.removed_at IS NULL AND (os.paid_until < now() OR os.admin_paused))
+  THEN now() ELSE now() + make_interval(secs => $2) END
+WHERE s.id = $1 AND s.paid_until IS NULL AND NOT s.is_demo`, shopID, s.Periods.Trial.Seconds())
+		return err
+	})
 }
 
 // StartTrials gives onboarded shops that have no paid_until yet (those from before billing) a fresh trial.
