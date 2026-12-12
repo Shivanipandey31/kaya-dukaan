@@ -75,7 +75,8 @@ func main() {
 	}
 	applyDemoPhones(ctx, st, demo.ID, log)
 
-	ag := &agent.Agent{Store: st, Fallback: nlu.Rules{}, Log: log}
+	summaryAt := env("SUMMARY_TIME", "21:00")
+	ag := &agent.Agent{Store: st, Fallback: nlu.Rules{}, SummaryAt: summaryAt, Log: log}
 	srv := &web.Server{Store: st, Agent: ag, Log: log}
 	ag.OnChange = srv.Notify
 
@@ -118,7 +119,7 @@ func main() {
 			go srv.WatchWhatsApp(ctx)
 		}
 	}
-	go dailySummaries(ctx, srv, ag, st, log, env("SUMMARY_TIME", "21:00"))
+	go dailySummaries(ctx, srv, ag, st, log, summaryAt)
 	go func() {
 		t := time.NewTicker(30 * time.Second)
 		defer t.Stop()
@@ -213,9 +214,9 @@ func handleWhatsApp(ctx context.Context, srv *web.Server, ag *agent.Agent, st *s
 	if err != nil {
 		return nil, err
 	}
-	out := &wa.Outgoing{Text: reply.Text}
+	out := &wa.Outgoing{Text: reply.WhatsAppText()}
 	if len(in.Audio) > 0 && input.Text != "" {
-		out.Text = "🎙️ " + input.Text + "\n\n" + reply.Text
+		out.Text = "🎙️ " + input.Text + "\n\n" + out.Text
 	}
 	if srv.TTS != nil && voice.FFmpegAvailable() {
 		if mp3, err := srv.TTS.Speak(ctx, reply.Speak); err == nil {
