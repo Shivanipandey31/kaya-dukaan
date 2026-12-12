@@ -1,12 +1,15 @@
 // End-to-end checks for the super admin page. Needs the app started with ADMIN_PASSWORD.
 // Run against a live app:  KD_URL=http://localhost:3000 KD_ADMIN_PASSWORD=... npm test
+// Add KD_DB_EXEC=<a psql command that reads SQL on stdin> to also seed a shop name with markup.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import puppeteer from "puppeteer-core";
+import { execSync } from "node:child_process";
 
 const BASE = process.env.KD_URL || "http://localhost:3000";
 const CHROME = process.env.CHROME_PATH || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const PASSWORD = process.env.KD_ADMIN_PASSWORD || "";
+const DB_EXEC = process.env.KD_DB_EXEC || "";
 const WAIT = 12000;
 
 let browser;
@@ -48,7 +51,7 @@ test("the admin page needs the password", { skip: !PASSWORD && "set KD_ADMIN_PAS
   await page.waitForSelector("#login:not([hidden])", { timeout: WAIT });
   await page.type("#password", "not the password");
   await page.click("#loginForm button");
-  await page.waitForFunction(() => document.querySelector("#loginError").textContent.includes("wrong password"), { timeout: WAIT });
+  await page.waitForFunction(() => document.querySelector("#loginError").textContent.toLowerCase().includes("wrong password"), { timeout: WAIT });
   assert.equal(await page.$("#app:not([hidden])"), null);
   const res = await fetch(BASE + "/api/admin/shops");
   assert.equal(res.status, 401);
@@ -97,6 +100,30 @@ test("the admin page fits a 360px phone", { skip: !PASSWORD && "set KD_ADMIN_PAS
   await logIn(page);
   const width = await page.evaluate(() => document.documentElement.scrollWidth);
   assert.ok(width <= 360, `page is ${width}px wide`);
+  await page.browserContext().close();
+  assert.deepEqual(errors, []);
+});
+
+test("a shop name with markup is shown as text", { skip: (!PASSWORD || !DB_EXEC) && "set KD_ADMIN_PASSWORD and KD_DB_EXEC" }, async () => {
+  const name = `<img src=x onerror="window.__xss=1">Markup Kirana`;
+  const owner = `<b onmouseover="window.__xss=2">Bold</b> ji`;
+  const q = (v) => "'" + v.replaceAll("'", "''") + "'";
+  execSync(DB_EXEC, {
+    input: `INSERT INTO shops (name, owner_name, phone, onboarded) VALUES (${q(name)}, ${q(owner)}, '919800000999', TRUE)
+            ON CONFLICT (phone) DO UPDATE SET name = EXCLUDED.name, owner_name = EXCLUDED.owner_name;`,
+    stdio: ["pipe", "ignore", "inherit"],
+  });
+  const page = await openAdmin();
+  await logIn(page);
+  const row = await page.waitForFunction((n) => [...document.querySelectorAll("#rows tr")].find((r) => r.querySelector(".shop-name")?.textContent === n), { timeout: WAIT }, name);
+  const seen = await row.evaluate((r) => ({
+    owner: r.querySelector(".owner").textContent,
+    elements: r.querySelectorAll(".name-cell img, .name-cell b, .name-cell [onerror], .name-cell [onmouseover]").length,
+  }));
+  assert.equal(seen.owner, owner);
+  assert.equal(seen.elements, 0);
+  await page.hover(".name-cell");
+  assert.equal(await page.evaluate(() => window.__xss), undefined);
   await page.browserContext().close();
   assert.deepEqual(errors, []);
 });
