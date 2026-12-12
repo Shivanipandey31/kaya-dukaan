@@ -719,12 +719,12 @@ Setup notes:
 A native app in [`android/`](android/): Kotlin, Jetpack Compose and Material 3, talking to the same Go server as the dashboard and WhatsApp.
 
 - **Splash:** "Awaaz se khata" in under 2 seconds: a mic pops in, sound rings and a waveform play, the voice turns into ₹ and then a khata page that ticks itself, and the wordmark rises. Later opens play a short version, a tap skips it, and with animations turned off in Android settings it shows the last frame.
-- **Language:** हिंदी or English on first open, picked from the phone's language. Every screen is in both (`res/values` and `res/values-hi`), and Settings can switch it.
-- **Sign-up with WhatsApp:** type a mobile number (10 digits from 6 to 9, with or without +91), tap **Send on WhatsApp**, and WhatsApp opens with `KAYA <code>` typed to Kaya. The app checks `/api/auth/whatsapp/status` every 2 seconds, shows the 10-minute countdown, and offers a new code or another number. Each error has its own message: a wrong number, too many codes, Kaya's WhatsApp being off, an expired code, and no internet.
-- **Home:** the shop's total due, today's credit and payments, the khata (customers, balances, 14+ day dues), the ledger and the chat with Kaya, from `GET /api/shops/{id}/state`. It reloads live from `/api/events`, so an entry from WhatsApp or the website shows within a second. Type an entry, or tap the mic: with `GROQ_API_KEY` on the server the note goes to `/voice` as `.m4a`, and without it the phone's own speech recognition turns it into text for `/say`, like the dashboard does in the browser.
+- **Language:** हिंदी, English, ಕನ್ನಡ or தமிழ் on first open, picked from the phone's language. Every screen is in all four (`res/values`, `values-hi`, `values-kn`, `values-ta`; a test checks none is missing a string), Settings can switch it, and sign-up sends it as `lang`.
+- **Sign-up with WhatsApp:** type a mobile number (10 digits from 6 to 9, with or without +91), tap **Send on WhatsApp**, and WhatsApp opens with `KAYA <code>` typed to Kaya. The app checks `/api/auth/whatsapp/status` every 2 seconds, shows the 10-minute countdown, and offers a new code or another number. Each error has its own message: a wrong number, too many codes, Kaya's WhatsApp being off, an expired code, and no internet. Only one status check is open at a time, because the server sends the session in the first `verified` answer only.
+- **Home:** the shop's total due, today's credit and payments, the khata (customers, balances, 14+ day dues), the ledger and the chat with Kaya, from `GET /api/shops/{id}/state`. It reloads live from `/api/events`, so an entry from WhatsApp or the website shows within a second; a dropped stream reconnects after 2 seconds, waiting longer up to 30 while the server is away, and a refused one (401, 403) stops. Type an entry, or tap the mic: with `GROQ_API_KEY` on the server the note goes to `/voice` as `.m4a`, and without it the phone's own speech recognition turns it into text for `/say`, like the dashboard does in the browser.
 - **Settings:** language, logged-in devices, logout, and (debug builds only) the server URL.
 
-The session is kept with DataStore, encrypted with an AES key in the Android Keystore.
+The session is kept with DataStore, encrypted with an AES key in the Android Keystore, and never logged. The app sends it as `Authorization: Bearer` on every call, `/api/events` included.
 
 ### Build and run
 
@@ -753,14 +753,20 @@ Plain `http://` works in debug builds only (`app/src/debug/res/xml/network_secur
 
 WhatsApp sign-up needs the server's `/api/auth/whatsapp/start` and `/status` (from the WhatsApp sign-up change) and Kaya's WhatsApp linked.
 
-### What is mocked
+### Signing in for real
 
-The sessions API (`session` from `/status`, `/api/me`, `/api/auth/sessions`, `/api/auth/logout`, and `Authorization: Bearer` on every call) is not on `main` yet. Until it is, the app uses `MockSessionRepository`:
+Build with `-Pkaya.sessionsApi=true` against a server that has the sessions API (`session` from `/status`, `/api/me`, `/api/auth/sessions`, `/api/auth/logout`):
 
-- When `/status` says verified, the app keeps a session on the phone. If the server sent a `session`, that token is kept and sent as `Bearer`; if not, it makes up a token, which today's open server ignores.
-- **Logged-in devices** shows only this phone, and **Logout** forgets the session on the phone without calling the server.
+```bash
+./gradlew assembleDebug -Pkaya.sessionsApi=true -Pkaya.serverUrl=http://192.168.1.20:3000
+```
 
-When the sessions API lands, build with `-Pkaya.sessionsApi=true` (or change the default in `android/app/build.gradle.kts`) to use `HttpSessionRepository`, which calls the real routes. Any 401 from the server sends the app back to the login screen.
+- The first `verified` answer from `/status` carries `"session"`; the app keeps it and sends it as `Bearer`. A `verified` answer without it (the session went to an earlier answer that never arrived) does not sign in: the app says so and asks for a new code.
+- When Home opens it asks `/api/me`, so a session ended from another device is noticed even with `WEB_LOGIN=open`. A 401 from any call made with the current session forgets it on the phone and goes back to the login screen, with nothing to go back to.
+- **Logged-in devices** lists `/api/auth/sessions` and can end any of them; **Logout** calls `/api/auth/logout` and forgets the session even when the server cannot be reached.
+- With `WEB_LOGIN=required`, another shop's routes answer `403 not_your_shop`, which Home shows as a message.
+
+Without the flag the app uses `MockSessionRepository`, for tests and for a server without the sessions API: the sign-up still runs for real, the session is made up on the phone and never sent to the server, **Logged-in devices** shows only this phone, and **Logout** only forgets it here.
 
 ### Tests
 
@@ -768,7 +774,7 @@ When the sessions API lands, build with `-Pkaya.sessionsApi=true` (or change the
 cd android && ./gradlew test
 ```
 
-JVM tests for phone numbers, the sign-up state machine (waiting, verified, expired, every error, resend, change number, the countdown running out), parsing of every response the app reads, the sign-up requests against a fake server, the mock session repository, and money formatting.
+JVM tests for phone numbers, the sign-up state machine (waiting, verified, expired, every error, resend, change number, the countdown running out, two checks at once), parsing of every response the app reads, the sign-up requests, the real session repository (Bearer, 401, devices, logout) and the live stream (Bearer, reconnects, refusals) against a fake server, the mock session repository, the four languages, and money formatting.
 
 ## 🗂️ Project layout
 
