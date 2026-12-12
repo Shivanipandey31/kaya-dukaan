@@ -314,6 +314,70 @@ test("the ideas button is named in the chosen language", async () => {
   await page.close();
 });
 
+test("the menu and the signed-in devices box switch to Hindi", async () => {
+  const id = await freshDemo();
+  const page = await browser.newPage();
+  await page.setViewport({ width: 1440, height: 900 });
+  page.on("pageerror", (e) => errors.push(e.message));
+  const ago = (s) => new Date(Date.now() - s * 1000).toISOString();
+  const me = { shop_id: id, member_id: 1, role: "owner", session_id: 1, shop_name: "Apna Kirana Store", lang: "hi", onboarded: true };
+  const sessions = [
+    { id: 1, client: "web", device: "", role: "owner", current: true, last_seen: ago(20) },
+    { id: 2, client: "app", device: "Test Phone", role: "helper", current: false, last_seen: ago(3 * 3600 + 60) },
+  ];
+  await page.setRequestInterception(true);
+  page.on("request", (r) => {
+    const path = new URL(r.url()).pathname;
+    const body = path === "/api/me" ? me : path === "/api/auth/sessions" ? sessions : null;
+    if (body) return r.respond({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+    r.continue();
+  });
+  await page.evaluateOnNewDocument(() => {
+    localStorage.setItem("kd.signedIn", "1");
+    localStorage.setItem("kd.lang", "en-IN");
+  });
+  await page.goto(BASE, { waitUntil: "domcontentloaded" });
+  await ready(page);
+  await page.waitForFunction(() => [".top-right", "#panel-khata"].every((q) => getComputedStyle(document.querySelector(q)).opacity === "1"), { timeout: WAIT });
+  const english = ["Play today's summary", "New shop (try onboarding)", "Reset demo shop", "Sign in with WhatsApp", "Signed-in devices", "Log out"];
+  const menu = () => page.$$eval("#menuPop button", (bs) => bs.filter((b) => !b.hidden).map((b) => b.textContent));
+  try {
+    assert.deepEqual(await menu(), ["Play today's summary", "New shop (try onboarding)", "Reset demo shop", "Signed-in devices", "Log out"]);
+    await page.click('#langs [data-lang="hi-IN"]');
+    await page.waitForFunction(() => document.documentElement.lang === "hi", { timeout: WAIT });
+    await page.click("#menuBtn");
+    const hindi = await menu();
+    assert.equal(hindi.length, 5);
+    assert.ok(hindi.includes("आज का हिसाब सुनिए") && hindi.includes("लॉगिन वाले फ़ोन"), hindi.join(" | "));
+    for (const label of hindi) assert.match(label, /[ऀ-ॿ]/, `"${label}" is not in Hindi`);
+    assert.deepEqual(hindi.filter((l) => english.includes(l)), []);
+    assert.equal(await page.$eval("#menuBtn", (b) => b.getAttribute("aria-label")), "और");
+
+    await page.click("#devicesItem");
+    await page.waitForSelector("#devicesPop:not([hidden]) .device", { timeout: WAIT });
+    const box = await page.$eval("#devicesPop", (p) => ({
+      title: p.querySelector("h2").textContent,
+      text: p.textContent.replace(/\s+/g, " "),
+      buttons: [...p.querySelectorAll("button")].map((b) => b.textContent),
+    }));
+    assert.equal(box.title, "लॉगिन वाले फ़ोन");
+    assert.match(box.text, /ब्राउज़र यही वाला/);
+    assert.match(box.text, /वेबसाइट · आखिरी बार अभी/);
+    assert.match(box.text, /Test Phone हेल्पर · ऐप · आखिरी बार 3 घंटे पहले/);
+    assert.deepEqual(box.buttons, ["लॉग आउट", "बंद करें"]);
+    assert.doesNotMatch(box.text, /Signed-in|this one|Helper|Website|last used|Sign out|Close|ago/);
+
+    await page.click('#langs [data-lang="en-IN"]');
+    await page.waitForFunction(() => document.querySelector("#devicesPop h2")?.textContent === "Signed-in devices", { timeout: WAIT });
+    assert.match(await page.$eval("#devicesPop", (p) => p.textContent.replace(/\s+/g, " ")), /Helper · App · last used 3 hours ago/);
+  } finally {
+    await page.click('#langs [data-lang="hi-IN"]');
+    await page.waitForFunction(() => document.documentElement.lang === "hi", { timeout: WAIT });
+    await page.evaluate(() => localStorage.removeItem("kd.signedIn"));
+    await page.close();
+  }
+});
+
 test("on a wide screen the menu stays in the window and the tabs are a vertical list", async () => {
   await freshDemo();
   const page = await openPage();
