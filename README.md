@@ -63,6 +63,9 @@ Open **http://localhost:3000**. No keys and no `.env` are needed.
 | "Sharma ji ka kitna baaki hai?" | Gives the balance and the last three entries with dates |
 | "Aata khatam hone wala hai, 10 bori order bhej do" | Drafts the order for the right distributor and asks first: "Aata का स्टॉक कम है। Gupta Traders को 10 bori Aata का ऑर्डर भेजूँ?" |
 | "Haan, bhej do" | Places the order (and sends it on WhatsApp when linked) |
+| "2 kilo cheeni bik gayi" / "dedh kilo dal bik gayi" / "ek darjan sabun bik gaya" | Takes it off stock in the product's own unit and reads back what is left the way a shop says it: "अब 1 bori 48 kilo स्टॉक में है।" |
+| "Dal ki 2 bori aa gayi" (bori size not known yet) | Asks once, "Toor dal: 1 bori में कितने kilo होते हैं?", remembers the answer, then adds the stock |
+| "Cheeni ki 1 bori 50 kilo ki hoti hai" | Remembers the pack size without waiting to be asked |
 | "Aaj ka hisaab sunao" | Today's credit, payments, total due, and who hasn't paid for 14 days, then "Inko yaad dilaun?" |
 | "Galat hai, hata do" | Undoes the last entry or order (within 10 minutes) |
 | "Ruk jao" / "Chalu karo" / "Status batao" | Pause, resume, read back the last five actions |
@@ -193,7 +196,7 @@ erDiagram
     products ||--o{ stock_moves : "moved by"
 ```
 
-Amounts are whole rupees (`BIGINT`, no paise). Every `shop_id` is `NOT NULL` with `ON DELETE CASCADE`, so deleting a shop deletes everything it owns. When WhatsApp is on, the WhatsApp library also keeps its linked-device session in its own `whatsmeow_*` tables in the same database; those are not part of this schema. Open a table to see its columns.
+Amounts are whole rupees (`BIGINT`, no paise). Stock and order quantities are `NUMERIC(12,3)`, so "dedh kilo" is 1.5 and "250 gram" of a kilo product is 0.25. A database from before this was whole numbers; starting the app turns those columns into decimals once and keeps every value. Every `shop_id` is `NOT NULL` with `ON DELETE CASCADE`, so deleting a shop deletes everything it owns. When WhatsApp is on, the WhatsApp library also keeps its linked-device session in its own `whatsmeow_*` tables in the same database; those are not part of this schema. Open a table to see its columns.
 
 <details>
 <summary><b>shops</b>: one row per shop</summary>
@@ -296,10 +299,11 @@ Index `distributors_shop` on `(shop_id)`.
 | `shop_id` | `BIGINT` | FK `shops`, cascade | Owning shop. |
 | `name` | `TEXT` | not null | Like "Aata". |
 | `aliases` | `TEXT[]` | not null, default `'{}'` | Other spoken names, for matching. |
-| `unit` | `TEXT` | not null, default `''` | Like "bori" or "kilo". |
-| `stock` | `INT` | not null, default `0` | Units on hand. Kept at zero or above. |
-| `reorder_level` | `INT` | not null, default `0` | At or below this, the item is running low. |
-| `reorder_qty` | `INT` | not null, default `0` | The usual order size. |
+| `unit` | `TEXT` | not null, default `''` | The unit stock is counted in, like "kilo", "bottle" or "piece". |
+| `stock` | `NUMERIC(12,3)` | not null, default `0` | How much is on hand, in `unit`. Kept at zero or above. |
+| `reorder_level` | `NUMERIC(12,3)` | not null, default `0` | At or below this, the item is running low. |
+| `reorder_qty` | `NUMERIC(12,3)` | not null, default `0` | The usual order size, in `unit`. An order goes out in the biggest pack it fills exactly, so 500 kilo is 10 bori. |
+| `packs` | `JSONB` | not null, default `'{}'` | How many of `unit` each pack holds: `{"bori": 50}` on a kilo product is "1 bori = 50 kilo". Kaya asks once when it hears a pack it does not know, or the owner says it ("cheeni ki 1 bori 50 kilo ki hoti hai"). Fixed sizes (gram, kilo, quintal, paav, ml, litre, dozen) need no entry. |
 | `distributor_id` | `BIGINT` | FK `distributors`, set null | Who supplies it. |
 
 Index `products_shop` on `(shop_id)`.
@@ -315,8 +319,8 @@ Index `products_shop` on `(shop_id)`.
 | `shop_id` | `BIGINT` | FK `shops`, cascade | Owning shop. |
 | `distributor_id` | `BIGINT` | not null, FK `distributors`, cascade | Who the order goes to. |
 | `product_id` | `BIGINT` | FK `products`, set null | What was ordered. |
-| `qty` | `INT` | not null | How many. |
-| `unit` | `TEXT` | not null, default `''` | In what unit. |
+| `qty` | `NUMERIC(12,3)` | not null | How many. |
+| `unit` | `TEXT` | not null, default `''` | In what unit, as said or as the pack it fills. |
 | `message` | `TEXT` | not null | The order text for the distributor. |
 | `status` | `TEXT` | not null, default `'confirmed'` | `confirmed` after the owner's "haan", `sent` once it went out on WhatsApp. |
 | `created_at` | `TIMESTAMPTZ` | not null, default `now()` | |
@@ -334,7 +338,7 @@ Index `orders_shop_created` on `(shop_id, created_at DESC)`.
 | `id` | `BIGSERIAL` | primary key | |
 | `shop_id` | `BIGINT` | FK `shops`, cascade | Owning shop. |
 | `product_id` | `BIGINT` | not null, FK `products`, cascade | Which product. |
-| `delta` | `INT` | not null | Units added (positive) or taken out (negative). |
+| `delta` | `NUMERIC(12,3)` | not null | How much was added (positive) or taken out (negative), in the product's `unit`. A sale bigger than the stock takes out only what was there. |
 | `transcript` | `TEXT` | not null, default `''` | What was said. |
 | `created_at` | `TIMESTAMPTZ` | not null, default `now()` | |
 | `undone_at` | `TIMESTAMPTZ` | nullable | Set by undo, which also reverses the stock change. |
@@ -651,6 +655,7 @@ internal/
   nlu/             Devanagari transliteration, spoken numbers, name matching, built-in parser, LLM parser
   agent/           the conversation, confirmation flows and every reply line (Hinglish, Hindi, English)
   billing/         trial, due and suspended status, worked out from paid_until
+  units/           kilo, gram, dozen and pack sizes: converting, and saying "1 bori 48 kilo"
   store/           Postgres queries and the demo seed
   db/              the schema, roles and row-level security policies
   groq/            Whisper and LLM client
