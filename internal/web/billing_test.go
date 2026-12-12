@@ -60,12 +60,14 @@ func suspendedShopServer(t *testing.T) (ts *httptest.Server, pool *pgxpool.Pool,
 	return ts, pool, shop.ID, groqCalls
 }
 
-func replyText(t *testing.T, res *http.Response) string {
+// reply reads a 200 answer's reply text and speech; both are empty when Kaya stays silent.
+func reply(t *testing.T, res *http.Response) (text, speak string) {
 	t.Helper()
 	defer res.Body.Close()
 	var body struct {
-		Reply struct {
-			Text string `json:"text"`
+		Reply *struct {
+			Text  string `json:"text"`
+			Speak string `json:"speak"`
 		} `json:"reply"`
 	}
 	if err := json.NewDecoder(res.Body).Decode(&body); err != nil {
@@ -74,11 +76,14 @@ func replyText(t *testing.T, res *http.Response) string {
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("status %d", res.StatusCode)
 	}
-	return body.Reply.Text
+	if body.Reply == nil {
+		return "", ""
+	}
+	return body.Reply.Text, body.Reply.Speak
 }
 
-func TestASuspendedShopsWebVoiceNoteCostsNothing(t *testing.T) {
-	ts, pool, shopID, groqCalls := suspendedShopServer(t)
+func postVoice(t *testing.T, url string) *http.Response {
+	t.Helper()
 	var buf bytes.Buffer
 	mw := multipart.NewWriter(&buf)
 	part, err := mw.CreateFormFile("audio", "note.webm")
@@ -94,12 +99,32 @@ func TestASuspendedShopsWebVoiceNoteCostsNothing(t *testing.T) {
 	if err := mw.Close(); err != nil {
 		t.Fatal(err)
 	}
-	res, err := http.Post(fmt.Sprintf("%s/api/shops/%d/voice", ts.URL, shopID), mw.FormDataContentType(), &buf)
+	res, err := http.Post(url, mw.FormDataContentType(), &buf)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := replyText(t, res); got != offLine {
-		t.Fatalf("reply %q, want only the off line", got)
+	return res
+}
+
+func TestASuspendedShopsWebVoiceNoteCostsNothing(t *testing.T) {
+	ts, pool, shopID, groqCalls := suspendedShopServer(t)
+	url := fmt.Sprintf("%s/api/shops/%d/voice", ts.URL, shopID)
+	if got, speak := reply(t, postVoice(t, url)); got != offLine || speak != "" {
+		t.Fatalf("reply %q speaking %q, want only the off line and nothing to speak", got, speak)
+	}
+	for i := 0; i < 29; i++ {
+		if got, _ := reply(t, postVoice(t, url)); got != "" {
+			t.Fatalf("voice note %d got %q, want silence after the first off line", i+2, got)
+		}
+	}
+	var owner, kaya int
+	if err := pool.QueryRow(context.Background(), `
+SELECT count(*) FILTER (WHERE role = 'owner' AND text = '🎙️'), count(*) FILTER (WHERE role = 'kaya')
+FROM messages WHERE shop_id = $1`, shopID).Scan(&owner, &kaya); err != nil {
+		t.Fatal(err)
+	}
+	if owner != 20 || kaya != 1 {
+		t.Fatalf("chat kept %d voice notes and %d replies, want 20 within the rate limit and 1", owner, kaya)
 	}
 	if n := groqCalls.Load(); n != 0 {
 		t.Fatalf("groq was called %d times for a suspended shop", n)
@@ -111,20 +136,27 @@ func TestASuspendedShopsWebVoiceNoteCostsNothing(t *testing.T) {
 	if audio != 0 {
 		t.Fatalf("%d voice notes were saved for a suspended shop", audio)
 	}
-	var kept string
-	if err := pool.QueryRow(context.Background(), `SELECT text FROM messages WHERE shop_id = $1 AND role = 'kaya'`, shopID).Scan(&kept); err != nil || kept != offLine {
-		t.Fatalf("chat kept %q (%v), want the off line", kept, err)
-	}
 }
 
 func TestASuspendedShopsSummaryButtonSaysTheOffLine(t *testing.T) {
-	ts, _, shopID, groqCalls := suspendedShopServer(t)
-	res, err := http.Post(fmt.Sprintf("%s/api/shops/%d/summary", ts.URL, shopID), "application/json", nil)
-	if err != nil {
+	ts, pool, shopID, groqCalls := suspendedShopServer(t)
+	for i := 0; i < 2; i++ {
+		res, err := http.Post(fmt.Sprintf("%s/api/shops/%d/summary", ts.URL, shopID), "application/json", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, speak := reply(t, res); got != offLine || speak != "" {
+			t.Fatalf("summary reply %q speaking %q, want the off line and nothing to speak", got, speak)
+		}
+	}
+	var scheduled, owner int
+	if err := pool.QueryRow(context.Background(), `
+SELECT count(*) FILTER (WHERE role = 'kaya' AND source = 'scheduled'), count(*) FILTER (WHERE role = 'owner')
+FROM messages WHERE shop_id = $1`, shopID).Scan(&scheduled, &owner); err != nil {
 		t.Fatal(err)
 	}
-	if got := replyText(t, res); got != offLine {
-		t.Fatalf("summary reply %q, want the off line", got)
+	if scheduled != 2 || owner != 0 {
+		t.Fatalf("chat kept %d summary off lines and %d owner messages, want 2 labelled as the summary and none", scheduled, owner)
 	}
 	if n := groqCalls.Load(); n != 0 {
 		t.Fatalf("groq was called %d times", n)
