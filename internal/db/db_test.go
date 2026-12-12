@@ -271,3 +271,46 @@ func TestTwoDatabasesStayApart(t *testing.T) {
 		}
 	}
 }
+
+func publicCanConnect(t *testing.T, pool *pgxpool.Pool, database string) bool {
+	t.Helper()
+	var ok bool
+	if err := pool.QueryRow(context.Background(), `
+SELECT EXISTS (SELECT 1 FROM pg_database d, aclexplode(COALESCE(d.datacl, acldefault('d', d.datdba))) a
+               WHERE d.datname = $1 AND a.grantee = 0 AND a.privilege_type = 'CONNECT')`, database).Scan(&ok); err != nil {
+		t.Fatal(err)
+	}
+	return ok
+}
+
+// TestConnectIsRevokedOnlyByTheOwner keeps a superuser pointed at someone else's database (the shared
+// postgres one, say) from locking everyone else out of it.
+func TestConnectIsRevokedOnlyByTheOwner(t *testing.T) {
+	ctx := context.Background()
+	o := newOwner(t, "")
+	u, err := url.Parse(os.Getenv("KD_TEST_DB"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.Path = "/" + o.name
+	super, err := pgxpool.New(ctx, u.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer super.Close()
+	if err := db.Migrate(ctx, super); err != nil {
+		t.Fatal(err)
+	}
+	if !publicCanConnect(t, super, o.name) {
+		t.Fatalf("a superuser that does not own %s revoked connect on it", o.name)
+	}
+
+	mine := dbtest.New(t)
+	var name string
+	if err := mine.QueryRow(ctx, `SELECT current_database()`).Scan(&name); err != nil {
+		t.Fatal(err)
+	}
+	if publicCanConnect(t, mine, name) {
+		t.Fatalf("the owner's migrate left connect on %s open to public", name)
+	}
+}
