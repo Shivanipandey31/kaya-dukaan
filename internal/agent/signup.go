@@ -28,7 +28,7 @@ const (
 )
 
 var (
-	ErrBadPhone = errors.New("phone must be a mobile number with its country code")
+	ErrBadPhone = errors.New("phone must be an Indian mobile number, like 9812345678")
 	ErrBusy     = errors.New("too many sign-ups waiting, try again later")
 )
 
