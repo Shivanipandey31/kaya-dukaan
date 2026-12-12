@@ -154,26 +154,23 @@ func TestACustomerNamedLikeAShopIsTheCustomer(t *testing.T) {
 	if rep := r.on(owner, shops, "Balaji pe 500 udhaar"); !strings.Contains(rep.Text, "₹500") || strings.Contains(rep.Text, "Balaji Stores") {
 		t.Fatalf("two shops: got %q", rep.Text)
 	}
-	if err := r.st.SetShopName(ctx, r.shop, "Gupta Kirana"); err != nil {
+	list, err := r.st.Customers(ctx, r.shop)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.st.CreateCustomer(ctx, r.shop, "Gupta", []string{}); err != nil {
+	for _, c := range list {
+		if c.Name == "Balaji" && c.Balance != 500 {
+			t.Errorf("Balaji owes %d, want 500", c.Balance)
+		}
+	}
+	// With one shop, the shop's name is never taken out of a message, even for a customer not yet
+	// in the khata: "Gupta" here is a new customer, as it was before a number could have two shops.
+	if err := r.st.SetShopName(ctx, r.shop, "Gupta Kirana"); err != nil {
 		t.Fatal(err)
 	}
 	one := shops[:1]
 	one[0].Shop.Name = "Gupta Kirana"
-	if rep := r.on(owner, one, "Gupta pe 300 udhaar"); !strings.Contains(rep.Text, "₹300") {
+	if rep := r.on(owner, one, "Gupta pe 300 udhaar"); !strings.Contains(rep.Text, "Gupta नया ग्राहक है") {
 		t.Fatalf("one shop: got %q", rep.Text)
-	}
-	for name, want := range map[string]int64{"Balaji": 500, "Gupta": 300} {
-		list, err := r.st.Customers(ctx, r.shop)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, c := range list {
-			if c.Name == name && c.Balance != want {
-				t.Errorf("%s owes %d, want %d", name, c.Balance, want)
-			}
-		}
 	}
 }
