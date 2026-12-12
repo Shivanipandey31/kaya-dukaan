@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/dhananjay6561/kaya-dukaan/internal/units"
 )
 
 type seedCustomer struct {
@@ -70,20 +72,23 @@ var seedCustomers = []seedCustomer{
 type seedProduct struct {
 	name, unit        string
 	aliases           []string
-	stock, level, qty int
+	stock, level, qty float64
 	distributor       int
+	packs             units.Packs
 }
 
 var seedDistributors = []string{"Gupta Traders", "Shree Balaji Agencies", "Mahalaxmi Distributors"}
 
+// seedProducts count stock in the unit they are sold in, with the packs they come in, so "2 kilo
+// cheeni" and "10 bori aata" both work.
 var seedProducts = []seedProduct{
-	{"Aata", "bori", []string{"aata", "atta", "aatta", "flour", "gehu ka aata"}, 2, 5, 10, 0},
-	{"Chawal", "bori", []string{"chawal", "chaawal", "rice", "basmati"}, 6, 4, 8, 0},
-	{"Toor dal", "kilo", []string{"dal", "daal", "toor dal", "arhar"}, 18, 10, 25, 0},
-	{"Sarson tel", "peti", []string{"tel", "oil", "sarson tel", "mustard oil"}, 3, 2, 4, 1},
-	{"Cheeni", "bori", []string{"cheeni", "chini", "sugar", "shakkar"}, 2, 3, 5, 1},
-	{"Parle-G", "dibba", []string{"biscuit", "parle", "parle g"}, 4, 5, 10, 2},
-	{"Sabun", "dibba", []string{"sabun", "soap"}, 8, 4, 6, 2},
+	{"Aata", "kilo", []string{"aata", "atta", "aatta", "flour", "gehu ka aata"}, 100, 250, 500, 0, units.Packs{"bori": 50}},
+	{"Chawal", "kilo", []string{"chawal", "chaawal", "rice", "basmati"}, 150, 100, 200, 0, units.Packs{"bori": 25}},
+	{"Toor dal", "kilo", []string{"dal", "daal", "toor dal", "arhar"}, 18, 10, 25, 0, units.Packs{}},
+	{"Sarson tel", "bottle", []string{"tel", "oil", "sarson tel", "mustard oil"}, 36, 24, 48, 1, units.Packs{"peti": 12}},
+	{"Cheeni", "kilo", []string{"cheeni", "chini", "sugar", "shakkar"}, 100, 150, 250, 1, units.Packs{"bori": 50}},
+	{"Parle-G", "packet", []string{"biscuit", "parle", "parle g"}, 96, 120, 240, 2, units.Packs{"dibba": 24}},
+	{"Sabun", "piece", []string{"sabun", "soap"}, 96, 48, 72, 2, units.Packs{"dibba": 12}},
 }
 
 // SeedDemo creates the demo shop with ten customers, three distributors and a few weeks of khata,
@@ -123,8 +128,8 @@ VALUES ($1, $2, $3, $4, $5, $6, 'seed', $7)`, shopID, id, e.kind, e.amount, e.it
 		}
 		for _, p := range seedProducts {
 			if _, err := tx.Exec(ctx, `
-INSERT INTO products (shop_id, name, aliases, unit, stock, reorder_level, reorder_qty, distributor_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`, shopID, p.name, p.aliases, p.unit, p.stock, p.level, p.qty, distIDs[p.distributor]); err != nil {
+INSERT INTO products (shop_id, name, aliases, unit, stock, reorder_level, reorder_qty, distributor_id, packs)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`, shopID, p.name, p.aliases, p.unit, p.stock, p.level, p.qty, distIDs[p.distributor], p.packs); err != nil {
 				return err
 			}
 		}
