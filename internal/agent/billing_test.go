@@ -244,10 +244,25 @@ func TestMarkPaidExtendsFromTheEndOfPaidTime(t *testing.T) {
 	if b := r.billing(); b.DaysLeft != 60 {
 		t.Fatalf("paying during a 30 day trial gave %d days, want 60", b.DaysLeft)
 	}
+	_, err := r.pool.Exec(ctx, `UPDATE shops SET paid_until = now() - interval '3 days' WHERE id = $1`, r.shop)
+	r.must(err)
+	if b := r.billing(); b.Status != billing.Due {
+		t.Fatalf("billing %+v, want due", b)
+	}
+	r.must(r.st.MarkPaid(ctx, r.shop, 30*24*time.Hour))
+	if b := r.billing(); b.Status != billing.Active || b.DaysLeft != 27 {
+		t.Fatalf("paying 3 days into the grace gave %+v, want 27 days: the grace is not free", b)
+	}
 	r.must(r.st.MakeSuspended(ctx, r.shop))
 	r.must(r.st.MarkPaid(ctx, r.shop, 10*24*time.Hour))
 	if b := r.billing(); b.Status != billing.Active || b.DaysLeft != 10 {
 		t.Fatalf("paying when suspended gave %+v, want 10 days from now", b)
+	}
+	_, err = r.pool.Exec(ctx, `UPDATE shops SET paid_until = now() - interval '60 days' WHERE id = $1`, r.shop)
+	r.must(err)
+	r.must(r.st.MarkPaid(ctx, r.shop, 10*24*time.Hour))
+	if b := r.billing(); b.Status != billing.Active || b.DaysLeft != 10 {
+		t.Fatalf("paying long after the grace gave %+v, want 10 days from now", b)
 	}
 	if err := r.st.MarkPaid(ctx, r.shop, 0); err == nil {
 		t.Fatal("a zero payment period was accepted")
