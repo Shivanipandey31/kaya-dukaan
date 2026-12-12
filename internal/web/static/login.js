@@ -209,6 +209,11 @@ async function poll() {
   if (!token) return;
   try {
     const r = await post("/api/auth/whatsapp/status", { token, client: "web", device: deviceName() });
+    if (r.ok && r.data.status === "verified" && !r.data.signed_in) {
+      // Verified, but this page got no session (another tab took it): don't pretend it worked.
+      stop();
+      return showErr($("#waitErr"), "failed");
+    }
     if (r.ok && r.data.status === "verified") {
       stop();
       try { localStorage.setItem("kd.signedIn", "1"); } catch {}

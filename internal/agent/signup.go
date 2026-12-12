@@ -220,6 +220,17 @@ func (a *Agent) SignupSession(token string, now time.Time) (st SignupState, firs
 	return st, true
 }
 
+// SignupSessionFailed gives a verified sign-up back its one session when saving it failed, so the
+// app's or website's next status call can try again instead of finding it used up.
+func (a *Agent) SignupSessionFailed(token string) {
+	s := &a.su
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if su, ok := s.byToken[hashOf(token)]; ok {
+		su.signedIn = false
+	}
+}
+
 var kayaWord = regexp.MustCompile(`(?i)^\s*kaa?yaa?\b[\s:,.-]*`)
 
 // signupCode reads "KAYA 482913", or the code alone, as the wa.me link fills it in. named is true

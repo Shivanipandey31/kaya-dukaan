@@ -13,6 +13,7 @@ import (
 	"github.com/skip2/go-qrcode"
 
 	"github.com/dhananjay6561/kaya-dukaan/internal/agent"
+	"github.com/dhananjay6561/kaya-dukaan/internal/store"
 )
 
 const (
@@ -150,7 +151,13 @@ func (s *Server) signupStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	if first {
 		token, err := s.startSession(w, r, st.ShopID, st.MemberID, body.Client, deviceName(body.Device))
+		if errors.Is(err, store.ErrNotFound) {
+			// The member left the shop between sending the code and this call: there is nothing to sign in to.
+			writeJSON(w, http.StatusOK, map[string]any{"status": "expired"})
+			return
+		}
 		if err != nil {
+			s.Agent.SignupSessionFailed(body.Token)
 			fail(w, http.StatusInternalServerError, "db", err.Error())
 			return
 		}
