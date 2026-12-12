@@ -53,6 +53,7 @@ class HomeViewModel(
     private var reloadJob: Job? = null
     private var replyJob: Job? = null
     private var liveJob: Job? = null
+    private var streams = 0
 
     init {
         viewModelScope.launch {
@@ -86,12 +87,11 @@ class HomeViewModel(
     }
 
     private suspend fun listen() {
-        var opened = 0
         events.events().collect { e ->
             when (e) {
                 LiveEvent.Hello -> {
                     _ui.update { it.copy(live = true) }
-                    if (opened++ > 0) scheduleReload()
+                    if (streams++ > 0) scheduleReload()
                 }
                 is LiveEvent.ShopChanged -> if (e.shopId == shopId) scheduleReload()
                 LiveEvent.Disconnected, LiveEvent.Refused -> _ui.update { it.copy(live = false) }
