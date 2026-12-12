@@ -411,7 +411,7 @@ Index `messages_shop` on `(shop_id, id DESC)`.
 | `at` | `TIMESTAMPTZ` | not null, default `now()` | When it happened. |
 | `action` | `TEXT` | not null | `login`, `login_failed`, `logout`, `mark_paid`, `make_overdue`, `make_suspended`, `admin_pause` or `admin_resume`. |
 | `shop_id` | `BIGINT` | nullable, no foreign key | The shop acted on; empty for logins. No foreign key, so the line outlives a deleted shop (like the demo shop after a reset). |
-| `detail` | `JSONB` | not null, default `'{}'` | The result (`ok`, or why it was refused) and the billing status before and after. |
+| `detail` | `JSONB` | not null, default `'{}'` | For an action, the result (`ok`, or why it was refused) and the billing status before and after. For a logout, `sessions_before`: admin sessions issued before this time (Unix milliseconds) are over. For a wrong password, how many in a row from that client. |
 | `actor` | `TEXT` | not null, default `''` | `admin@` and the address the request came from. |
 
 Only `<db>_system` can reach it, and only to add and read lines: `<db>_app` has no grant at all, and nobody in the app can change or delete a line. Row-level security is forced on it with one `admin_audit_system` policy.
@@ -489,11 +489,14 @@ Both periods take `30d` or a Go duration, so a live demo can run with `TRIAL_PER
 `/admin` is a separate page for whoever runs Kaya: every shop in one table, live, with its billing.
 
 - **Off until you set `ADMIN_PASSWORD`.** Without it `/admin` only says how to turn it on, and every `/api/admin/*` call answers 404.
-- **Login.** The password is compared in constant time. Five wrong tries from one address lock that address out for 15 minutes. A good login sets an HMAC-signed `HttpOnly`, `SameSite=Strict` cookie for 12 hours (`Secure` behind https), signed with `ADMIN_SESSION_KEY`, or a random key per start when that is unset. Log out ends the session; changing the password ends them all.
+- **Login.** The password is compared in constant time. A good login sets an HMAC-signed `HttpOnly`, `SameSite=Strict` cookie for 12 hours, signed with `ADMIN_SESSION_KEY` (or a random key per start when it is unset; the app warns when it is shorter than 32 bytes). Behind https the cookie is `Secure` and named `__Host-kd_admin`, so no other page can set it.
+- **Wrong passwords.** Each client gets five free tries. After that every try waits 1 second, then 2, 4 and so on up to a minute after the last one, so the right password still works after a short wait. A try is checked and counted in one step, so a burst of parallel tries gets no more. A client is one IPv4 address, one IPv6 /64, or every loopback address together. At most 10,000 clients are tracked (new ones past that share one slowed-down bucket). Failures write the first five audit lines per client, then every tenth, and at most 50 an hour in all.
+- **Behind a tunnel.** ngrok or cloudflared forward every visitor from one address, so without help they would all share one set of tries. Set `TRUST_PROXY` to the tunnel's address (`loopback` when it runs on the same machine as the app, `private` when it reaches the Docker app over Docker's network, or addresses and CIDRs) and the client is read from the last `X-Forwarded-For` entry, the one the tunnel added. Only that hop is trusted; anything else in the header is ignored, and with `TRUST_PROXY` unset the header is never read.
+- **Logout.** There is one admin, so logging out ends every admin session, in every browser, and closes their live streams. The logout time is kept in the audit log, so it still holds after a restart with the same `ADMIN_SESSION_KEY`. Changing the password also ends every session. An open live stream checks the session on every message and every 20 seconds, so it also ends when the session expires.
 - **The table.** Name, owner, phone (masked like `98xxxx12`, click for the full number), joined, last active (the owner's last message), entries in the last 7 days, billing status with plan and days left or the suspension date, paused by the admin, in setup, and the demo flag. Sort by a column and filter by status. Counts at the top leave out the demo shop.
 - **Actions.** Mark paid (30 days, counted as in [Trial, due and paused shops](#-trial-due-and-paused-shops)), make overdue and make suspended (to show billing in a demo), and pause or resume. Each asks first and shows its result in the row. The demo shop's are disabled and refused by the server.
 - **Live.** A shop that messages Kaya for the first time shows up at once, and rows update on every message and billing change. These rows go over their own stream, `/api/admin/events`, which needs the admin login; the shopkeeper stream never carries them.
-- **Audit log.** Every login, logout and action is written to `admin_audit` and the last 50 show at the bottom.
+- **Audit log.** Every login, logout and action is written to `admin_audit` and the last 50 show at the bottom. The action and its audit line are separate writes (the shop's own role never touches the log), so if the audit write fails the action still stands and the row says it was not written to the audit log.
 - **Cross-site calls are refused.** Every change must come from the admin page itself (`Sec-Fetch-Site: same-origin`, or an `Origin` matching the host).
 
 ## ⚙️ Settings
@@ -519,7 +522,8 @@ All optional. See [.env.example](.env.example).
 | `TRIAL_PERIOD` | `30d` | Free time for a new shop (`30d`, or a Go duration like `10m`) |
 | `GRACE_PERIOD` | `7d` | How long a due shop keeps working before it is suspended |
 | `ADMIN_PASSWORD` | not set | Turns on the [super admin page](#️-super-admin) at `/admin` |
-| `ADMIN_SESSION_KEY` | random per start | Signs the admin login cookie, so a login survives a restart |
+| `ADMIN_SESSION_KEY` | random per start | Signs the admin login cookie, so a login survives a restart. Use 32 bytes or more |
+| `TRUST_PROXY` | not set | Behind ngrok, cloudflared or another proxy: its address (`loopback`, `private`, or addresses and CIDRs), so admin logins are limited per real client |
 
 ## 🔒 Keeping shops apart
 
@@ -592,7 +596,7 @@ gofmt -l . && go vet ./... && golangci-lint run && govulncheck ./...
 - `internal/nlu`: the built-in parser on real shop phrases, spoken numbers in Hindi and English, Devanagari.
 - `internal/wa`: the WhatsApp link lifecycle against a fake session, including a stale QR timeout that must never undo a newer link, expired codes, logouts, reconnects and concurrent refreshes.
 - `internal/store` (with `KD_TEST_DB`): the admin table's statuses, counts, last active and entries in one query, and the audit log, which only the system role can add to or read.
-- `internal/web` (with `KD_TEST_DB` for the database parts): the admin page off without `ADMIN_PASSWORD`, login with a good, wrong and rate-limited password, the cookie's flags, logout, a login needed on every admin route (forged, expired and re-signed cookies too), cross-site changes refused, each action reaching the right billing change and the audit log, the demo shop refused, and a new shop reaching the admin stream but not the shopkeeper one.
+- `internal/web` (with `KD_TEST_DB` for the database parts): the admin page off without `ADMIN_PASSWORD`, login with a good and a wrong password, the cookie's flags and `__Host-` name, logout ending every session across a restart, a login needed on every admin route (forged, expired and re-signed cookies too), cross-site changes refused, escaped `/admin%2F…` paths never served, each action reaching the right billing change and the audit log (and saying so when the audit write fails), the demo shop refused, a new shop reaching the admin stream but not the shopkeeper one, and the stream closing on logout and on expiry. The login delay: 200 parallel wrong tries get exactly five checks, the delay doubling to a minute, the right password after the wait, loopback and IPv6 /64 grouping, the cap on clients and on audit lines, and `TRUST_PROXY` reading only the trusted hop.
 - `internal/web`: live updates (every page gets the WhatsApp status and a hello on connect, slow pages never block others, closed pages are dropped) and the WhatsApp endpoints.
 
 The browser tests drive the real dashboard in Chrome against a running app:
@@ -605,7 +609,7 @@ KD_URL=http://localhost:3000 KD_CONTAINER=kaya-dukaan-app-1 npm test
 
 Set `CHROME_PATH` if Chrome is not at the default macOS path.
 
-For the admin page tests, start the app with `ADMIN_PASSWORD` and pass the same password as `KD_ADMIN_PASSWORD`; without it they are skipped.
+For the admin page tests, start the app with `ADMIN_PASSWORD` and pass the same password as `KD_ADMIN_PASSWORD`; without it they are skipped. `KD_DB_EXEC`, a `psql` command that reads SQL on stdin (like `docker compose -f ../docker-compose.yml exec -T db psql -U dukaan -d dukaan`), also seeds a shop name with markup to check it shows as text.
 
 They check live updates from another source, two tabs staying in step, refresh keeping the shop, language and chat, catching up after a dropped connection, a real server restart, a reset from another tab, a stale saved shop, the WhatsApp tab matching the server, and on the admin page: the password, a new shop appearing live, marking it paid and suspending it with the result and audit line shown, the demo shop's disabled actions, and a 360px phone.
 
