@@ -298,7 +298,9 @@ func (s *Server) adminLogin(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true, "audited": s.audit(r, "login", nil, nil)})
 }
 
-// adminLogout ends every admin session, including other browsers, and closes their streams.
+// adminLogout ends every admin session, including other browsers, and closes their streams. The
+// sessions end in memory either way; when the audit line that keeps this across restarts cannot be
+// written, the answer is an error saying so.
 func (s *Server) adminLogout(w http.ResponseWriter, r *http.Request) {
 	before := time.Now().UnixMilli()
 	s.authMu.Lock()
@@ -309,8 +311,11 @@ func (s *Server) adminLogout(w http.ResponseWriter, r *http.Request) {
 	s.adminKick = make(chan struct{})
 	s.mu.Unlock()
 	http.SetCookie(w, sessionCookie(r, "", -1))
-	audited := s.audit(r, "logout", nil, map[string]int64{"sessions_before": before})
-	writeJSON(w, http.StatusOK, map[string]bool{"ok": true, "audited": audited})
+	if !s.audit(r, "logout", nil, map[string]int64{"sessions_before": before}) {
+		fail(w, http.StatusInternalServerError, "logout_not_saved", "logout not saved: sessions end now but may come back after a restart")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true, "audited": true})
 }
 
 // audit writes an admin audit line, shows it on open admin pages and reports whether it was written.
