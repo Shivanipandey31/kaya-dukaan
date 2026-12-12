@@ -46,7 +46,7 @@ type adminRig struct {
 func newAdminRig(t *testing.T, password string, withDB bool) *adminRig {
 	t.Helper()
 	r := &adminRig{t: t}
-	r.s = &Server{Log: slog.New(slog.NewTextHandler(io.Discard, nil)), AdminPassword: password}
+	r.s = &Server{Log: slog.New(slog.NewTextHandler(io.Discard, nil)), AdminPassword: password, pingEvery: 50 * time.Millisecond}
 	if withDB {
 		r.pool = dbtest.New(t)
 		r.st = store.New(r.pool)
@@ -505,5 +505,57 @@ func TestNewShopsReachTheAdminStreamOnly(t *testing.T) {
 			}
 			return
 		}
+	}
+}
+
+// closes waits for a stream to end, failing on any admin row that still reaches it.
+func (st *stream) closes(what string) {
+	st.t.Helper()
+	deadline := time.After(3 * time.Second)
+	for {
+		select {
+		case m, ok := <-st.events:
+			if !ok {
+				return
+			}
+			if m["type"] == "admin_shop" || m["type"] == "admin_audit" {
+				st.t.Fatalf("%s: the stream still got %v", what, m)
+			}
+		case <-deadline:
+			st.t.Fatalf("%s: the stream is still open", what)
+		}
+	}
+}
+
+func TestLogoutClosesTheAdminStream(t *testing.T) {
+	r := newAdminRig(t, testPassword, true)
+	r.login()
+	admin := openStreamAt(t, r.ts.URL+"/api/admin/events", r.cookie)
+	admin.until("hello", nil)
+	if got := r.do("POST", "/api/shops", "", nil); got.status != http.StatusCreated {
+		t.Fatalf("new shop: %d", got.status)
+	}
+	admin.until("admin_shop", nil)
+	if got := r.do("POST", "/api/admin/logout", "", nil); got.status != http.StatusOK {
+		t.Fatalf("logout: %d", got.status)
+	}
+	for range 3 {
+		if got := r.do("POST", "/api/shops", "", nil); got.status != http.StatusCreated {
+			t.Fatalf("new shop: %d", got.status)
+		}
+	}
+	admin.closes("after logout")
+}
+
+func TestAnExpiredSessionClosesTheAdminStream(t *testing.T) {
+	r := newAdminRig(t, testPassword, false)
+	exp := strconv.FormatInt(time.Now().Add(1500*time.Millisecond).Unix()+1, 10)
+	r.cookie = &http.Cookie{Name: adminCookie, Value: exp + ".abc." + r.s.adminMAC(exp, "abc")}
+	admin := openStreamAt(t, r.ts.URL+"/api/admin/events", r.cookie)
+	admin.until("hello", nil)
+	start := time.Now()
+	admin.closes("after the cookie expired")
+	if time.Since(start) < 300*time.Millisecond {
+		t.Fatal("the stream closed before the cookie expired")
 	}
 }
