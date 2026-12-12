@@ -216,7 +216,8 @@ WHERE id = $2 AND shop_id = $1 AND role = 'owner' AND removed_at IS NULL`, shopI
 	err = s.inSystem(ctx, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `UPDATE shop_members m SET email = NULL FROM shops s
 WHERE m.email = $1 AND m.removed_at IS NULL AND m.role = 'owner' AND m.shop_id = s.id AND s.id <> $2
-AND NOT s.onboarded AND left(s.phone, length($3)) = $3`, email, shopID, WebPhonePrefix)
+AND NOT s.onboarded AND NOT s.is_demo AND s.paid_until IS NULL AND left(s.phone, length($3)) = $3
+AND NOT EXISTS (SELECT 1 FROM entries e WHERE e.shop_id = s.id)`, email, shopID, WebPhonePrefix)
 		freed = tag.RowsAffected()
 		return err
 	})
