@@ -52,6 +52,9 @@ type State struct {
 	SuspendsAt  *time.Time `json:"suspends_at,omitempty"`
 	DaysLeft    int        `json:"days_left"`
 	AdminPaused bool       `json:"admin_paused"`
+
+	// Left is the exact time until the next change, for saying it in hours or minutes.
+	Left time.Duration `json:"-"`
 }
 
 // Derive works out the status. The demo shop is never billed. A shop with no paid_until has not
@@ -72,18 +75,14 @@ func Derive(now time.Time, paidUntil *time.Time, plan string, adminPaused, demo 
 		case now.After(end):
 			s.Status = Suspended
 		case now.After(*paidUntil):
-			s.Status = Due
-			s.DaysLeft = daysUntil(now, end)
+			s.Status, s.Left = Due, end.Sub(now)
 		default:
-			s.DaysLeft = daysUntil(now, *paidUntil)
+			s.Left = paidUntil.Sub(now)
 		}
 	}
 	if adminPaused {
-		s.Status, s.DaysLeft = Suspended, 0
+		s.Status, s.Left = Suspended, 0
 	}
+	s.DaysLeft = int(math.Ceil(s.Left.Hours() / 24))
 	return s
-}
-
-func daysUntil(now, t time.Time) int {
-	return int(math.Ceil(t.Sub(now).Hours() / 24))
 }

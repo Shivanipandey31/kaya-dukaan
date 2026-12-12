@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
-	"time"
 
 	"github.com/dhananjay6561/kaya-dukaan/internal/billing"
 	"github.com/dhananjay6561/kaya-dukaan/internal/store"
@@ -42,7 +41,7 @@ func suspendedLine(lang string) *Reply {
 // already have written to the khata, so a failure is only logged.
 func (a *Agent) warnDue(ctx context.Context, shop *store.Shop, r *Reply) {
 	b := shop.Billing
-	if b.Status != billing.Due || b.SuspendsAt == nil {
+	if b.Status != billing.Due {
 		return
 	}
 	first, err := a.Store.WarnDue(ctx, shop.ID)
@@ -53,7 +52,7 @@ func (a *Agent) warnDue(ctx context.Context, shop *store.Shop, r *Reply) {
 	if !first {
 		return
 	}
-	text, speak := lPlanDue.fill(timeLeft(time.Until(*b.SuspendsAt), b.DaysLeft)).in(r.Lang)
+	text, speak := lPlanDue.fill(timeLeft(b.Left, b.DaysLeft)).in(r.Lang)
 	r.Text = strings.TrimSpace(r.Text + "\n" + text)
 	r.Speak = strings.TrimSpace(r.Speak + " " + speak)
 }

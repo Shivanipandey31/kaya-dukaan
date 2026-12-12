@@ -141,20 +141,22 @@ type Pending struct {
 	Payload json.RawMessage `json:"payload"`
 }
 
-const shopCols = `id, name, COALESCE(phone, ''), lang, onboarded, paused, is_demo, paid_until, plan, admin_paused`
+// shopCols ends with the database's now(), so billing is worked out on the same clock that wrote it.
+const shopCols = `id, name, COALESCE(phone, ''), lang, onboarded, paused, is_demo, paid_until, plan, admin_paused, now()`
 
 func (s *Store) scanShop(row pgx.Row) (*Shop, error) {
 	var sh Shop
 	var paidUntil *time.Time
 	var plan string
 	var adminPaused bool
-	if err := row.Scan(&sh.ID, &sh.Name, &sh.Phone, &sh.Lang, &sh.Onboarded, &sh.Paused, &sh.IsDemo, &paidUntil, &plan, &adminPaused); err != nil {
+	var now time.Time
+	if err := row.Scan(&sh.ID, &sh.Name, &sh.Phone, &sh.Lang, &sh.Onboarded, &sh.Paused, &sh.IsDemo, &paidUntil, &plan, &adminPaused, &now); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, nil
 		}
 		return nil, err
 	}
-	sh.Billing = billing.Derive(time.Now(), paidUntil, plan, adminPaused, sh.IsDemo, s.Periods.Grace)
+	sh.Billing = billing.Derive(now, paidUntil, plan, adminPaused, sh.IsDemo, s.Periods.Grace)
 	return &sh, nil
 }
 
