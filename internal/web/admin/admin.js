@@ -359,7 +359,8 @@ $("#loginForm").addEventListener("submit", async (e) => {
   });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) {
-    err.textContent = res.status === 429 ? "Too many wrong passwords. Try again in a few minutes." : body.message || "Could not log in.";
+    const msg = body.message || "Could not log in.";
+    err.textContent = msg.charAt(0).toUpperCase() + msg.slice(1) + ".";
     $("#password").select();
     return;
   }
