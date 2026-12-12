@@ -1405,6 +1405,9 @@ func (a *Agent) DailySummary(ctx context.Context, shopID int64, source string) (
 	if err != nil || shop == nil {
 		return nil, fmt.Errorf("shop %d: %w", shopID, err)
 	}
+	if shop.Billing.Status == billing.Suspended {
+		return nil, ErrSuspended
+	}
 	data, err := a.load(ctx, shopID)
 	if err != nil {
 		return nil, err

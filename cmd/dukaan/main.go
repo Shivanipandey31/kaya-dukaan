@@ -267,6 +267,9 @@ func dailySummaries(ctx context.Context, srv *web.Server, ag *agent.Agent, st *s
 			}
 			done[shop.ID] = day
 			reply, err := ag.DailySummary(ctx, shop.ID, "scheduled")
+			if errors.Is(err, agent.ErrSuspended) {
+				continue
+			}
 			if err != nil {
 				log.Warn("daily summary", "shop", shop.ID, "err", err)
 				continue

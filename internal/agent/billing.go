@@ -2,12 +2,16 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
 	"github.com/dhananjay6561/kaya-dukaan/internal/billing"
 	"github.com/dhananjay6561/kaya-dukaan/internal/store"
 )
+
+// ErrSuspended is returned for work Kaya does on her own, like the daily summary, for a suspended shop.
+var ErrSuspended = errors.New("shop is suspended")
 
 // warnDue adds the plan-ended line to the reply of a due shop, at most once a day.
 func (a *Agent) warnDue(ctx context.Context, shop *store.Shop, r *Reply) error {

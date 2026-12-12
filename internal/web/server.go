@@ -374,6 +374,10 @@ func (s *Server) summary(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reply, err := s.Agent.DailySummary(r.Context(), id, "scheduled")
+	if errors.Is(err, agent.ErrSuspended) {
+		fail(w, http.StatusForbidden, "suspended", err.Error())
+		return
+	}
 	if err != nil {
 		fail(w, http.StatusInternalServerError, "agent", err.Error())
 		return
