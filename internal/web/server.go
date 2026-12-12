@@ -78,6 +78,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/whatsapp/qr.png", s.qr)
 	mux.HandleFunc("POST /api/whatsapp/repair", s.repair)
 	mux.HandleFunc("POST /api/whatsapp/pair-code", s.pairCode)
+	s.signupRoutes(mux)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
 	return logRequests(s.Log, mux)
 }
