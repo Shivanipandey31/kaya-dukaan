@@ -725,9 +725,9 @@ func (t *turn) saveEntry(ctx context.Context, customerID int64, call, kind strin
 
 // firstKhata marks the shop's first entry: the entry as a small khata card, then what else Kaya can do.
 func (t *turn) firstKhata(entry *Reply, cust *store.Customer, kind string, amount int64, call string) *Reply {
-	tips := rFirstKhata.f(call)
+	tips := rFirstKhata.shows(call)
 	if len(t.data.products) > 0 {
-		tips = tips.then(rTipStock.f(t.data.products[0].Name))
+		tips = tips.then(rTipStock.shows(t.data.products[0].Name))
 	}
 	tips = tips.then(rTipEnd.fl(summaryClock(t.a.SummaryAt)))
 	r := sayRich(rSaved.then(tips), t.lang)

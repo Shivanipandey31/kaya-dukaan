@@ -132,6 +132,9 @@ func (r rich) f(args ...any) rich { return rich{r.show.f(args...), r.voice.f(arg
 
 func (r rich) fl(args ...line) rich { return rich{r.show.fl(args...), r.voice.fl(args...)} }
 
+// shows fills only the shown text, for lines whose voice does not repeat the words filled in.
+func (r rich) shows(args ...any) rich { return rich{r.show.f(args...), r.voice} }
+
 func (r rich) then(o rich) rich {
 	nl := func(a, b string) string { return strings.TrimSpace(a + "\n" + b) }
 	return rich{line{nl(r.show.hi, o.show.hi), nl(r.show.hiSpeak, o.show.hiSpeak), nl(r.show.en, o.show.en)}, r.voice.join(o.voice)}
