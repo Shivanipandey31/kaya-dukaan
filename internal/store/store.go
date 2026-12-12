@@ -379,9 +379,8 @@ WHERE r.status = 'approved' AND COALESCE(c.phone, '') <> '' ORDER BY r.id LIMIT 
 	})
 }
 
-func (s *Store) SetReminderStatus(ctx context.Context, id int64, status string) error {
-	_, err := s.pool.Exec(ctx, `UPDATE reminders SET status = $2 WHERE id = $1`, id, status)
-	return err
+func (s *Store) SetReminderStatus(ctx context.Context, shopID, id int64, status string) error {
+	return changed(s.pool.Exec(ctx, `UPDATE reminders SET status = $3 WHERE id = $2 AND shop_id = $1`, shopID, id, status))
 }
 
 func (s *Store) CreateReminder(ctx context.Context, shopID, customerID, amount int64, message, status string) (int64, error) {
