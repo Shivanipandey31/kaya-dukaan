@@ -146,6 +146,25 @@ func TestASuspendedShopIsStillRateLimited(t *testing.T) {
 	r.expect("haan", "थोड़ा रुककर बोलिए")
 }
 
+type countingTranslator struct{ calls int }
+
+func (c *countingTranslator) ChatJSON(context.Context, string, string) (string, error) {
+	c.calls++
+	return `{"text": "translated"}`, nil
+}
+
+func TestASuspendedShopsOffLineIsNeverTranslated(t *testing.T) {
+	r := newShopRig(t)
+	tr := &countingTranslator{}
+	r.a.Translate = tr
+	r.must(r.st.MakeSuspended(context.Background(), r.shop))
+	rep, err := r.a.Handle(context.Background(), r.shop, Input{Text: "ರಮೇಶ್ 200 ಸಾಲ", Lang: "kn", STTConfidence: -1, Source: "test"})
+	r.must(err)
+	if rep.Text != suspendedText || tr.calls != 0 {
+		t.Fatalf("got %q after %d translations, want the Hindi off line and none", rep.Text, tr.calls)
+	}
+}
+
 func TestAdminPauseSuspendsAPaidShop(t *testing.T) {
 	r := newShopRig(t)
 	ctx := context.Background()
