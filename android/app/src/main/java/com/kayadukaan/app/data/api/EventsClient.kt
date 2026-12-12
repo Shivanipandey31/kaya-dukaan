@@ -18,17 +18,39 @@ sealed interface LiveEvent {
     data object Hello : LiveEvent
     data class ShopChanged(val shopId: Long) : LiveEvent
     data object Disconnected : LiveEvent
+
+    /** The server refused the stream (401 or 403); retrying will not help. */
+    data object Refused : LiveEvent
 }
 
-/** Server-sent events from /api/events, reconnecting until the collector stops. */
-class EventsClient(client: OkHttpClient, private val baseUrl: () -> String) {
-    private val client = client.newBuilder().readTimeout(0, TimeUnit.MILLISECONDS).build()
+/**
+ * Server-sent events from /api/events, reconnecting until the collector stops: after 2 s, doubling
+ * up to 30 s while the server stays away, and back to 2 s once it says hello. The server pings every
+ * 20 s, so a read timeout of a minute notices a dead connection.
+ */
+class EventsClient(
+    client: OkHttpClient,
+    private val baseUrl: () -> String,
+    private val readTimeoutMs: Long = 60_000,
+) {
+    private val client = client.newBuilder().readTimeout(readTimeoutMs, TimeUnit.MILLISECONDS).build()
 
-    fun events(retryMs: Long = 2_000): Flow<LiveEvent> = flow {
+    fun events(retryMs: Long = 2_000, maxRetryMs: Long = 30_000): Flow<LiveEvent> = flow {
+        var wait = retryMs
         while (true) {
-            once().collect { emit(it) }
+            var refused = false
+            once().collect {
+                when (it) {
+                    LiveEvent.Hello -> wait = retryMs
+                    LiveEvent.Refused -> refused = true
+                    else -> Unit
+                }
+                emit(it)
+            }
+            if (refused) return@flow
             emit(LiveEvent.Disconnected)
-            delay(retryMs)
+            delay(wait)
+            wait = (wait * 2).coerceAtMost(maxRetryMs)
         }
     }
 
@@ -47,6 +69,7 @@ class EventsClient(client: OkHttpClient, private val baseUrl: () -> String) {
             }
 
             override fun onFailure(eventSource: EventSource, t: Throwable?, response: Response?) {
+                if (response?.code == 401 || response?.code == 403) trySend(LiveEvent.Refused)
                 close()
             }
         })

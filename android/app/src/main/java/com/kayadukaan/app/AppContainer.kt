@@ -74,7 +74,7 @@ class AppContainer(context: Context) {
 
     val shop = ShopRepository(::api)
 
-    val events = EventsClient(http) { serverUrl }
+    val events = EventsClient(http, baseUrl = { serverUrl })
 
     init {
         scope.launch { sessionStore.session.collect { token = it.bearer() } }

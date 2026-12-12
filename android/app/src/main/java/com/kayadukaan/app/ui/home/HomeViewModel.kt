@@ -94,7 +94,7 @@ class HomeViewModel(
                     if (opened++ > 0) scheduleReload()
                 }
                 is LiveEvent.ShopChanged -> if (e.shopId == shopId) scheduleReload()
-                LiveEvent.Disconnected -> _ui.update { it.copy(live = false) }
+                LiveEvent.Disconnected, LiveEvent.Refused -> _ui.update { it.copy(live = false) }
             }
         }
     }
