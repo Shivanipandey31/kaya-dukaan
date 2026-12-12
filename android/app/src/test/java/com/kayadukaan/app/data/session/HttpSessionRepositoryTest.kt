@@ -1,0 +1,146 @@
+package com.kayadukaan.app.data.session
+
+import com.kayadukaan.app.data.api.ApiError
+import com.kayadukaan.app.data.api.AuthInterceptor
+import com.kayadukaan.app.data.api.Outcome
+import com.kayadukaan.app.data.api.StatusResponse
+import com.kayadukaan.app.data.api.baseClient
+import com.kayadukaan.app.data.api.kayaApi
+import kotlinx.coroutines.test.runTest
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+class HttpSessionRepositoryTest {
+    private val server = MockWebServer()
+    private val store = FakeSessionStore()
+    private var loggedOut = 0
+    private lateinit var repo: HttpSessionRepository
+
+    private val first = StatusResponse(
+        StatusResponse.VERIFIED, shopId = 12, memberId = 34, role = "owner", new = true, session = "real-token", signedIn = true,
+    )
+
+    @Before
+    fun setUp() {
+        server.start()
+        val client = baseClient(AuthInterceptor({ store.session.value?.token }, { loggedOut++ }))
+        val api = kayaApi(server.url("/").toString(), client)
+        repo = HttpSessionRepository({ api }, store, device = "Pixel 7", now = { 5_000L })
+    }
+
+    @After
+    fun tearDown() = server.shutdown()
+
+    private fun json(code: Int, body: String) = MockResponse().setResponseCode(code).setHeader("Content-Type", "application/json").setBody(body)
+
+    @Test
+    fun isNotMocked() {
+        assertFalse(repo.mocked)
+    }
+
+    @Test
+    fun signInKeepsTheSessionFromTheFirstVerifiedAnswer() = runTest {
+        val s = (repo.signIn(first) as Outcome.Ok).value
+        assertEquals(Session("real-token", 12, 34, "owner", "Pixel 7", 5_000L, mock = false), s)
+        assertEquals(s, store.session.value)
+    }
+
+    @Test
+    fun aVerifiedAnswerWithoutASessionSavesNothing() = runTest {
+        for (later in listOf(first.copy(session = null, signedIn = false), first.copy(session = ""))) {
+            val r = repo.signIn(later)
+            assertEquals(ApiError.NO_SESSION, (r as Outcome.Fail).error.code)
+            assertNull(store.session.value)
+        }
+    }
+
+    @Test
+    fun signInRefusesAnAnswerThatIsNotVerified() = runTest {
+        assertTrue(repo.signIn(first.copy(status = StatusResponse.WAITING)) is Outcome.Fail)
+        assertTrue(repo.signIn(first.copy(shopId = 0)) is Outcome.Fail)
+        assertNull(store.session.value)
+    }
+
+    @Test
+    fun meSendsTheBearerToken() = runTest {
+        repo.signIn(first)
+        server.enqueue(
+            json(
+                200,
+                """{"shop_id":12,"member_id":34,"role":"owner","session_id":901,"shop_name":"Sharma Kirana","owner_name":"Ramesh","lang":"ta","onboarded":true}""",
+            ),
+        )
+        val me = (repo.me() as Outcome.Ok).value
+        assertEquals(901L, me.sessionId)
+        val req = server.takeRequest()
+        assertEquals("/api/me", req.path)
+        assertEquals("Bearer real-token", req.getHeader("Authorization"))
+    }
+
+    @Test
+    fun aGoneSessionIsReportedAsLoggedOut() = runTest {
+        repo.signIn(first)
+        server.enqueue(json(401, """{"error":"login","message":"sign in first"}"""))
+        val r = repo.me()
+        assertTrue((r as Outcome.Fail).error.isLoggedOut)
+        assertEquals(1, loggedOut)
+    }
+
+    @Test
+    fun devicesListAndRemoveOne() = runTest {
+        repo.signIn(first)
+        server.enqueue(
+            json(
+                200,
+                """[{"id":901,"shop_id":12,"member_id":34,"role":"owner","client":"app","device":"Pixel 7","created_at":"2026-12-01T10:00:00Z",
+                     "last_seen":"2026-12-12T09:00:00Z","expires_at":"2027-02-10T09:00:00Z","current":true},
+                    {"id":902,"shop_id":12,"member_id":34,"role":"owner","client":"web","device":"","created_at":"2026-12-02T10:00:00Z",
+                     "last_seen":"2026-12-11T09:00:00Z","expires_at":"2027-02-09T09:00:00Z","current":false}]""",
+            ),
+        )
+        server.enqueue(MockResponse().setResponseCode(204))
+        val list = (repo.devices() as Outcome.Ok).value
+        assertEquals("902", list.single { !it.current }.id)
+        assertTrue(repo.removeDevice("902") is Outcome.Ok)
+        server.takeRequest()
+        val del = server.takeRequest()
+        assertEquals("DELETE", del.method)
+        assertEquals("/api/auth/sessions/902", del.path)
+        assertEquals("Bearer real-token", del.getHeader("Authorization"))
+    }
+
+    @Test
+    fun logoutEndsTheSessionOnTheServerAndForgetsIt() = runTest {
+        repo.signIn(first)
+        server.enqueue(MockResponse().setResponseCode(204))
+        assertTrue(repo.logout() is Outcome.Ok)
+        val req = server.takeRequest()
+        assertEquals("POST", req.method)
+        assertEquals("/api/auth/logout", req.path)
+        assertEquals("Bearer real-token", req.getHeader("Authorization"))
+        assertNull(store.session.value)
+    }
+
+    @Test
+    fun logoutOfAnAlreadyGoneSessionStillForgetsIt() = runTest {
+        repo.signIn(first)
+        server.enqueue(json(401, """{"error":"login"}"""))
+        assertTrue(repo.logout() is Outcome.Ok)
+        assertNull(store.session.value)
+    }
+
+    @Test
+    fun logoutWithoutTheServerStillForgetsItHere() = runTest {
+        repo.signIn(first)
+        server.shutdown()
+        assertTrue(repo.logout() is Outcome.Fail)
+        assertNull(store.session.value)
+    }
+}
