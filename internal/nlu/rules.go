@@ -21,7 +21,7 @@ var (
 	secondWords   = set("dusra doosra second do 2")
 	strongPay     = set("jama chuka chukaya chukaye chukta wapas vapas lauta lautaya paid payment received returned repaid bhar bhara")
 	strongCredit  = set("udhar udhaar credit took khate khata add")
-	weakPay       = set("diye diya de mile mila mil gave given")
+	weakPay       = set("diye die diya de mile mila mil gave given")
 	weakCredit    = set("likh likho likhdo liya li le gaye gaya gayi lekar le gaya")
 	unitWords     = set("kilo kg kgs kilogram gram gm grams litre liter ltr litres packet packets pack bori bag bags peti dibba dabba box boxes carton dozen darjan piece pieces pc bottle botal quintal katta kattha thaili")
 	moneyAfter    = set("rupaye rupay rupees rupee rs ₹ ka ki ke udhar udhaar likh likho jama diye de mile total ruppe rupye")
