@@ -277,7 +277,10 @@ func (a *Agent) respond(ctx context.Context, shop *store.Shop, in Input) (*Reply
 	if err != nil {
 		return nil, err
 	}
-	pc := nlu.Context{Customers: data.customerCands(), Asking: askingFor(pending), Onboarding: !shop.Onboarded}
+	pc := nlu.Context{Customers: data.customerCands(), Asking: askingFor(pending)}
+	if !shop.Onboarded {
+		pc.Onboarding = nlu.SetupShop
+	}
 	for _, p := range data.products {
 		pc.Products = append(pc.Products, nlu.Candidate{ID: p.ID, Name: p.Name, Aliases: p.Aliases})
 	}

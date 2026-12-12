@@ -27,7 +27,25 @@ var (
 	particles     = set("ne ko ka ke ki se took paid gave has owes owe gives")
 	langNames     = map[string]string{"hindi": "hi", "english": "en", "angrezi": "en", "inglish": "en", "kannada": "kn", "kannad": "kn", "tamil": "ta", "telugu": "te", "marathi": "mr", "bangla": "bn", "bengali": "bn", "gujarati": "gu", "punjabi": "pa", "malayalam": "ml"}
 	greetingWords = set("hi hello hey namaste namaskar namaskara vanakkam helo")
+	skipWords     = set("skip chhodo chodo choro baad later")
+	ownerStop     = set("mera meri mujhe my name naam is hai hain main mai i am im call me bulao bulaiye bulaaiye bulana kahiye kaho boliye bolo aap sirf bas just please")
 )
+
+func init() {
+	for k, v := range langNames {
+		langNames[Canon(k)] = v
+	}
+}
+
+// NamedLang returns the language the text names ("English mein baat karo" -> "en"), or "".
+func NamedLang(text string) string {
+	for _, t := range Tokens(text) {
+		if l, ok := langNames[Canon(t)]; ok {
+			return l
+		}
+	}
+	return ""
+}
 
 func has(canon []string, phrase string) bool {
 	words := strings.Fields(phrase)
@@ -68,7 +86,7 @@ func countIn(canon []string, m map[string]bool) int {
 	return n
 }
 
-func (Rules) Parse(_ context.Context, text, langHint string, c Context) (Intent, error) {
+func (Rules) Parse(ctx context.Context, text, langHint string, c Context) (Intent, error) {
 	in := Intent{Type: Unknown, Engine: "built-in", Lang: LangOr(text, langHint)}
 	toks := Tokens(text)
 	canon := make([]string, len(toks))
@@ -79,8 +97,8 @@ func (Rules) Parse(_ context.Context, text, langHint string, c Context) (Intent,
 		return in, nil
 	}
 
-	if c.Onboarding {
-		return parseOnboarding(toks, canon, in), nil
+	if c.Onboarding != "" {
+		return parseOnboarding(ctx, text, langHint, toks, canon, in, c.Onboarding), nil
 	}
 
 	short := len(toks) <= 5
@@ -397,14 +415,30 @@ func itemsSaid(toks, canon []string) string {
 	return s
 }
 
-func parseOnboarding(toks, canon []string, in Intent) Intent {
-	in.Type, in.Confidence = Onboard, 0.9
-	for _, c := range canon {
-		if l, ok := langNames[c]; ok {
-			in.Lang = l
-		}
+// parseOnboarding reads the answer to a setup question. An entry said instead ("Ramesh ne 200
+// liya") comes back as that entry, so it can be kept and written once setup is done.
+func parseOnboarding(ctx context.Context, text, langHint string, toks, canon []string, in Intent, step string) Intent {
+	if e, _ := (Rules{}).Parse(ctx, text, langHint, Context{}); (e.Type == AddCredit || e.Type == Payment) && e.Amount > 0 && e.Customer != "" {
+		return e
 	}
-	stop := set("hai hain aur and bhasha language is mera meri my shop dukaan dukan store ka ki ke name naam")
+	in.Type, in.Confidence = Onboard, 0.9
+	if l := NamedLang(text); l != "" {
+		in.Lang = l
+	}
+	if step == SetupOwner {
+		if countIn(canon, noWords)+countIn(canon, skipWords) > 0 {
+			in.Type = No
+			return in
+		}
+		in.OwnerName = ownerName(toks, canon)
+		return in
+	}
+	in.ShopName = shopName(toks, canon)
+	return in
+}
+
+func shopName(toks, canon []string) string {
+	stop := set("hai hain aur and bhasha language is mera meri my shop dukaan dukan store ka ki ke name naam baat talk speak please in")
 	keep := set("store general kirana stores shop bhandar traders mart")
 	var name []string
 	for i, c := range canon {
@@ -434,8 +468,30 @@ func parseOnboarding(toks, canon []string, in Intent) Intent {
 			name = name[:5]
 		}
 	}
-	in.ShopName = titleCase(strings.Join(name, " "))
-	return in
+	return titleCase(strings.Join(name, " "))
+}
+
+// ownerName picks what to call the owner out of "mujhe Sharma ji bulaiye", keeping honorifics
+// in lower case. More than three words is a sentence, not a name.
+func ownerName(toks, canon []string) string {
+	var name []string
+	for i, t := range toks {
+		c := canon[i]
+		switch {
+		case honorifics[c] && (len(name) > 0 || c != "ji"):
+			if len(name) == 0 {
+				t = titleCase(t)
+			}
+			name = append(name, t)
+		case ownerStop[c] || hindiMarkers[c] || greetingWords[c] || yesWords[c] || langNames[c] != "":
+		default:
+			name = append(name, titleCase(t))
+		}
+	}
+	if len(name) > 3 {
+		return ""
+	}
+	return strings.Join(name, " ")
 }
 
 func titleCase(s string) string {
