@@ -38,7 +38,7 @@ type Writer struct {
 	MemberID int64  `json:"member_id"`
 	Role     string `json:"role"`
 	Name     string `json:"name,omitempty"`
-	Phone    string `json:"phone"`
+	Phone    string `json:"phone,omitempty"`
 }
 
 // MaskPhone shows a number as 98xxxx12: enough to tell helpers apart, not enough to call them.
@@ -53,7 +53,7 @@ func MaskPhone(phone string) string {
 		d = d[len(d)-10:]
 	}
 	if len(d) < 6 {
-		return "xxxx"
+		return ""
 	}
 	return string(d[:2]) + "xxxx" + string(d[len(d)-2:])
 }

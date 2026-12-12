@@ -14,8 +14,8 @@ func TestMaskPhone(t *testing.T) {
 		"919812345612":    "98xxxx12",
 		"9812345612":      "98xxxx12",
 		"+91 98123 45612": "98xxxx12",
-		"12345":           "xxxx",
-		"web-abc123":      "xxxx",
+		"12345":           "",
+		"web-abc123":      "",
 	} {
 		if got := MaskPhone(in); got != want {
 			t.Errorf("MaskPhone(%q) = %q, want %q", in, got, want)
