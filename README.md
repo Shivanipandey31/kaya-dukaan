@@ -81,7 +81,7 @@ Every day at 9 pm IST (set by `SUMMARY_TIME`, which the first-entry message also
 - **Nothing goes to another person without a spoken yes.** Orders and payment reminders always wait for "haan".
 - **Every entry keeps its source.** The transcript and the original voice note are stored with the entry and can be played back from the ledger, so a "kitna baaki hai" dispute can be settled.
 - **Undo, pause and status by voice.** "Galat hai, hata do" removes the last entry or order within 10 minutes. "Ruk jao" pauses Kaya until "Chalu karo".
-- **Onboarding by voice in about 30 seconds.** Kaya asks one thing at a time: the shop's name, then what to call the owner ("Sharma ji", or "skip"); both can come in one message ("Shree Ganesh Kirana, main Sharma"). A question or a "haan" is never taken as a name, and "naam galat hai" goes back a step. The language comes from the first message, and only an explicit "English mein baat karo" switches it, so "Punjabi Dhaba" stays a name. The first entry opens the first customer's khata straight away and gets a ✅, a small khata card and a short list of what else to say. Entries said before setup is done ("Ramesh ne 200 liya") are kept, read back, and written once it is. Progress is saved on the shop, so a long pause does not restart setup. No sign-up form.
+- **Onboarding by voice in about 30 seconds.** Kaya asks one thing at a time: the shop's name, then what to call the owner ("Sharma ji", or "skip"); both can come in one message ("Shree Ganesh Kirana, main Sharma"). A question or a "haan" is never taken as a name, and "naam galat hai" goes back a step. The language comes from the first message (Hindi after a sign-up code), and only an explicit "English mein baat karo" switches it, so "Punjabi Dhaba" stays a name. The first entry opens the first customer's khata straight away and gets a ✅, a small khata card and a short list of what else to say. Entries said before setup is done ("Ramesh ne 200 liya") are kept, read back, and written once it is. Progress is saved on the shop, so a long pause does not restart setup. No sign-up form: one code sent from WhatsApp.
 
 ## 🧭 How it works
 
@@ -489,19 +489,31 @@ WhatsApp is optional. Set `WHATSAPP_ENABLED=true` and restart. The dashboard the
 
 Once linked:
 
-- The owner sends voice notes (or text) to that number. Each new number is onboarded as its own shop, one question per message, and the first entry's khata card is sent as a monospace block, unless its first message is a helper code (see below). A number that already belongs to a shop, as owner or helper, goes to that shop. `WHATSAPP_OWNER_PHONE` points one number at the demo shop.
+- A new owner signs up first (see [Signing up](#-signing-up)): the app or website gives a code, and sending it from their number makes the shop and starts setup, one question per message. The first entry's khata card is sent as a monospace block. A number that already belongs to a shop, as owner or helper, goes to that shop. `WHATSAPP_OWNER_PHONE` points one number at the demo shop.
+- Any other number gets one reply a day saying Kaya is only for registered shops and where to sign up (`SIGNUP_URL`), and nothing else: no shop is made, nothing it sent is saved, and its voice notes are never transcribed.
 - Kaya replies with the transcript and the answer, plus a voice note when ElevenLabs is set. Voice notes need `GROQ_API_KEY`; without it, send text.
 - The dashboard updates live as messages come in, so the family can follow the khata too.
 - Confirmed orders go to the distributor's WhatsApp, and approved reminders go to customers. Use `DEMO_DISTRIBUTOR_PHONE` and `DEMO_CUSTOMER_PHONE` to try this with real numbers.
 
 The prototype links through WhatsApp's linked-devices protocol. A production rollout would move to the WhatsApp Business Platform; the gateway is the only part that changes.
 
+## 📲 Signing up
+
+Kaya only answers numbers that belong to a shop. A new owner proves their number with a code sent from WhatsApp instead of an SMS, so sign-up costs nothing and links WhatsApp in the same step.
+
+1. The app or website sends the number: `POST /api/auth/whatsapp/start` with `{"phone": "9812345678"}`. A 10-digit Indian mobile gets `91` in front. The answer has a 6-digit `code`, a `token`, `expires_at` (10 minutes), and a `wa_link` (`https://wa.me/<Kaya's number>?text=KAYA%20<code>`) that opens Kaya's chat with the message filled in. It needs Kaya's WhatsApp to be linked (`503 whatsapp_off` otherwise). A number gets at most 3 codes an hour, and a new code replaces its last one.
+2. The owner taps Send. The code only counts from the number it was made for, so typing someone else's number never reaches their shop. "KAYA 482913", "kaya: 482 913", the code alone and Devanagari digits all work. A wrong code is refused, and after 5 wrong codes in an hour the number is told to try later.
+3. A number with no shop gets a new shop, and setup starts at once with the shop's name. A number that already has a shop, as owner or helper, is signed in to it ("आप लॉगिन हो गए").
+4. Meanwhile the app or website asks `POST /api/auth/whatsapp/status` with `{"token": "..."}` and gets `waiting`, `verified` (with `shop_id`, and `new` for a shop just made) or `expired`. Only whoever started has the token.
+
+Sign-ups are kept in memory, not in the database: a code lives 10 minutes, so a restart costs at most one more tap, and a number that never sends its code leaves nothing behind. Sessions for the app and website come next; until then the dashboard is still open by shop id.
+
 ## 👥 Owner and helpers
 
 A shop can have helpers: family or counter staff who write entries from their own phone into the owner's khata, on the same Kaya number.
 
 1. The owner says **"Helper add karo"**. Kaya replies with a 6-digit code, good for 10 minutes. Asking again replaces it.
-2. The helper sends that code to Kaya from their phone, on its own ("268271") or in a short message that says it is a code and has no other number but minutes ("mera code 268271 hai", or Kaya's message forwarded). A pin code is never taken for one. A number no shop knows joins as a helper, and so does one that only started a shop of its own (said hello first, setup not done, not marked paid): that shop is deleted, and if they said entries during that setup, Kaya asks them to say those again. A number that belongs to a real shop is refused ("ये नंबर पहले से एक दुकान से जुड़ा है"), and the code stays live for the right phone. A wrong, used or expired code makes no shop. After 5 wrong codes in an hour a number is told to try later.
+2. The helper sends that code to Kaya from their phone, on its own ("268271") or in a short message that says it is a code and has no other number but minutes ("mera code 268271 hai", or Kaya's message forwarded). A pin code is never taken for one. A number no shop knows joins as a helper, and so does one that signed up but has not finished setting up its own shop (setup not done, not marked paid): that shop is deleted, and if they said entries during that setup, Kaya asks them to say those again. A number that belongs to a real shop is refused ("ये नंबर पहले से एक दुकान से जुड़ा है"), and the code stays live for the right phone. A wrong, used or expired code makes no shop. After 5 wrong codes in an hour a number is told to try later.
 3. Kaya tells the owner on WhatsApp and in the chat: "98xxxx12 अब आपकी दुकान में हेल्पर है।"
 
 The code is what joins the shop, so a mistyped number never gets the khata.
@@ -515,7 +527,7 @@ The code is what joins the shop, so a mistyped number never gets the khata.
 
 A helper asking for an owner action gets "ये सिर्फ़ मालिक कर सकते हैं।" ("Only the owner can do that."). Kaya's open question belongs to whoever she asked, so a helper's "haan" never confirms the owner's order. Trial, due and suspension cover the whole shop: a suspended shop's helpers get the same off line, rate limited with the owner's messages, but each member gets their own off line, so a helper never uses up the owner's. The once-a-day "plan is over" line only goes to the owner. A sentence about an entry, an amount (in digits or words) or a customer ("helper ne galat likha, hata do", "Raju helper ko paanch sau udhaar diya") is never read as a helper command, while "last helper hatao" still removes a helper.
 
-"Helpers dikhao" lists them as `98xxxx12`. "98xxxx12 ko hatao" removes one at once; "helper hatao" removes the only helper, or asks which. A removed helper's next message is treated as a new number and starts its own shop; what they wrote stays in the khata with their number on it. Until that shop is set up, a new code from the owner adds them back.
+"Helpers dikhao" lists them as `98xxxx12`. "98xxxx12 ko hatao" removes one at once; "helper hatao" removes the only helper, or asks which. A removed helper's next message is treated as a new number and gets where to sign up; what they wrote stays in the khata with their number on it. A new code from the owner adds them back.
 
 Every entry, action and message records which member it came from, and the dashboard API returns it as `written_by` (entries, actions) and `member` (messages): `member_id`, `role`, the owner's name, and the masked number. `GET /api/shops/{id}/members` lists members with masked numbers, `DELETE /api/shops/{id}/members/{memberId}` removes a helper (never the owner), and `GET /api/shops/{id}/state` includes `members`. The dashboard acts as the owner; like the other routes, these are scoped by shop id until there is a login.
 
@@ -550,6 +562,7 @@ All optional. See [.env.example](.env.example).
 | `ELEVENLABS_WARM_EQ` | `true` | Soft EQ that tames sharp highs (ffmpeg) |
 | `WHATSAPP_ENABLED` | `false` | Link WhatsApp from the dashboard |
 | `WHATSAPP_OWNER_PHONE` | not set | Owner number that maps to the demo shop |
+| `SIGNUP_URL` | not set | Where a number that belongs to no shop is sent to sign up (the app's download page); left out of the reply when empty |
 | `DEMO_DISTRIBUTOR_PHONE` | not set | Real number that receives Gupta Traders' orders |
 | `DEMO_CUSTOMER_PHONE` | not set | Real number that receives payment reminders |
 | `SUMMARY_TIME` | `21:00` | Daily spoken summary, IST (`9:00` works too). The first-entry message tells the owner this time |
@@ -624,9 +637,10 @@ gofmt -l . && go vet ./... && golangci-lint run && govulncheck ./...
 - `internal/billing`: trial, due and suspended status at fake times, and reading `30d` / `10m` periods.
 - `internal/agent` (with `KD_TEST_DB`): the agent end to end, including due warnings once a day, a suspended shop writing nothing, paying to come back, and the demo shop never being billed.
 - `internal/nlu`: the built-in parser on real shop phrases, spoken numbers in Hindi and English, Devanagari, helper phrases and join codes, and the LLM never keeping a helper number the owner did not say.
-- `cmd/dukaan` (with `KD_TEST_DB`): helpers over WhatsApp end to end: joining with a code, wrong, expired, used and rate-limited codes making no shop, another shop's number refused, a helper's entry landing in the owner's khata with who wrote it and never seeing another shop, owner-only actions refused, questions answered only by whom they were asked, removal and the removed number starting its own shop, and a suspended shop's helper getting the off line.
+- `cmd/dukaan` (with `KD_TEST_DB`): helpers over WhatsApp end to end: joining with a code, wrong, expired, used and rate-limited codes making no shop, another shop's number refused, a helper's entry landing in the owner's khata with who wrote it and never seeing another shop, owner-only actions refused, questions answered only by whom they were asked, removal and the removed number being told to sign up, and a suspended shop's helper getting the off line. Signing up: the code making the shop and starting setup, the code only counting from its own number, wrong codes running out, an owner signing in to their shop, the demo owner phone, and a stranger's text or voice note getting one sign-up line a day and saving nothing.
 - `internal/wa`: the WhatsApp link lifecycle against a fake session, including a stale QR timeout that must never undo a newer link, expired codes, logouts, reconnects and concurrent refreshes.
-- `internal/web`: live updates (every page gets the WhatsApp status and a hello on connect, slow pages never block others, closed pages are dropped), the WhatsApp endpoints, and listing and removing members.
+- `internal/agent` signing up: phone numbers as typed, reading "KAYA 482913" in its forms, 3 codes an hour, a new code replacing the last, expiry, and the stranger line once a day with and without `SIGNUP_URL`.
+- `internal/web`: the sign-up endpoints (Kaya's WhatsApp missing or not linked, the code and wa.me link, status, bad input, too many codes), live updates (every page gets the WhatsApp status and a hello on connect, slow pages never block others, closed pages are dropped), the WhatsApp endpoints, and listing and removing members.
 
 The browser tests drive the real dashboard in Chrome against a running app:
 
