@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/dhananjay6561/kaya-dukaan/internal/agent"
+	"github.com/dhananjay6561/kaya-dukaan/internal/billing"
 	"github.com/dhananjay6561/kaya-dukaan/internal/db"
 	"github.com/dhananjay6561/kaya-dukaan/internal/groq"
 	"github.com/dhananjay6561/kaya-dukaan/internal/nlu"
@@ -64,6 +65,17 @@ func main() {
 		os.Exit(1)
 	}
 	st := store.New(pool)
+	st.Periods = billing.Periods{
+		Trial: billing.ParsePeriod(env("TRIAL_PERIOD", ""), billing.DefaultTrial),
+		Grace: billing.ParsePeriod(env("GRACE_PERIOD", ""), billing.DefaultGrace),
+	}
+	if n, err := st.StartTrials(ctx); err != nil {
+		log.Error("start trials", "err", err)
+		os.Exit(1)
+	} else if n > 0 {
+		log.Info("existing shops put on a trial", "count", n)
+	}
+	log.Info("billing", "trial", st.Periods.Trial, "grace", st.Periods.Grace)
 	if err := st.SeedDemo(ctx); err != nil {
 		log.Error("seed", "err", err)
 		os.Exit(1)
