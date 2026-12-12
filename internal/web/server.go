@@ -50,7 +50,7 @@ type Server struct {
 	adminDirty map[int64]bool
 	adminBusy  bool
 	adminKick  chan struct{}
-	loginFails map[string][]time.Time
+	logins     loginLimiter
 
 	authMu         sync.Mutex
 	sessionsBefore int64

@@ -12,8 +12,9 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"net"
+	"math"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -29,8 +30,6 @@ const (
 	adminCookie     = "kd_admin"
 	adminHostCookie = "__Host-kd_admin"
 	adminSession    = 12 * time.Hour
-	loginWindow     = 15 * time.Minute
-	loginFailLimit  = 5
 	paidDays        = 30
 )
 
@@ -60,7 +59,6 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	}
 	s.adminSubs = map[chan string]bool{}
 	s.adminDirty = map[int64]bool{}
-	s.loginFails = map[string][]time.Time{}
 	s.adminKick = make(chan struct{})
 
 	mux.HandleFunc("GET /admin", s.adminPage)
@@ -124,15 +122,17 @@ func sameOrigin(r *http.Request) bool {
 	return err == nil && u.Host != "" && u.Host == r.Host
 }
 
-func clientIP(r *http.Request) string {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
+// clientAddr is where the request came from.
+func (s *Server) clientAddr(r *http.Request) netip.Addr {
+	peer, err := netip.ParseAddrPort(r.RemoteAddr)
 	if err != nil {
-		return r.RemoteAddr
+		a, _ := netip.ParseAddr(r.RemoteAddr)
+		return a.Unmap()
 	}
-	return host
+	return peer.Addr().Unmap()
 }
 
-func actor(r *http.Request) string { return "admin@" + clientIP(r) }
+func (s *Server) actor(r *http.Request) string { return "admin@" + s.clientAddr(r).String() }
 
 func (s *Server) admin(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -221,29 +221,6 @@ func sessionCookie(r *http.Request, value string, maxAge int) *http.Cookie {
 	return &http.Cookie{Name: name, Value: value, Path: "/", MaxAge: maxAge, HttpOnly: true, Secure: secure(r), SameSite: http.SameSiteStrictMode}
 }
 
-// loginBlocked reports how long this address must wait after too many failed logins.
-func (s *Server) loginBlocked(ip string, now time.Time) time.Duration {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for k, list := range s.loginFails {
-		kept := list[:0]
-		for _, at := range list {
-			if now.Sub(at) < loginWindow {
-				kept = append(kept, at)
-			}
-		}
-		if len(kept) == 0 {
-			delete(s.loginFails, k)
-		} else {
-			s.loginFails[k] = kept
-		}
-	}
-	if list := s.loginFails[ip]; len(list) >= loginFailLimit {
-		return loginWindow - now.Sub(list[0])
-	}
-	return 0
-}
-
 func (s *Server) adminLogin(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if s.AdminPassword == "" {
@@ -254,10 +231,12 @@ func (s *Server) adminLogin(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusForbidden, "cross_site", "log in from the admin page")
 		return
 	}
-	ip, now := clientIP(r), time.Now()
-	if wait := s.loginBlocked(ip, now); wait > 0 {
-		w.Header().Set("Retry-After", strconv.Itoa(int(wait.Seconds())+1))
-		fail(w, http.StatusTooManyRequests, "too_many", "too many wrong passwords, try again in a few minutes")
+	key, now := loginKey(s.clientAddr(r)), time.Now()
+	wait, attempt := s.logins.take(key, now)
+	if wait > 0 {
+		secs := int(math.Ceil(wait.Seconds()))
+		w.Header().Set("Retry-After", strconv.Itoa(secs))
+		fail(w, http.StatusTooManyRequests, "too_many", fmt.Sprintf("too many wrong passwords, try again in %d seconds", secs))
 		return
 	}
 	var body struct {
@@ -266,16 +245,13 @@ func (s *Server) adminLogin(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&body)
 	got, want := sha256.Sum256([]byte(body.Password)), sha256.Sum256([]byte(s.AdminPassword))
 	if subtle.ConstantTimeCompare(got[:], want[:]) != 1 {
-		s.mu.Lock()
-		s.loginFails[ip] = append(s.loginFails[ip], now)
-		s.mu.Unlock()
-		s.audit(r, "login_failed", nil, nil)
+		if s.logins.auditFail(attempt, now) {
+			s.audit(r, "login_failed", nil, map[string]int{"failures": attempt})
+		}
 		fail(w, http.StatusUnauthorized, "wrong_password", "wrong password")
 		return
 	}
-	s.mu.Lock()
-	delete(s.loginFails, ip)
-	s.mu.Unlock()
+	s.logins.done(key)
 	http.SetCookie(w, sessionCookie(r, s.adminTokenFor(now), int(adminSession.Seconds())))
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true, "audited": s.audit(r, "login", nil, nil)})
 }
@@ -301,7 +277,7 @@ func (s *Server) audit(r *http.Request, action string, shopID *int64, detail any
 	if s.Store == nil {
 		return false
 	}
-	entry, err := s.Store.Audit(context.WithoutCancel(r.Context()), action, shopID, detail, actor(r))
+	entry, err := s.Store.Audit(context.WithoutCancel(r.Context()), action, shopID, detail, s.actor(r))
 	if err != nil {
 		s.Log.Error("admin audit", "action", action, "err", err)
 		return false
