@@ -8,39 +8,51 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+
+	"github.com/dhananjay6561/kaya-dukaan/internal/nlu"
 )
 
 // Packs is a product's own sizes: how many of its stock unit one of each unit holds. {"bori": 50}
 // on a product counted in kilo is "1 bori = 50 kilo"; {"kg": 0.02} on one counted in bori is the same.
 type Packs map[string]float64
 
-var names = map[string]string{}
+// unitWords are the words for each unit. Spellings the parser makes from speech or Devanagari
+// ("boree", "graam", "बोरी", "ग्राम") are matched through the parser's own spelling fold.
+var unitWords = map[string]string{
+	"kg":      "kg kgs kilo kilos kilogram kilograms kila",
+	"g":       "g gm gms gram grams gramme",
+	"quintal": "quintal quintals kuintal kvintal kwintal qtl",
+	"paav":    "paav pav paaw pao",
+	"l":       "l ltr litre litres liter liters litar",
+	"ml":      "ml millilitre milliliter",
+	"dozen":   "dozen dozens darjan darjen dozan",
+	"piece":   "piece pieces pc pcs nag pis",
+	"bori":    "bori bora boriyan boriya bag bags katta kattha kattah katte",
+	"peti":    "peti petiyan petiya carton cartons case",
+	"dibba":   "dibba dibbe dabba dabbe box boxes",
+	"packet":  "packet packets pack packs paket paiket",
+	"bottle":  "bottle bottles botal botle botlen",
+	"thaili":  "thaili thaila thailiyan pouch",
+}
+
+var names, folded = map[string]string{}, map[string]string{}
 
 func init() {
-	for canon, words := range map[string]string{
-		"kg":      "kg kgs kilo kilos kilogram kilograms kila",
-		"g":       "g gm gms gram grams gramme",
-		"quintal": "quintal quintals kuintal qtl",
-		"paav":    "paav pav paaw pao",
-		"l":       "l ltr litre litres liter liters",
-		"ml":      "ml millilitre milliliter",
-		"dozen":   "dozen dozens darjan darjen dozan",
-		"piece":   "piece pieces pc pcs nag",
-		"bori":    "bori bora boriyan bag bags katta kattha kattah",
-		"peti":    "peti petiyan carton cartons case",
-		"dibba":   "dibba dibbe dabba dabbe box boxes",
-		"packet":  "packet packets pack packs paket",
-		"bottle":  "bottle bottles botal",
-		"thaili":  "thaili thaila pouch",
-	} {
+	for canon, words := range unitWords {
 		for _, w := range strings.Fields(words) {
 			names[w] = canon
+			folded[fold(w)] = canon
 		}
 	}
 }
 
-// Canon is the one name for a unit word ("kilo", "KG" -> "kg", "katta" -> "bori"), the word itself
-// lower-cased when it is not a known unit, and "" for nothing said.
+// fold is the parser's spelling of a word, so "boree", "बोरी" and "bori" are the same.
+func fold(word string) string {
+	return nlu.Canon(nlu.Translit(word))
+}
+
+// Canon is the one name for a unit word ("kilo", "KG" -> "kg", "katta", "बोरी" -> "bori"), the word
+// itself lower-cased when it is not a known unit, and "" for nothing said.
 func Canon(word string) string {
 	var b strings.Builder
 	for _, r := range strings.ToLower(word) {
@@ -50,6 +62,9 @@ func Canon(word string) string {
 	}
 	w := b.String()
 	if c, ok := names[w]; ok {
+		return c
+	}
+	if c, ok := folded[fold(word)]; ok {
 		return c
 	}
 	return w
@@ -74,13 +89,27 @@ func fixedRatio(from, to string) (float64, bool) {
 	return f.of / t.of, true
 }
 
+// single are units of one item, so a dozen of them is 12: a dozen packets, a dozen bottles.
+var single = map[string]bool{"piece": true, "packet": true, "bottle": true, "thaili": true}
+
+// sizeIn is how many of unit to one of unit from is, from what holds for every product.
+func sizeIn(from, to string) (float64, bool) {
+	if from == to {
+		return 1, true
+	}
+	if r, ok := fixedRatio(from, to); ok {
+		return r, true
+	}
+	if from == "dozen" && single[to] {
+		return 12, true
+	}
+	return 0, false
+}
+
 // Ratio is how many of unit to one of unit from is, for a product with these packs.
 func Ratio(from, to string, packs Packs) (float64, bool) {
 	f, t := Canon(from), Canon(to)
-	if f == t {
-		return 1, true
-	}
-	if r, ok := fixedRatio(f, t); ok {
+	if r, ok := sizeIn(f, t); ok {
 		return r, true
 	}
 	if v, ok := packs[f]; ok && v > 0 {
@@ -101,9 +130,11 @@ func Ratio(from, to string, packs Packs) (float64, bool) {
 
 // Learn adds "1 big holds n small" to a product's packs, where stock is the unit its stock is
 // counted in: 1 bori = 50 kilo on a kilo product saves bori 50; on a bori product it saves kg 0.02.
-// It returns a new map, and false when neither unit relates to the stock unit.
+// Saying a pack again replaces it. The unit whose size is not fixed is the one saved, so "1 quintal
+// 2 bori" saves a 50 kilo bori and never a quintal. It returns a new map, and false when there is
+// nothing to save: both sizes are fixed, or neither relates to the stock unit.
 func Learn(big, small string, n float64, stock string, packs Packs) (Packs, bool) {
-	big, small = Canon(big), Canon(small)
+	big, small, stock = Canon(big), Canon(small), Canon(stock)
 	if n <= 0 || big == "" || small == "" || big == small {
 		return packs, false
 	}
@@ -111,17 +142,39 @@ func Learn(big, small string, n float64, stock string, packs Packs) (Packs, bool
 	for k, v := range packs {
 		out[k] = v
 	}
-	if r, ok := Ratio(small, stock, packs); ok {
-		if big != Canon(stock) {
-			out[big] = tidy(n * r)
+	kb, bigKnown := sizeIn(big, stock)
+	ks, smallKnown := sizeIn(small, stock)
+	switch {
+	case smallKnown && !bigKnown:
+		save(out, big, n*ks)
+	case bigKnown && !smallKnown:
+		save(out, small, kb/n)
+	case bigKnown && smallKnown:
+		return packs, false
+	default:
+		if r, ok := Ratio(small, stock, packs); ok {
+			save(out, big, n*r)
+		} else if r, ok := Ratio(big, stock, packs); ok {
+			save(out, small, r/n)
+		} else {
+			return packs, false
 		}
-		return out, true
 	}
-	if r, ok := Ratio(big, stock, packs); ok {
-		out[small] = tidy(r / n)
-		return out, true
+	return out, true
+}
+
+// save keeps a pack size. A unit with a fixed size is kept under its base, so 1 gram = 0.00002 bori
+// is saved as 1 kilo = 0.02 bori, replacing any other unit of that base.
+func save(packs Packs, unit string, size float64) {
+	if f, ok := fixed[unit]; ok {
+		size, unit = size/f.of, f.base
+		for k := range packs {
+			if g, ok := fixed[k]; ok && g.base == f.base {
+				delete(packs, k)
+			}
+		}
 	}
-	return packs, false
+	packs[unit] = tidy(size)
 }
 
 // tidy drops float noise, 50.00000000000001 to 50, without rounding a small pack size to zero.
@@ -145,14 +198,20 @@ func Convert(qty float64, from, to string, packs Packs) (float64, bool) {
 	return Round(qty * r), true
 }
 
-// Round keeps three decimals, as the database does.
+// Round keeps six decimals, as the database does, so selling a bottle at a time from stock counted
+// in 12-bottle peti still adds up to whole peti.
 func Round(x float64) float64 {
+	return math.Round(x*1e6) / 1e6
+}
+
+// shown is a quantity as it is said or shown: three decimals.
+func shown(x float64) float64 {
 	return math.Round(x*1000) / 1000
 }
 
-// Num writes a quantity with no trailing zeros: 2, 1.5, 0.25.
+// Num writes a quantity as it is shown, with no trailing zeros: 2, 1.5, 0.25, 0.083.
 func Num(x float64) string {
-	return strconv.FormatFloat(Round(x), 'f', -1, 64)
+	return strconv.FormatFloat(shown(x), 'f', -1, 64)
 }
 
 // rank orders units from loose to big, to know which way round to ask a pack size.
@@ -185,7 +244,7 @@ func Format(qty float64, unit string, packs Packs) Text {
 		whole := math.Floor(qty/size + 1e-9)
 		rest := Round(qty - whole*size)
 		out := amount(whole, pack)
-		if rest > 0 {
+		if shown(rest) > 0 {
 			r := amount(rest, unit)
 			out = Text{out.Hi + " " + r.Hi, out.HiSpeak + " " + r.HiSpeak, out.En + " " + r.En}
 		}
@@ -238,8 +297,11 @@ var hindiOnes = []string{"", "एक", "दो", "तीन", "चार", "प�
 
 // hindiNum says the halves and quarters people say aloud: आधा, डेढ़, ढाई, साढ़े तीन, सवा दो, पौने दो.
 func hindiNum(x float64) string {
-	x = Round(x)
-	whole, frac := math.Floor(x), Round(x-math.Floor(x))
+	x = shown(x)
+	if x < 0 {
+		return Num(x)
+	}
+	whole, frac := math.Floor(x), shown(x-math.Floor(x))
 	w := int(whole)
 	switch {
 	case frac == 0:
