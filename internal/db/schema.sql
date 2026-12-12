@@ -139,3 +139,29 @@ CREATE INDEX IF NOT EXISTS reminders_shop_created ON reminders (shop_id, created
 CREATE INDEX IF NOT EXISTS actions_shop_id ON actions (shop_id, id DESC);
 CREATE INDEX IF NOT EXISTS audio_shop ON audio (shop_id);
 CREATE INDEX IF NOT EXISTS stock_moves_shop ON stock_moves (shop_id);
+
+CREATE TABLE IF NOT EXISTS shop_members (
+    id          BIGSERIAL PRIMARY KEY,
+    shop_id     BIGINT NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+    phone       TEXT NOT NULL,
+    role        TEXT NOT NULL CHECK (role IN ('owner', 'helper')),
+    added_by    BIGINT REFERENCES shop_members(id) ON DELETE SET NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    removed_at  TIMESTAMPTZ
+);
+CREATE UNIQUE INDEX IF NOT EXISTS shop_members_phone ON shop_members (phone) WHERE removed_at IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS shop_members_one_owner ON shop_members (shop_id) WHERE role = 'owner' AND removed_at IS NULL;
+CREATE INDEX IF NOT EXISTS shop_members_shop ON shop_members (shop_id);
+
+CREATE TABLE IF NOT EXISTS join_codes (
+    shop_id     BIGINT PRIMARY KEY REFERENCES shops(id) ON DELETE CASCADE,
+    code_hash   TEXT NOT NULL UNIQUE,
+    created_by  BIGINT REFERENCES shop_members(id) ON DELETE SET NULL,
+    expires_at  TIMESTAMPTZ NOT NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+ALTER TABLE entries ADD COLUMN IF NOT EXISTS member_id BIGINT REFERENCES shop_members(id) ON DELETE SET NULL;
+ALTER TABLE actions ADD COLUMN IF NOT EXISTS member_id BIGINT REFERENCES shop_members(id) ON DELETE SET NULL;
+ALTER TABLE messages ADD COLUMN IF NOT EXISTS member_id BIGINT REFERENCES shop_members(id) ON DELETE SET NULL;
+ALTER TABLE pending ADD COLUMN IF NOT EXISTS member_id BIGINT REFERENCES shop_members(id) ON DELETE SET NULL;
