@@ -67,7 +67,7 @@ func TestSetupKeepsAnEntrySaidInstead(t *testing.T) {
 	}
 }
 
-func TestNamedLang(t *testing.T) {
+func TestAskedLang(t *testing.T) {
 	for text, want := range map[string]string{
 		"English mein baat karo": "en",
 		"angrezi mein bolo":      "en",
@@ -75,7 +75,7 @@ func TestNamedLang(t *testing.T) {
 		"kannada":                "kn",
 		"Shree Ganesh Kirana":    "",
 	} {
-		if got := NamedLang(text); got != want {
+		if got := AskedLang(text); got != want {
 			t.Errorf("%q: got %q want %q", text, got, want)
 		}
 	}

@@ -37,14 +37,25 @@ func init() {
 	}
 }
 
-// NamedLang returns the language the text names ("English mein baat karo" -> "en"), or "".
-func NamedLang(text string) string {
+var nameMarks = set("naam name called")
+
+var langAsk = set("mein me main men mai in baat karo kariye kijiye karein karna bolo boliye bolna bol talk speak reply please plz language bhasha only sirf ok okay theek ji aap mujhse se")
+
+// AskedLang returns the language the owner asks Kaya to talk in ("English mein baat karo", "talk in
+// Hindi", or just "English"), or "" when a language word is only part of a name ("Punjabi Dhaba").
+func AskedLang(text string) string {
+	lang := ""
 	for _, t := range Tokens(text) {
-		if l, ok := langNames[Canon(t)]; ok {
-			return l
+		c := Canon(t)
+		if l, ok := langNames[c]; ok {
+			lang = l
+			continue
+		}
+		if !langAsk[c] {
+			return ""
 		}
 	}
-	return ""
+	return lang
 }
 
 func has(canon []string, phrase string) bool {
@@ -422,8 +433,9 @@ func parseOnboarding(ctx context.Context, text, langHint string, toks, canon []s
 		return e
 	}
 	in.Type, in.Confidence = Onboard, 0.9
-	if l := NamedLang(text); l != "" {
+	if l := AskedLang(text); l != "" {
 		in.Lang = l
+		return in
 	}
 	if step == SetupOwner {
 		if countIn(canon, noWords)+countIn(canon, skipWords) > 0 {
@@ -442,13 +454,13 @@ func shopName(toks, canon []string) string {
 	keep := set("store general kirana stores shop bhandar traders mart")
 	var name []string
 	for i, c := range canon {
-		if c == "naam" || c == "name" || c == Canon("called") {
+		if nameMarks[c] {
 			for _, t := range toks[i+1:] {
 				ct := Canon(t)
 				if ct == "is" {
 					continue
 				}
-				if (stop[ct] && !keep[ct]) || langNames[ct] != "" {
+				if stop[ct] && !keep[ct] {
 					break
 				}
 				name = append(name, t)
@@ -459,7 +471,7 @@ func shopName(toks, canon []string) string {
 	if len(name) == 0 {
 		for i, t := range toks {
 			ct := canon[i]
-			if langNames[ct] != "" || greetingWords[ct] || (stop[ct] && !keep[ct]) || hindiMarkers[ct] {
+			if greetingWords[ct] || (stop[ct] && !keep[ct]) || hindiMarkers[ct] {
 				continue
 			}
 			name = append(name, t)
@@ -483,7 +495,7 @@ func ownerName(toks, canon []string) string {
 				t = titleCase(t)
 			}
 			name = append(name, t)
-		case ownerStop[c] || hindiMarkers[c] || greetingWords[c] || yesWords[c] || langNames[c] != "":
+		case ownerStop[c] || hindiMarkers[c] || greetingWords[c] || yesWords[c]:
 		default:
 			name = append(name, titleCase(t))
 		}

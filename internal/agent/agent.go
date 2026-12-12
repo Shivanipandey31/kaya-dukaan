@@ -1308,8 +1308,8 @@ func (t *turn) onboard(ctx context.Context, s setupState) (*Reply, error) {
 func (t *turn) setupLang(ctx context.Context, first bool) (bool, error) {
 	lang := t.shop.Lang
 	switch {
-	case nlu.NamedLang(t.text) != "":
-		lang = nlu.NamedLang(t.text)
+	case nlu.AskedLang(t.text) != "":
+		lang = nlu.AskedLang(t.text)
 	case first:
 		lang = t.lang
 	case nlu.ScriptLang(t.text) != "":
