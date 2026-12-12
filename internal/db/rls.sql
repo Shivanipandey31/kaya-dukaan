@@ -12,7 +12,9 @@ BEGIN
         EXECUTE format('GRANT USAGE ON SCHEMA %I TO %I, %I', current_schema(), app, sys);
     END IF;
 
-    EXECUTE format('GRANT SELECT, UPDATE ON shops TO %I', app);
+    EXECUTE format('GRANT SELECT ON shops TO %I', app);
+    EXECUTE format('REVOKE INSERT, UPDATE, DELETE ON shops FROM %I', app);
+    EXECUTE format('GRANT UPDATE (name, owner_name, lang, onboarded, paused, paid_until, plan, admin_paused, due_warned_at) ON shops TO %I', app);
     EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON shops TO %I', sys);
     EXECUTE format('GRANT USAGE ON SEQUENCE %s TO %I', pg_get_serial_sequence('shops', 'id'), sys);
 
