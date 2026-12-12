@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"embed"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -20,6 +21,9 @@ import (
 
 	"github.com/dhananjay6561/kaya-dukaan/internal/store"
 )
+
+//go:embed admin
+var adminFiles embed.FS
 
 const (
 	adminCookie    = "kd_admin"
@@ -98,7 +102,7 @@ func (s *Server) adminPage(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	data, err := fs.ReadFile(static, "static/admin/"+name)
+	data, err := fs.ReadFile(adminFiles, "admin/"+name)
 	if err != nil {
 		http.NotFound(w, r)
 		return

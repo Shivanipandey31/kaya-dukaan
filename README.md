@@ -562,7 +562,7 @@ internal/
   groq/            Whisper and LLM client
   voice/           ElevenLabs text to speech and WhatsApp voice notes
   wa/              WhatsApp linked device
-  web/             the API, server-sent events, the dashboard (static/) and the super admin page (static/admin/)
+  web/             the API, server-sent events, the dashboard (static/) and the super admin page (admin/)
 e2e/               browser tests for the live dashboard
 docs/              screenshot and README art
 ```
