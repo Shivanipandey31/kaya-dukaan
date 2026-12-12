@@ -254,7 +254,7 @@ Index `customers_shop` on `(shop_id)`.
 | `undone_at` | `TIMESTAMPTZ` | nullable | Set by "galat hai, hata do". The row stays but no longer counts. |
 | `member_id` | `BIGINT` | FK `shop_members`, set null | Who said it: the owner (also for the dashboard) or a helper. Null for seed data and entries from before members. The dashboard gets it as `written_by`. |
 
-Index `entries_shop_customer` on `(shop_id, customer_id, created_at DESC)`.
+Index `entries_shop_customer` on `(shop_id, customer_id, created_at DESC)`, and `entries_member` on `(member_id)` so deleting a member row (a shop delete) does not scan every entry.
 
 </details>
 
@@ -375,7 +375,7 @@ Index `reminders_shop_created` on `(shop_id, created_at DESC)`.
 | `undone_at` | `TIMESTAMPTZ` | nullable | Set when undone. Undo covers `entries`, `orders` and `stock_moves` within 10 minutes. |
 | `member_id` | `BIGINT` | FK `shop_members`, set null | Who did it. A helper's undo only reaches their own actions. Shown as `written_by`. |
 
-Index `actions_shop_id` on `(shop_id, id DESC)`.
+Index `actions_shop_id` on `(shop_id, id DESC)`, and `actions_member` on `(member_id)`.
 
 </details>
 
@@ -396,7 +396,7 @@ Index `actions_shop_id` on `(shop_id, id DESC)`.
 | `created_at` | `TIMESTAMPTZ` | not null, default `now()` | |
 | `member_id` | `BIGINT` | FK `shop_members`, set null | Who sent it, or whom Kaya answered. `role` stays `owner` for anything from the shop's side; this column says which member. Follow-ups only carry on the same member's last turn. Shown as `member`. |
 
-Index `messages_shop` on `(shop_id, id DESC)`.
+Index `messages_shop` on `(shop_id, id DESC)`, and `messages_member` on `(member_id)`.
 
 </details>
 
