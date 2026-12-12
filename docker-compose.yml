@@ -42,6 +42,7 @@ services:
       GRACE_PERIOD: ${GRACE_PERIOD:-7d}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       ADMIN_SESSION_KEY: ${ADMIN_SESSION_KEY:-}
+      TRUST_PROXY: ${TRUST_PROXY:-}
     depends_on:
       db:
         condition: service_healthy
