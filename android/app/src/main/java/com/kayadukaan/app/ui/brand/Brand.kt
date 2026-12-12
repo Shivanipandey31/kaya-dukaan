@@ -16,7 +16,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
@@ -42,23 +41,28 @@ import com.kayadukaan.app.ui.theme.KayaFonts
 import kotlin.math.PI
 import kotlin.math.cos
 
-/** The brand panel of the sign-in page: deep green, a turmeric glow, and faint ruled lines. */
-fun Modifier.brandPanel(): Modifier = drawBehind {
+/**
+ * The brand panel of the sign-in page: one smooth deep-green gradient with a turmeric glow in the
+ * top corner, and faint ruled lines. [lines] says how strong the lines are at each height, from 0
+ * (top) to 1 (bottom), so a screen can keep them away from its text and the status bar.
+ */
+fun Modifier.brandPanel(lines: (Float) -> Float = { 1f }): Modifier = drawBehind {
     drawRect(KayaBrush.hero(size.width, size.height))
     drawRect(KayaBrush.glow(size.width))
-    drawRect(
-        Brush.radialGradient(
-            listOf(Color.White.copy(alpha = 0.10f), Color.Transparent),
-            center = Offset(size.width, size.height),
-            radius = size.width * 0.7f,
-        ),
-    )
     val step = 34.dp.toPx()
     var y = step
     while (y < size.height) {
-        drawLine(Color.White.copy(alpha = 0.07f), Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
+        val a = 0.06f * lines(y / size.height).coerceIn(0f, 1f)
+        if (a > 0.003f) drawLine(Color.White.copy(alpha = a), Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
         y += step
     }
+}
+
+/** 0 outside [from, to], rising to 1 and falling back smoothly inside it. */
+fun band(x: Float, from: Float, to: Float): Float {
+    if (x <= from || x >= to) return 0f
+    val t = (x - from) / (to - from)
+    return 4f * t * (1f - t)
 }
 
 private fun window(ms: Float, from: Float, to: Float) = ((ms - from) / (to - from)).coerceIn(0f, 1f)
@@ -157,14 +161,14 @@ fun VoiceScene(ms: Float, intro: Boolean, modifier: Modifier = Modifier) {
 
 private fun DrawScope.rings(t: Float, mic: Float) {
     if (t < 0f || mic <= 0f) return
-    val radii = floatArrayOf(34f, 50f, 66f)
+    val radii = floatArrayOf(30f, 40f, 50f)
     for (i in 0 until 3) {
         val local = t - i * 350f
         if (local < 0f) continue
         val p = easeOut((local % Stage.LOOP_MS) / Stage.LOOP_MS)
         drawCircle(
             color = Kaya.HaldiGlow.copy(alpha = 0.9f * (1f - p) * mic),
-            radius = radii[i] * (0.6f + 0.55f * p),
+            radius = radii[i] * (0.7f + 0.3f * p),
             center = Offset(70f, 90f),
             style = Stroke(width = 2f),
         )

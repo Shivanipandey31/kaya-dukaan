@@ -183,7 +183,7 @@ private fun Hero() {
     Column(
         Modifier
             .fillMaxWidth()
-            .brandPanel()
+            .brandPanel { y -> ((y - 0.12f) / 0.12f).coerceIn(0f, 1f) }
             .statusBarsPadding()
             .padding(horizontal = Space.l)
             .padding(top = Space.l, bottom = Space.l),
