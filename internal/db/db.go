@@ -129,11 +129,13 @@ func migrate(ctx context.Context, conn *pgxpool.Conn) error {
 // backfill fills in rows from before a column existed: an owner member for every shop with a phone
 // and no owner, and sent_at for messages sent before it was kept. It runs as the system role,
 // because row-level security hides every shop's rows from a login user that is not a superuser.
+// A filled-in owner row is the number's last shop (active_at -infinity), so a number that already
+// helps in a shop keeps going there.
 func backfill(ctx context.Context, conn *pgxpool.Conn, system string) error {
 	return pgx.BeginTxFunc(ctx, conn, pgx.TxOptions{BeginQuery: "BEGIN; SET LOCAL ROLE " + pgx.Identifier{system}.Sanitize()}, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `
-INSERT INTO shop_members (shop_id, phone, role)
-SELECT s.id, s.phone, 'owner' FROM shops s
+INSERT INTO shop_members (shop_id, phone, role, active_at)
+SELECT s.id, s.phone, 'owner', '-infinity' FROM shops s
 WHERE s.phone IS NOT NULL
   AND NOT EXISTS (SELECT 1 FROM shop_members m WHERE m.shop_id = s.id AND m.role = 'owner' AND m.removed_at IS NULL)
 ORDER BY s.id
