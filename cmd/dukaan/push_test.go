@@ -152,3 +152,65 @@ func TestTheSummaryGoesToWhatsAppAndAlsoToTheOwnersApp(t *testing.T) {
 	case <-time.After(200 * time.Millisecond):
 	}
 }
+
+func TestAFullPushQueueNeverHoldsUpTheSummaries(t *testing.T) {
+	ctx := context.Background()
+	st := store.New(dbtest.New(t))
+	if err := st.SeedDemo(ctx); err != nil {
+		t.Fatal(err)
+	}
+	demo, err := st.DemoShop(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.AttachPhone(ctx, demo.ID, "919800000001"); err != nil {
+		t.Fatal(err)
+	}
+	shop, err := st.Shop(ctx, demo.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := st.Owner(ctx, demo.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sid, err := st.CreateSession(ctx, demo.ID, owner.ID, "h1", "app", "", time.Now().Add(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SavePushToken(ctx, demo.ID, sid, "owner-phone", "android"); err != nil {
+		t.Fatal(err)
+	}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	ag := &agent.Agent{Store: st, Fallback: nlu.Rules{}, Log: log}
+	reply, err := ag.DailySummary(ctx, demo.ID, "scheduled")
+	if err != nil {
+		t.Fatal(err)
+	}
+	whatsapp := &summaryWA{}
+	srv := &web.Server{Store: st, WA: whatsapp, Log: log}
+	ph := &phones{sent: make(chan struct{}, 8)}
+	p := push.New(ph, st, log)
+	for i := int64(1); p.Notify(-i, push.HelperEntry); i++ {
+	}
+
+	start := time.Now()
+	for range 3 {
+		sendSummary(ctx, srv, p, log, *shop, reply)
+	}
+	if took := time.Since(start); took > 5*time.Second {
+		t.Fatalf("a full push queue held up the summary loop for %v", took)
+	}
+	if whatsapp.count() != 3 {
+		t.Fatalf("WhatsApp got %d summaries, want 3", whatsapp.count())
+	}
+
+	run, stop := context.WithCancel(ctx)
+	defer stop()
+	go p.Run(run)
+	select {
+	case <-ph.sent:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the summary that waited for room never reached the owner's app")
+	}
+}
