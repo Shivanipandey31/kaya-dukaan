@@ -2,19 +2,30 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
+var ErrDemoShop = errors.New("the demo shop is never billed")
+
+// updateShop runs a billing update on a shop other than the demo shop.
 func (s *Store) updateShop(ctx context.Context, shopID int64, sql string, args ...any) error {
-	tag, err := s.pool.Exec(ctx, sql, append([]any{shopID}, args...)...)
-	if err != nil {
+	tag, err := s.pool.Exec(ctx, sql+` AND NOT is_demo`, append([]any{shopID}, args...)...)
+	if err != nil || tag.RowsAffected() > 0 {
 		return err
 	}
-	if tag.RowsAffected() == 0 {
+	var demo bool
+	err = s.pool.QueryRow(ctx, `SELECT is_demo FROM shops WHERE id = $1`, shopID).Scan(&demo)
+	switch {
+	case err == nil && demo:
+		return ErrDemoShop
+	case err == nil || errors.Is(err, pgx.ErrNoRows):
 		return fmt.Errorf("shop %d not found", shopID)
 	}
-	return nil
+	return err
 }
 
 // MarkPaid extends the shop's paid time by d. Until the grace runs out it counts on from
