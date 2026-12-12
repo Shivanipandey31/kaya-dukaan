@@ -106,6 +106,9 @@ func main() {
 	ag.OnChange = srv.Notify
 	if srv.AdminPassword != "" {
 		log.Info("super admin page on /admin")
+		if n := len(srv.AdminKey); n > 0 && n < 32 {
+			log.Warn("ADMIN_SESSION_KEY is shorter than 32 bytes; use a long random value", "bytes", n)
+		}
 	} else {
 		log.Info("ADMIN_PASSWORD not set: the super admin page is off")
 	}
