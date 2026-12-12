@@ -206,3 +206,28 @@ func TestAVerifiedSignupGivesASessionOnce(t *testing.T) {
 		t.Fatal("an unknown token gave a session")
 	}
 }
+
+func TestAFailedSessionCanBeTriedAgain(t *testing.T) {
+	a := &Agent{}
+	now := time.Now()
+	st, err := a.StartSignup("9812345678", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.su.mu.Lock()
+	for _, su := range a.su.byToken {
+		su.doneAt, su.shopID, su.memberID, su.role = now, 7, 9, "owner"
+	}
+	a.su.mu.Unlock()
+	if _, first := a.SignupSession(st.Token, now); !first {
+		t.Fatal("no first session")
+	}
+	a.SignupSessionFailed(st.Token)
+	if _, first := a.SignupSession(st.Token, now); !first {
+		t.Fatal("saving failed, and the sign-up stayed used up")
+	}
+	if _, first := a.SignupSession(st.Token, now); first {
+		t.Fatal("a second session after the retry")
+	}
+	a.SignupSessionFailed("nope")
+}
