@@ -256,3 +256,17 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 CREATE INDEX IF NOT EXISTS sessions_member ON sessions (member_id) WHERE ended_at IS NULL;
 CREATE INDEX IF NOT EXISTS sessions_shop ON sessions (shop_id);
+
+CREATE TABLE IF NOT EXISTS push_tokens (
+    id          BIGSERIAL PRIMARY KEY,
+    session_id  BIGINT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    shop_id     BIGINT NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+    member_id   BIGINT NOT NULL REFERENCES shop_members(id) ON DELETE CASCADE,
+    token       TEXT NOT NULL UNIQUE,
+    platform    TEXT NOT NULL CHECK (platform IN ('android')),
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    last_seen   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS push_tokens_session ON push_tokens (session_id);
+CREATE INDEX IF NOT EXISTS push_tokens_shop ON push_tokens (shop_id);
+CREATE INDEX IF NOT EXISTS push_tokens_member ON push_tokens (member_id);
