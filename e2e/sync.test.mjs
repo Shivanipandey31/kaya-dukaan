@@ -247,6 +247,25 @@ for (const [w, h] of [[360, 740], [390, 844], [430, 932], [768, 1024], [1024, 76
   });
 }
 
+test("the selected language keeps a focus ring", async () => {
+  await freshDemo();
+  const page = await openPage();
+  await page.focus("#shopSelect");
+  let ring = null;
+  for (let i = 0; i < 40 && !ring; i++) {
+    await page.keyboard.press("Tab");
+    ring = await page.evaluate(() => {
+      const el = document.activeElement;
+      if (!el.matches('#langs [aria-checked="true"]')) return null;
+      const s = getComputedStyle(el);
+      return { visible: el.matches(":focus-visible"), style: s.outlineStyle, width: s.outlineWidth };
+    });
+  }
+  assert.ok(ring, "the selected language button is reachable with Tab");
+  assert.deepEqual(ring, { visible: true, style: "solid", width: "2px" });
+  await page.close();
+});
+
 test("a start-up error is shown on a wide screen", async () => {
   const page = await browser.newPage();
   await page.setViewport({ width: 1440, height: 900 });
