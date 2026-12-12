@@ -365,7 +365,7 @@ function renderStock(products, orders) {
 function renderReminders(list) {
   $("#remindersWrap").hidden = !list.length;
   $("#reminders").innerHTML = list
-    .map((r) => `<li><span>${esc(r.customer_name)} · ${rs(r.amount)}<br><span class="sm">${ago(r.created_at)}</span></span><span class="chip ${r.status === "sent" ? "ok" : "warn"}">${r.status === "sent" ? "sent on WhatsApp" : "ready to send"}</span></li>`)
+    .map((r) => `<li><span>${esc(r.customer_name)} · ${rs(r.amount)}<br><span class="sm">${ago(r.created_at)}</span></span><span class="chip ${r.status === "sent" ? "ok" : r.status === "expired" ? "grey" : "warn"}">${r.status === "sent" ? "sent on WhatsApp" : r.status === "expired" ? "expired" : "ready to send"}</span></li>`)
     .join("");
 }
 
