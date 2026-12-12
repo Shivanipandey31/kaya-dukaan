@@ -1,4 +1,126 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">Kaya Dukaan</string>
+    <string name="splash_tagline">Say it, it\'s in the khata</string>
+    <string name="splash_skip">Tap to skip</string>
+
+    <string name="lang_title">Choose your language</string>
+    <string name="lang_subtitle">You can change it later in Settings.</string>
+    <string name="lang_hindi" translatable="false">हिंदी</string>
+    <string name="lang_english" translatable="false">English</string>
+    <string name="lang_continue">Continue</string>
+
+    <string name="login_title">Start with WhatsApp</string>
+    <string name="login_subtitle">Verify your number with one WhatsApp message. Free, no SMS.</string>
+    <string name="login_phone_label">Mobile number</string>
+    <string name="login_phone_prefix" translatable="false">+91</string>
+    <string name="login_phone_invalid">Enter a 10-digit mobile number that starts with 6, 7, 8 or 9</string>
+    <string name="login_send">Send on WhatsApp</string>
+    <string name="login_sending">Getting your code…</string>
+    <string name="login_privacy">Only your number is used, to find your shop.</string>
+
+    <string name="waiting_title">Send the message on WhatsApp</string>
+    <string name="waiting_body">WhatsApp opens with the message typed to Kaya. Just tap Send.</string>
+    <string name="waiting_message_label">Message</string>
+    <string name="waiting_to">To Kaya: +%1$s</string>
+    <string name="waiting_checking">Waiting for your message…</string>
+    <string name="waiting_time_left">Code works for %1$s more</string>
+    <string name="waiting_offline">Can\'t reach the server. Still trying…</string>
+    <string name="waiting_open_again">Open WhatsApp again</string>
+    <string name="waiting_resend">Get a new code</string>
+    <string name="waiting_change_number">Change number</string>
+    <string name="waiting_no_whatsapp">WhatsApp is not installed. Send the message above to +%1$s from WhatsApp on any phone with this number.</string>
+    <string name="waiting_verified">Verified. Opening your khata…</string>
+    <string name="waiting_expired_title">This code has expired</string>
+    <string name="waiting_expired_body">Codes work for 10 minutes. Get a new one and send it again.</string>
+
+    <string name="error_bad_phone">That doesn\'t look like an Indian mobile number. Check it and try again.</string>
+    <string name="error_too_many">Too many codes asked for. Wait a little and try again.</string>
+    <string name="error_whatsapp_off">Kaya\'s WhatsApp is not connected right now. Try again in a few minutes.</string>
+    <string name="error_expired">The code expired. Get a new one.</string>
+    <string name="error_network">Can\'t reach the Kaya server. Check the internet and try again.</string>
+    <string name="error_server">Something went wrong on the server. Try again.</string>
+    <string name="error_logged_out">You were logged out. Please log in again.</string>
+    <string name="error_not_your_shop">This shop belongs to another account.</string>
+
+    <string name="home_settings">Settings</string>
+    <string name="home_live">Live</string>
+    <string name="home_offline">Offline</string>
+    <string name="home_new_shop">New shop</string>
+    <string name="home_sub">Speak the way you\'d tell a helper at the counter.</string>
+    <string name="home_not_onboarded">Not set up yet. Say “namaste” to begin.</string>
+    <string name="home_paused">Paused. Say “chalu karo” to resume.</string>
+    <string name="home_total">Total due</string>
+    <string name="home_today">Credit today</string>
+    <string name="home_paid">Paid today</string>
+    <plurals name="home_owe">
+        <item quantity="one">%d customer owes</item>
+        <item quantity="other">%d customers owe</item>
+    </plurals>
+    <plurals name="home_entries">
+        <item quantity="one">%d entry</item>
+        <item quantity="other">%d entries</item>
+    </plurals>
+    <plurals name="home_payments">
+        <item quantity="one">%d payment</item>
+        <item quantity="other">%d payments</item>
+    </plurals>
+    <plurals name="home_unpaid">
+        <item quantity="one">%d unpaid for 14+ days</item>
+        <item quantity="other">%d unpaid for 14+ days</item>
+    </plurals>
+    <string name="tab_khata">Khata</string>
+    <string name="tab_ledger">Ledger</string>
+    <string name="tab_chat">Kaya</string>
+    <string name="empty_customers">No customers yet. Say “Ramesh ne 200 udhaar liya” and Kaya opens the khata.</string>
+    <string name="empty_ledger">Nothing written yet.</string>
+    <string name="empty_chat">Tap the mic and speak. Kaya writes the khata, reads every amount back, and asks before anything goes to another person.</string>
+    <string name="empty_setup">Say “namaste” to set up the shop.</string>
+    <string name="chip_credit">credit</string>
+    <string name="chip_paid">paid</string>
+    <string name="chip_overdue">14+ days</string>
+    <string name="balance_clear">clear</string>
+    <string name="balance_advance">%1$s advance</string>
+    <string name="due">due</string>
+    <string name="entry_undone">undone</string>
+    <string name="via_whatsapp">WhatsApp</string>
+    <string name="kaya_name">Kaya</string>
+    <string name="customer_no_entries">No recent entries.</string>
+
+    <string name="input_hint">Type an entry, like “Ramesh 200 udhaar”</string>
+    <string name="input_send">Send</string>
+    <string name="mic_start">Tap to speak</string>
+    <string name="mic_stop">Listening… tap to send</string>
+    <string name="mic_busy">Kaya is writing…</string>
+    <string name="mic_permission">Kaya needs the microphone to hear entries.</string>
+    <string name="mic_unavailable">Voice typing isn\'t available on this phone. Type the entry instead.</string>
+    <string name="mic_failed">Couldn\'t record. Try again.</string>
+    <string name="voice_failed">Couldn\'t understand the voice note. Try again or type it.</string>
+    <string name="voice_no_key">The server can\'t read voice notes yet. Tap the mic again to use the phone\'s voice typing.</string>
+    <string name="load_failed">Couldn\'t load the khata. Pull down to try again.</string>
+
+    <string name="settings_title">Settings</string>
+    <string name="settings_back">Back</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_account">Account</string>
+    <string name="settings_shop">Shop #%1$d</string>
+    <string name="role_owner">Owner</string>
+    <string name="role_helper">Helper</string>
+    <string name="settings_devices">Logged-in devices</string>
+    <string name="settings_devices_mock">Shows only this phone until device sign-in reaches the server.</string>
+    <string name="settings_this_device">This device</string>
+    <string name="settings_device_app">App</string>
+    <string name="settings_device_web">Browser</string>
+    <string name="settings_last_seen">Last active %1$s</string>
+    <string name="settings_remove_device">Log out this device</string>
+    <string name="settings_devices_failed">Couldn\'t load the devices.</string>
+    <string name="settings_logout">Log out</string>
+    <string name="settings_logout_confirm">Log out of Kaya on this phone?</string>
+    <string name="settings_cancel">Cancel</string>
+    <string name="settings_server">Server URL</string>
+    <string name="settings_server_note">Debug builds only. Emulator: http://10.0.2.2:3000. A real phone: http://&lt;your computer\'s LAN IP&gt;:3000.</string>
+    <string name="settings_server_save">Save</string>
+    <string name="settings_server_saved">Server saved</string>
+    <string name="settings_server_invalid">Enter a URL that starts with http:// or https://</string>
+    <string name="settings_version">Version %1$s</string>
 </resources>
