@@ -262,6 +262,43 @@ test("hindi replies and buttons are in Devanagari, and out of stock is said plai
   await page.close();
 });
 
+function silentWav(samples = 800) {
+  const b = Buffer.alloc(44 + samples * 2);
+  b.write("RIFF", 0);
+  b.writeUInt32LE(36 + samples * 2, 4);
+  b.write("WAVEfmt ", 8);
+  b.writeUInt32LE(16, 16);
+  b.writeUInt16LE(1, 20);
+  b.writeUInt16LE(1, 22);
+  b.writeUInt32LE(8000, 24);
+  b.writeUInt32LE(16000, 28);
+  b.writeUInt16LE(2, 32);
+  b.writeUInt16LE(16, 34);
+  b.write("data", 36);
+  b.writeUInt32LE(samples * 2, 40);
+  return b;
+}
+
+test("a voice note plays back from its own shop's audio route", async () => {
+  const id = await freshDemo();
+  const page = await openPage();
+  const form = new FormData();
+  form.append("text", "Sharma ji ka kitna baaki hai?");
+  form.append("audio", new Blob([silentWav()], { type: "audio/wav" }), "note.wav");
+  await fetch(`${BASE}/api/shops/${id}/say`, { method: "POST", body: form });
+  const { messages } = await api(`/api/shops/${id}/state`);
+  const audio = messages.findLast((m) => m.audio_id).audio_id;
+  const play = `#chat [data-audio="${audio}"]`;
+  await page.waitForSelector(play, { timeout: WAIT });
+  const [res] = await Promise.all([
+    page.waitForResponse((r) => r.url() === `${BASE}/api/shops/${id}/audio/${audio}`, { timeout: WAIT }),
+    page.click(play),
+  ]);
+  assert.equal(res.status(), 200);
+  assert.equal(res.headers()["content-type"], "audio/wav");
+  await page.close();
+});
+
 test("nothing errored in any page", () => {
   assert.deepEqual(errors, []);
 });
