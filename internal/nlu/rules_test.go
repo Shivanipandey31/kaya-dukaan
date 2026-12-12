@@ -80,7 +80,7 @@ func TestYesNoAndOnboarding(t *testing.T) {
 			t.Errorf("%q: got %s", text, in.Type)
 		}
 	}
-	ob := Context{Onboarding: true}
+	ob := Context{Onboarding: SetupShop}
 	in, _ := Rules{}.Parse(context.Background(), "Meri dukaan ka naam Shree Ganesh Kirana hai, bhasha Hindi", "", ob)
 	if in.ShopName != "Shree Ganesh Kirana" || in.Lang != "hi" {
 		t.Errorf("onboarding: %+v", in)

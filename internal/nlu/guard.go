@@ -83,6 +83,7 @@ func Sanitize(in *Intent) {
 	in.Items = cleanField(in.Items, 80)
 	in.Unit = cleanField(in.Unit, 15)
 	in.ShopName = cleanField(in.ShopName, 60)
+	in.OwnerName = cleanField(in.OwnerName, 40)
 	in.AmountSaid = cleanField(in.AmountSaid, 40)
 	if len(in.Lang) != 2 {
 		in.Lang = ""

@@ -19,7 +19,7 @@ func (r *rig) shopWithRamesh(phone string, owes int64) (*rig, int64) {
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	if err := r.st.FinishOnboarding(ctx, sh.ID, "Shop "+phone, "hi"); err != nil {
+	if err := r.st.FinishOnboarding(ctx, sh.ID, "Shop "+phone, "", "hi"); err != nil {
 		r.t.Fatal(err)
 	}
 	id, err := r.st.CreateCustomer(ctx, sh.ID, "Ramesh", []string{"ramesh"})

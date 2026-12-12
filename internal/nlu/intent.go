@@ -28,6 +28,14 @@ const (
 	Onboard   = "onboard"
 )
 
+// Where a new shop is in setup: Kaya has not spoken yet, or has asked for the shop's name, or for
+// what to call the owner.
+const (
+	SetupStart = "start"
+	SetupShop  = "shop_name"
+	SetupOwner = "owner_name"
+)
+
 type Intent struct {
 	Type       string  `json:"intent"`
 	Customer   string  `json:"customer,omitempty"`
@@ -40,6 +48,7 @@ type Intent struct {
 	Lang       string  `json:"lang,omitempty"`
 	Confidence float64 `json:"confidence"`
 	ShopName   string  `json:"shop_name,omitempty"`
+	OwnerName  string  `json:"owner_name,omitempty"`
 	Choice     int     `json:"choice,omitempty"`
 	Known      string  `json:"customer_known,omitempty"`
 	Reply      string  `json:"reply,omitempty"`
@@ -53,7 +62,7 @@ type Context struct {
 	Products     []Candidate
 	Distributors []string
 	Asking       string // the question Kaya is waiting on, if any
-	Onboarding   bool
+	Onboarding   string // the setup question Kaya asked a new shop: SetupShop or SetupOwner
 	// The previous turn, for follow-ups like "aur cheeni?" or "aur Sharma ji ka?".
 	PrevIntent   string
 	PrevProduct  string
@@ -68,21 +77,8 @@ type Parser interface {
 
 // DetectLang guesses the language from script and common Hindi words.
 func DetectLang(text string) string {
-	for _, r := range text {
-		switch {
-		case r >= 0x0900 && r <= 0x097F:
-			return "hi"
-		case r >= 0x0C80 && r <= 0x0CFF:
-			return "kn"
-		case r >= 0x0B80 && r <= 0x0BFF:
-			return "ta"
-		case r >= 0x0C00 && r <= 0x0C7F:
-			return "te"
-		case r >= 0x0980 && r <= 0x09FF:
-			return "bn"
-		case r >= 0x0A80 && r <= 0x0AFF:
-			return "gu"
-		}
+	if l := ScriptLang(text); l != "" {
+		return l
 	}
 	hindi, english := 0, 0
 	for _, t := range Tokens(text) {
@@ -99,6 +95,47 @@ func DetectLang(text string) string {
 		return "hi"
 	case english > 0:
 		return "en"
+	}
+	return ""
+}
+
+var englishWords = map[string]bool{"i": true, "im": true, "you": true, "can": true, "call": true, "called": true, "me": true, "this": true, "here": true, "it": true, "its": true, "am": true, "are": true, "hello": true, "hi": true}
+
+// EnglishSentence reports a clearly English sentence ("My shop is called Balaji Stores"), not a bare
+// name: at least two English words, no Hindi ones, in Roman script.
+func EnglishSentence(text string) bool {
+	if ScriptLang(text) != "" {
+		return false
+	}
+	n := 0
+	for _, t := range Tokens(text) {
+		if hindiMarkers[Canon(t)] {
+			return false
+		}
+		if englishMarkers[t] || englishWords[t] {
+			n++
+		}
+	}
+	return n >= 2
+}
+
+// ScriptLang names the language of an Indian script in the text, or "" for Roman text.
+func ScriptLang(text string) string {
+	for _, r := range text {
+		switch {
+		case r >= 0x0900 && r <= 0x097F:
+			return "hi"
+		case r >= 0x0C80 && r <= 0x0CFF:
+			return "kn"
+		case r >= 0x0B80 && r <= 0x0BFF:
+			return "ta"
+		case r >= 0x0C00 && r <= 0x0C7F:
+			return "te"
+		case r >= 0x0980 && r <= 0x09FF:
+			return "bn"
+		case r >= 0x0A80 && r <= 0x0AFF:
+			return "gu"
+		}
 	}
 	return ""
 }
