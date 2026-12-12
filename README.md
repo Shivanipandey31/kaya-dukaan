@@ -436,6 +436,17 @@ Index `messages_shop` on `(shop_id, id DESC)`.
 
 </details>
 
+### Keeping shops apart
+
+- `shops.id` is the only shop key. Every other table has its own `BIGSERIAL` id plus a `shop_id` foreign key with `ON DELETE CASCADE`.
+- Ids are global, not per shop, so every query filters by `shop_id`, and a link to another row (a customer, a product, a voice note) is only written when that row belongs to the same shop. This is done in the store, see [`internal/store/store.go`](internal/store/store.go).
+- `pending` uses `shop_id` as its primary key, so a shop has at most one open question.
+
+Known follow-ups:
+
+- **Composite foreign keys** on `(shop_id, id)`, so Postgres itself refuses a link between rows of different shops.
+- **`shop_id` indexes** on `customers`, `audio`, `distributors`, `products`, `orders`, `stock_moves`, `reminders` and `actions`. Today only `entries` and `messages` have one.
+
 ## 🔑 Works with no keys, gets better with keys
 
 Each layer has a working default and an upgrade. The strip at the top of the dashboard shows which one is in use.
