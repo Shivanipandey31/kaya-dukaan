@@ -141,10 +141,14 @@ func (a *Agent) StartSignup(phone string, now time.Time) (*SignupStart, error) {
 	return a.StartSignupIn(phone, "", now)
 }
 
-// StartSignupIn is StartSignup with the language the app was set to, "hi" or "en", which a new
-// shop then starts in. Anything else leaves the shop's language to setup.
+// signupLangs are the languages the app and the website offer. Kaya's own lines are written in
+// Hindi and English; Kannada and Tamil replies are translated, and are Hindi without a translator.
+var signupLangs = map[string]bool{"hi": true, "en": true, "kn": true, "ta": true}
+
+// StartSignupIn is StartSignup with the language the app was set to, which a new shop then starts
+// in. Anything not in signupLangs leaves the shop's language to setup.
 func (a *Agent) StartSignupIn(phone, lang string, now time.Time) (*SignupStart, error) {
-	if lang != "hi" && lang != "en" {
+	if !signupLangs[lang] {
 		lang = ""
 	}
 	p, ok := SignupPhone(phone)
