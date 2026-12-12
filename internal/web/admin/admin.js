@@ -369,8 +369,12 @@ $("#loginForm").addEventListener("submit", async (e) => {
 });
 
 $("#logout").addEventListener("click", async () => {
-  await api("/api/admin/logout", "POST").catch(() => {});
+  let note = "";
+  await api("/api/admin/logout", "POST").catch((err) => {
+    if (err.code === "logout_not_saved") note = "Logout not saved: sessions end now but may come back after a restart.";
+  });
   showLogin();
+  $("#loginError").textContent = note;
 });
 
 for (const b of document.querySelectorAll("[data-sort]")) {
