@@ -128,7 +128,7 @@ async function boot() {
   S.shopId = S.me ? S.me.shop_id : S.shops.some((s) => s.id === remembered) ? remembered : demo ? demo.id : S.shops[0]?.id;
   $("#shopSelect").value = String(S.shopId);
   await loadState(true);
-  if (needsLink()) showTab("whatsapp");
+  if (needsLink() && S.cfg.login !== "required") showTab("whatsapp");
   listen();
   bindMic();
   bindUI();
@@ -293,7 +293,8 @@ function renderStatus() {
     `<div class="hint">${full ? "All keys set." : "Everything works without keys. Add GROQ_API_KEY and ELEVENLABS_API_KEY in .env for Whisper, the LLM and a natural voice."}</div>`;
   const led = $("#tabWa");
   led.className = "led " + (!wa.enabled ? "off" : linked ? "" : "wait");
-  $("#waBanner").hidden = !(wa.enabled && !linked);
+  // With login required only the super admin links Kaya's number, so shops get no QR banner.
+  $("#waBanner").hidden = !(wa.enabled && !linked) || S.cfg.login === "required";
 }
 
 function render(first) {
