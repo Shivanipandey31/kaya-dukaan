@@ -15,10 +15,10 @@ import (
 
 const (
 	emailCodeLife        = 10 * time.Minute
-	emailCodeTries       = 20 // per code, from everyone, so guessing from many places stays bounded
+	emailCodeTries       = 10 // wrong codes for one email in an hour, from everyone, so guessing stays bounded
 	emailWrongPerAsker   = 5  // wrong codes one client may type for one email in an hour
 	emailCodesPerHour    = 10 // per email, from everyone
-	emailCodesPerAsker   = 3  // per email, from one client
+	emailCodesPerAsker   = 2  // per email, from one client; fewer than the live codes checked
 	emailStartsPerClient = 10
 	emailTriesPerClient  = 30
 	emailResendAfter     = 60
@@ -91,24 +91,34 @@ func (s *Server) sendCode(w http.ResponseWriter, r *http.Request, email, purpose
 		return
 	}
 	asker := purpose + " " + email + " " + client
-	if !s.emailAskers.takeUpTo(asker, now, emailCodesPerAsker) {
+	asked := s.emailAskers.takeUpTo(asker, now, emailCodesPerAsker)
+	// Only a code that went out counts against the client's limits.
+	sent := false
+	defer func() {
+		if !sent {
+			s.emailStarts.giveBack(client)
+			if asked {
+				s.emailAskers.giveBack(asker)
+			}
+		}
+	}()
+	if !asked {
 		fail(w, http.StatusTooManyRequests, "too_many", store.ErrTooManyCodes.Error())
 		return
 	}
 	if s.MailPerDay > 0 {
-		sent, err := s.Store.EmailCodesSince(r.Context(), now.Add(-24*time.Hour))
+		today, err := s.Store.EmailCodesSince(r.Context(), now.Add(-24*time.Hour))
 		if err != nil {
 			fail(w, http.StatusInternalServerError, "db", err.Error())
 			return
 		}
-		if sent >= s.MailPerDay {
-			s.emailAskers.giveBack(asker)
-			s.Log.Error("email codes stopped: MAIL_DAILY_LIMIT reached", "sent", sent, "limit", s.MailPerDay)
+		if today >= s.MailPerDay {
+			s.Log.Error("email codes stopped: MAIL_DAILY_LIMIT reached", "sent", today, "limit", s.MailPerDay)
 			fail(w, http.StatusServiceUnavailable, "mail_busy", "no more email codes can be sent today, try WhatsApp or try again later")
 			return
 		}
-		if sent >= s.MailPerDay*4/5 {
-			s.Log.Warn("email codes are close to MAIL_DAILY_LIMIT", "sent", sent, "limit", s.MailPerDay)
+		if today >= s.MailPerDay*4/5 {
+			s.Log.Warn("email codes are close to MAIL_DAILY_LIMIT", "sent", today, "limit", s.MailPerDay)
 		}
 	}
 	id, code, err := s.Store.NewEmailCode(r.Context(), email, purpose, memberID, now, emailCodeLife, emailCodesPerHour)
@@ -124,13 +134,13 @@ func (s *Server) sendCode(w http.ResponseWriter, r *http.Request, email, purpose
 	defer cancel()
 	if err := s.Mail.Send(ctx, mail.Code(email, code, purpose == store.PurposeAdd)); err != nil {
 		s.Log.Error("email code not sent", "err", err)
-		s.emailAskers.giveBack(asker)
 		if err := s.Store.DropEmailCode(context.WithoutCancel(r.Context()), id); err != nil {
 			s.Log.Error("drop unsent email code", "err", err)
 		}
 		fail(w, http.StatusBadGateway, "mail_failed", "the email could not be sent, try again in a minute")
 		return
 	}
+	sent = true
 	// A new code gives this client its wrong tries for the email back.
 	s.emailWrong.forget(asker)
 	writeJSON(w, http.StatusOK, map[string]any{"sent": true, "email": email, "expires_at": now.Add(emailCodeLife), "resend_after": emailResendAfter})
@@ -151,22 +161,27 @@ func (s *Server) useCode(w http.ResponseWriter, r *http.Request, email, purpose 
 	now := time.Now()
 	client := loginKey(s.clientAddr(r))
 	asker := purpose + " " + email + " " + client
-	if s.emailTries.used(client, now) >= emailTriesPerClient {
+	// Each try is counted before it is checked, in one step, so tries sent at once cannot all
+	// slip under the limits; tries that turn out not to be wrong are given back.
+	if !s.emailTries.takeUpTo(client, now, emailTriesPerClient) {
 		fail(w, http.StatusTooManyRequests, "too_many", "too many tries from here, try again later")
 		return false
 	}
-	if s.emailWrong.used(asker, now) >= emailWrongPerAsker {
+	if !s.emailWrong.takeUpTo(asker, now, emailWrongPerAsker) {
+		s.emailTries.giveBack(client)
 		fail(w, http.StatusTooManyRequests, "locked", store.ErrCodeLocked.Error())
 		return false
 	}
-	_, err := s.Store.UseEmailCode(r.Context(), email, purpose, memberID, code, now, emailCodeTries)
-	if err != nil {
-		s.emailTries.takeUpTo(client, now, emailTriesPerClient)
+	emailLeft, err := s.Store.UseEmailCode(r.Context(), email, purpose, memberID, code, now, emailCodeTries)
+	if err == nil {
+		s.emailTries.giveBack(client)
+	}
+	if !errors.Is(err, store.ErrCodeWrong) {
+		s.emailWrong.giveBack(asker)
 	}
 	switch {
 	case errors.Is(err, store.ErrCodeWrong):
-		s.emailWrong.takeUpTo(asker, now, emailWrongPerAsker)
-		if left := emailWrongPerAsker - s.emailWrong.used(asker, now); left > 0 {
+		if left := min(emailWrongPerAsker-s.emailWrong.used(asker, now), emailLeft); left > 0 {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "bad_code", "message": err.Error(), "tries_left": left})
 		} else {
 			fail(w, http.StatusTooManyRequests, "locked", store.ErrCodeLocked.Error())
