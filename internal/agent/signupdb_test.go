@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 )
@@ -43,5 +44,33 @@ CREATE TRIGGER refuse_lang BEFORE UPDATE OF lang ON shops FOR EACH ROW EXECUTE F
 	}
 	if msgs, err := r.st.Messages(ctx, shop.ID, 5); err != nil || len(msgs) != 1 {
 		t.Fatalf("the welcome is not in the shop's chat: %d (err %v)", len(msgs), err)
+	}
+}
+
+func TestAShopMadeByEmailIsWelcomedLikeOneFromWhatsApp(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	for _, lang := range []string{"hi", "en"} {
+		shop, err := r.st.CreateShop(ctx, "web-email-"+lang)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := r.a.WelcomeByEmail(ctx, shop.ID, lang); err != nil {
+			t.Fatal(err)
+		}
+		msgs, err := r.st.Messages(ctx, shop.ID, 5)
+		if err != nil || len(msgs) != 1 {
+			t.Fatalf("%s: the welcome is not in the chat: %d (err %v)", lang, len(msgs), err)
+		}
+		m := msgs[0]
+		for _, want := range []string{"✅\n", "🙏", "⏱️", "\n①"} {
+			if !strings.Contains(m.Text, want) {
+				t.Errorf("%s: the shown welcome has no %q: %q", lang, want, m.Text)
+			}
+		}
+		if strings.Contains(m.Speak, "\n") {
+			t.Errorf("%s: the spoken welcome keeps line breaks: %q", lang, m.Speak)
+		}
+		checkSpeakable(t, &Reply{Text: m.Text, Speak: m.Speak})
 	}
 }
