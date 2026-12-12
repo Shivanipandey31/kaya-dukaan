@@ -308,6 +308,7 @@ code { font-size: 13px; background: var(--raised); padding: 1px 6px; border-radi
   .wa-banner { grid-area: wa; padding: 12px 32px; }
   .panel { grid-area: panel; min-height: 0; padding: 0 32px 24px; }
   .panel-title { display: block; padding: 20px 0 0; }
+  .panel > * { max-width: 880px; }
   .talk { grid-area: talk; height: 100vh; min-height: 0; border: 0; border-left: 1px solid var(--border); border-radius: 0; }
   .talk-head { gap: 12px; }
 }
