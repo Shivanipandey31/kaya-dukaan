@@ -4,12 +4,14 @@ import (
 	"context"
 	"crypto/sha256"
 	_ "embed"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -82,6 +84,10 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 }
 
 func rolesErr(app, system, user string, err error) error {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Detail+pgErr.Hint != "" {
+		err = fmt.Errorf("%w: %s", err, strings.TrimSpace(pgErr.Detail+" "+pgErr.Hint))
+	}
 	return fmt.Errorf("row-level security needs the roles %[1]s and %[2]s, and %[3]s must be "+
 		"a member of both: give %[3]s CREATEROLE, or have a superuser run "+
 		"CREATE ROLE %[1]s NOLOGIN; CREATE ROLE %[2]s NOLOGIN; GRANT %[1]s, %[2]s TO %[3]s WITH INHERIT FALSE: %[4]w", app, system, user, err)
