@@ -28,8 +28,10 @@ const (
 	Onboard   = "onboard"
 )
 
-// The setup questions Kaya asks a new shop, one at a time.
+// Where a new shop is in setup: Kaya has not spoken yet, or has asked for the shop's name, or for
+// what to call the owner.
 const (
+	SetupStart = "start"
 	SetupShop  = "shop_name"
 	SetupOwner = "owner_name"
 )

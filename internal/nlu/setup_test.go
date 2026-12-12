@@ -20,7 +20,7 @@ func TestSetupShopName(t *testing.T) {
 		"Shree Ganesh Kirana":                   "Shree Ganesh Kirana",
 		"meri dukaan ka naam Balaji Stores hai": "Balaji Stores",
 		"My shop is called Gupta General Store": "Gupta General Store",
-		"श्री गणेश किराना":                      "Shree Ganesh Kiraanaa",
+		"श्री गणेश किराना":                      "श्री गणेश किराना",
 		"English mein baat karo":                "",
 		"namaste":                               "",
 	} {
