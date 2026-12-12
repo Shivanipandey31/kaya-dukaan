@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -43,6 +44,9 @@ type Writer struct {
 
 // MaskPhone shows a number as 98xxxx12: enough to tell helpers apart, not enough to call them.
 func MaskPhone(phone string) string {
+	if strings.HasPrefix(phone, "web-") {
+		return ""
+	}
 	var d []byte
 	for i := 0; i < len(phone); i++ {
 		if phone[i] >= '0' && phone[i] <= '9' {
