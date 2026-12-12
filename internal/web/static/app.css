@@ -284,7 +284,8 @@ code { font-size: 13px; background: var(--raised); padding: 1px 6px; border-radi
     grid-template-rows: auto auto minmax(0, 1fr) auto;
     grid-template-areas: "brand stats talk" "nav wa talk" "nav panel talk" "foot panel talk";
   }
-  body.booting { opacity: 0; }
+  .booting .talk, .booting .board > * { opacity: 0; }
+  .talk, .board > * { transition: opacity .2s ease; }
   .top, .layout, .board { display: contents; }
   .brand { grid-area: brand; flex-direction: column; align-items: stretch; gap: 16px; padding: 20px 16px 12px; }
   .brand select { max-width: none; width: 100%; }
