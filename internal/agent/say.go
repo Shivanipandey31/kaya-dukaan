@@ -108,6 +108,8 @@ var (
 	lCodeWait      = line{"Bahut galat code aaye. Thodi der baad koshish kijiye.", "बहुत गलत कोड आए। थोड़ी देर बाद कोशिश कीजिए।", "Too many wrong codes. Please try again later."}
 	lSignupBadCode = line{"Ye code app mein dikhe code se match nahi karta. App wala code hi bhejiye.", "ये कोड ऐप में दिखे कोड से मैच नहीं करता। ऐप वाला कोड ही भेजिए।", "That code doesn't match the one in the app. Please send the code shown there."}
 	lSignedIn      = line{"Number verify ho gaya, aap login ho gaye. App mein wapas jaiye.", "नंबर वेरिफ़ाई हो गया, आप लॉगिन हो गए। ऐप में वापस जाइए।", "Your number is verified and you're signed in. Go back to the app."}
+	lNotSignedUp   = line{"Namaste! Kaya Dukaan sirf registered dukaanon ke liye hai. Judne ke liye Kaya app se sign up kijiye.", "नमस्ते! काया दुकान सिर्फ़ रजिस्टर्ड दुकानों के लिए है। जुड़ने के लिए काया ऐप से साइन अप कीजिए।", "Namaste! Kaya Dukaan is only for registered shops. To join, please sign up in the Kaya app."}
+	lSignupAt      = line{"Yahan se: %s", "यहाँ से: %s", "Here: %s"}
 	lNoHelpers     = line{"Abhi koi helper nahi hai. Jodne ke liye 'Helper add karo' boliye.", "अभी कोई हेल्पर नहीं है। जोड़ने के लिए 'हेल्पर ऐड करो' बोलिए।", "You have no helpers yet. Say 'add a helper' to add one."}
 	lHelpers       = line{"Aapke helper: %s.", "आपके हेल्पर: %s।", "Your helpers: %s."}
 	lHelperJoined  = line{"%s ab aapki dukaan mein helper hai.", "%s अब आपकी दुकान में हेल्पर है।", "%s is now a helper in your shop."}

@@ -25,6 +25,7 @@ const (
 	signupStarts  = 3
 	signupStartIn = time.Hour
 	signupMax     = 10000
+	strangerEvery = 24 * time.Hour
 )
 
 var (
@@ -62,10 +63,11 @@ type signup struct {
 // signups is kept in memory: a code lives ten minutes, so a restart costs at most one more tap,
 // and a number that never sends its code leaves nothing in the database.
 type signups struct {
-	mu      sync.Mutex
-	byToken map[string]*signup
-	byPhone map[string]string
-	starts  map[string][]time.Time
+	mu        sync.Mutex
+	byToken   map[string]*signup
+	byPhone   map[string]string
+	starts    map[string][]time.Time
+	strangers map[string]time.Time
 }
 
 func hashOf(s string) string {
@@ -94,7 +96,7 @@ func SignupPhone(s string) (string, bool) {
 
 func (s *signups) init() {
 	if s.byToken == nil {
-		s.byToken, s.byPhone, s.starts = map[string]*signup{}, map[string]string{}, map[string][]time.Time{}
+		s.byToken, s.byPhone, s.starts, s.strangers = map[string]*signup{}, map[string]string{}, map[string][]time.Time{}, map[string]time.Time{}
 	}
 }
 
@@ -118,6 +120,11 @@ func (s *signups) sweep(now time.Time) {
 			delete(s.starts, p)
 		} else {
 			s.starts[p] = kept
+		}
+	}
+	for p, t := range s.strangers {
+		if now.Sub(t) >= strangerEvery {
+			delete(s.strangers, p)
 		}
 	}
 }
@@ -264,4 +271,30 @@ func (a *Agent) VerifySignup(ctx context.Context, phone, text string, shop *stor
 	}
 	a.changed(shop.ID)
 	return r, true, nil
+}
+
+// Stranger answers a number that belongs to no shop: where to sign up, once a day. nil means stay
+// quiet. Nothing about the number is written down.
+func (a *Agent) Stranger(phone, text string, now time.Time) *Reply {
+	s := &a.su
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.init()
+	s.sweep(now)
+	if _, ok := s.strangers[phone]; ok {
+		return nil
+	}
+	if len(s.strangers) >= signupMax {
+		return nil
+	}
+	s.strangers[phone] = now
+	lang := "hi"
+	if nlu.DetectLang(text) == "en" {
+		lang = "en"
+	}
+	l := lNotSignedUp
+	if a.SignupURL != "" {
+		l = l.join(lSignupAt.f(a.SignupURL))
+	}
+	return say(l, lang).with("not_signed_up", nil)
 }
