@@ -204,8 +204,8 @@ func TestASuspendedShopOnlyGetsTheOffLine(t *testing.T) {
 	r.expectExactly("galat hai, hata do", suspendedText)
 	rep, err := r.a.Handle(ctx, r.shop, Input{Text: "please turn the service back on", Lang: "en", STTConfidence: -1, Source: "test"})
 	r.must(err)
-	if rep.Text != "Service is off right now. Please contact the admin to turn it back on." {
-		t.Fatalf("English suspended reply %q", rep.Text)
+	if rep.Text != "Service is off right now. Please contact the admin to turn it back on." || rep.Speak != "" {
+		t.Fatalf("English suspended reply %q speaking %q, want nothing to speak", rep.Text, rep.Speak)
 	}
 
 	cust, err := r.st.Customers(ctx, r.shop)
