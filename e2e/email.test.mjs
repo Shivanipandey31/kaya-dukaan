@@ -100,10 +100,17 @@ test("the owner adds an email from the menu and signs in with it elsewhere", { s
   await page.click("#emailPop form button");
   await page.waitForSelector("#addEmailCode", { timeout: WAIT });
   knownCode(added);
+  await page.type("#addEmailCode", "000000");
+  await page.click("#emailPop form button");
+  await page.waitForSelector("#emailPop .msg:not([hidden])", { timeout: WAIT });
+  assert.match(await page.$eval("#emailPop .msg", (e) => e.textContent), /wrong\. 4 tries left/);
   await page.type("#addEmailCode", CODE);
   await page.click("#emailPop form button");
   await page.waitForFunction(() => document.querySelector("#emailPop").hidden, { timeout: WAIT });
   assert.equal((await page.evaluate(() => fetch("/api/me").then((r) => r.json()))).email, added);
+  assert.equal(await page.$eval("#emailItem", (e) => e.textContent), "Change email");
+  await page.evaluate(() => { S.me.email = ""; applyLogin(); });
+  assert.equal(await page.$eval("#emailItem", (e) => e.textContent), "Add email");
   await page.browserContext().close();
 
   const other = await signInPage(1280);
