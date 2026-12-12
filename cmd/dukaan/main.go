@@ -196,14 +196,22 @@ func applyDemoPhones(ctx context.Context, st *store.Store, demoID int64, log *sl
 }
 
 // handleWhatsApp answers one message to the Kaya number. The sender's number finds their shop and
-// whether they are its owner or a helper; a number no shop knows sends a helper code or starts a shop.
+// whether they are its owner or a helper. A number no shop knows can only send its sign-up code from
+// the app or a helper code; anything else gets where to sign up, and nothing is saved.
 func handleWhatsApp(ctx context.Context, srv *web.Server, ag *agent.Agent, st *store.Store, owner string, in wa.Incoming) (*wa.Outgoing, error) {
 	shop, member, err := st.MemberByPhone(ctx, in.Phone)
 	if err != nil {
 		return nil, err
 	}
 	if len(in.Audio) == 0 {
-		r, handled, err := ag.Join(ctx, in.Phone, in.Text, shop != nil)
+		r, handled, err := ag.VerifySignup(ctx, in.Phone, in.Text, shop)
+		if err != nil {
+			return nil, err
+		}
+		if handled {
+			return &wa.Outgoing{Text: r.Text}, nil
+		}
+		r, handled, err = ag.Join(ctx, in.Phone, in.Text, shop != nil)
 		if err != nil {
 			return nil, err
 		}
@@ -212,20 +220,21 @@ func handleWhatsApp(ctx context.Context, srv *web.Server, ag *agent.Agent, st *s
 		}
 	}
 	if shop == nil {
-		if owner != "" && in.Phone == owner {
-			var demo *store.Shop
-			if demo, err = st.DemoShop(ctx); err != nil || demo == nil {
-				return nil, fmt.Errorf("demo shop: %w", err)
+		if owner == "" || in.Phone != owner {
+			if r := ag.Stranger(in.Phone, in.Text, time.Now()); r != nil {
+				return &wa.Outgoing{Text: r.Text}, nil
 			}
-			err = st.AttachPhone(ctx, demo.ID, owner)
-		} else {
-			_, err = st.CreateShop(ctx, in.Phone)
+			return nil, nil
 		}
-		if err != nil {
+		demo, err := st.DemoShop(ctx)
+		if err != nil || demo == nil {
+			return nil, fmt.Errorf("demo shop: %w", err)
+		}
+		if err := st.AttachPhone(ctx, demo.ID, owner); err != nil {
 			return nil, err
 		}
 		if shop, member, err = st.MemberByPhone(ctx, in.Phone); err != nil || shop == nil {
-			return nil, fmt.Errorf("new shop for %s not found: %w", store.MaskPhone(in.Phone), err)
+			return nil, fmt.Errorf("demo shop for %s not found: %w", store.MaskPhone(in.Phone), err)
 		}
 	}
 	said := in.Text
