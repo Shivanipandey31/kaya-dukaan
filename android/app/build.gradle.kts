@@ -5,6 +5,12 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+// Firebase reads app/google-services.json, a secret kept out of git. Without it the app builds and
+// runs as before, with push notifications off.
+if (file("google-services.json").exists()) {
+    apply(plugin = libs.plugins.google.services.get().pluginId)
+}
+
 val serverUrl = providers.gradleProperty("kaya.serverUrl").getOrElse("http://10.0.2.2:3000")
 val sessionsApi = providers.gradleProperty("kaya.sessionsApi").getOrElse("false").toBoolean()
 
@@ -75,6 +81,8 @@ dependencies {
     implementation(libs.retrofit.kotlinx.serialization)
     implementation(libs.okhttp)
     implementation(libs.okhttp.sse)
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.messaging)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
