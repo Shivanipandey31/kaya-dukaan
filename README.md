@@ -242,7 +242,7 @@ erDiagram
     }
 ```
 
-Amounts are whole rupees (`BIGINT`, no paise). Every `shop_id` is `NOT NULL` with `ON DELETE CASCADE`, so deleting a shop deletes everything it owns. Open a table to see its columns.
+Amounts are whole rupees (`BIGINT`, no paise). Every `shop_id` is `NOT NULL` with `ON DELETE CASCADE`, so deleting a shop deletes everything it owns. When WhatsApp is on, the WhatsApp library also keeps its linked-device session in its own `whatsmeow_*` tables in the same database; those are not part of this schema. Open a table to see its columns.
 
 <details>
 <summary><b>shops</b>: one row per shop</summary>
