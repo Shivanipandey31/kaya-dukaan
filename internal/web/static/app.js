@@ -877,6 +877,16 @@ function bindUI() {
   const orient = () => $("#tabs").setAttribute("aria-orientation", wide.matches ? "vertical" : "horizontal");
   orient();
   wide.addEventListener("change", orient);
+  $("#tabs").addEventListener("keydown", (e) => {
+    const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+    const tabs = [...document.querySelectorAll("#tabs [role=tab]")];
+    const i = tabs.indexOf(document.activeElement);
+    if (!step || i < 0) return;
+    e.preventDefault();
+    const next = tabs[(i + step + tabs.length) % tabs.length];
+    next.focus();
+    showTab(next.dataset.tab);
+  });
   $("#shopSelect").addEventListener("change", (e) => switchShop(Number(e.target.value)));
   $("#statusBtn").addEventListener("click", (e) => { e.stopPropagation(); togglePop("#statusPop", "#statusBtn"); });
   $("#waBanner").addEventListener("click", () => showTab("whatsapp"));
