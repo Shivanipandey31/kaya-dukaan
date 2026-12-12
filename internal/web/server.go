@@ -399,7 +399,7 @@ func (s *Server) summary(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if s.offLine(r.Context(), w, id, agent.Input{Source: "web"}) {
+	if s.offLine(r.Context(), w, id, agent.Input{Source: "scheduled"}) {
 		return
 	}
 	reply, err := s.Agent.DailySummary(r.Context(), id, "scheduled")
