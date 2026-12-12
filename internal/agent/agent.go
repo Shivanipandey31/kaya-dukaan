@@ -908,6 +908,9 @@ func (t *turn) placeOrders(ctx context.Context, orders []pendingOrder) (*Reply, 
 	for _, did := range distOrder {
 		list := byDist[did]
 		dist := t.data.distributor(&did)
+		if dist == nil {
+			return nil, store.ErrNotFound
+		}
 		var lines []string
 		for _, o := range list {
 			lines = append(lines, fmt.Sprintf("• %s: %d %s", o.Product, o.Qty, o.Unit))
@@ -1021,6 +1024,9 @@ func (t *turn) remind(ctx context.Context) (*Reply, error) {
 }
 
 func (t *turn) askRemind(ctx context.Context, cust *store.Customer, call string) (*Reply, error) {
+	if cust == nil {
+		return nil, store.ErrNotFound
+	}
 	if cust.Balance <= 0 {
 		return t.say(lBalanceClear.f(call)).with("balance", nil), nil
 	}
