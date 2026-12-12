@@ -231,6 +231,9 @@ func stack(rs []*Reply) *Reply {
 		if i != last {
 			out = out.under(rs[i])
 		}
+		if !rs[i].Saved && len(rs[i].Options) > 0 {
+			out.Options = rs[i].Options
+		}
 	}
 	return out
 }
