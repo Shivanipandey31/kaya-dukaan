@@ -7,13 +7,13 @@
     <string name="lang_subtitle">இதைப் பிறகு அமைப்புகளில் மாற்றலாம்.</string>
     <string name="lang_continue">தொடரவும்</string>
 
-    <string name="login_title">WhatsApp மூலம் தொடங்குங்கள்</string>
-    <string name="login_subtitle">ஒரு WhatsApp செய்தி மூலம் உங்கள் எண்ணைச் சரிபார்க்கவும். இலவசம், SMS தேவையில்லை.</string>
-    <string name="login_phone_label">மொபைல் எண்</string>
+    <string name="login_title">உள்நுழையுங்கள் அல்லது புதிய கடையைத் திறங்கள்</string>
+    <string name="login_subtitle">உங்கள் WhatsApp எண்ணை உள்ளிடுங்கள். ஏற்கனவே கடை இருந்தால் உள்நுழைவீர்கள், இல்லையெனில் புதிய கடை உருவாகும்.</string>
+    <string name="login_phone_label">WhatsApp எண்</string>
     <string name="login_phone_invalid">6, 7, 8 அல்லது 9-ல் தொடங்கும் 10 இலக்க மொபைல் எண்ணை உள்ளிடுங்கள்</string>
     <string name="login_send">WhatsApp-ல் அனுப்புங்கள்</string>
     <string name="login_sending">குறியீட்டைப் பெறுகிறோம்…</string>
-    <string name="login_privacy">உங்கள் கடையைக் கண்டறிய உங்கள் எண் மட்டுமே பயன்படுத்தப்படும்.</string>
+    <string name="login_privacy">நீங்கள் தினமும் பயன்படுத்தும் WhatsApp மூலமே உள்நுழைவு.</string>
 
     <string name="waiting_title">இப்போது காயாவுக்குக் குறியீட்டை அனுப்புங்கள்</string>
     <string name="waiting_body">காயாவுக்கான செய்தி தயாராக WhatsApp திறக்கும். Send அழுத்தினால் போதும்.</string>
@@ -27,6 +27,9 @@
     <string name="waiting_change_number">எண்ணை மாற்றுங்கள்</string>
     <string name="waiting_no_whatsapp">இந்த போனில் WhatsApp இல்லை. இந்த எண்ணின் WhatsApp உள்ள எந்த போனிலிருந்தும் மேலே உள்ள செய்தியை +%1$s-க்கு அனுப்புங்கள்.</string>
     <string name="waiting_verified">சரிபார்க்கப்பட்டது. உங்கள் கணக்கு திறக்கிறது…</string>
+    <string name="login_open_shop">கடையைத் திறங்கள்</string>
+    <string name="login_new_body">காயா WhatsApp-ல் உங்கள் கடையின் பெயரைக் கேட்டிருக்கிறாள். அங்கே பதில் சொல்லுங்கள், 30 வினாடிகளில் அமைப்பு முடியும்.</string>
+    <string name="login_new_title">உங்கள் கடை தயார் 🎉</string>
     <string name="waiting_expired_title">இந்தக் குறியீட்டின் நேரம் முடிந்தது</string>
     <string name="waiting_expired_body">குறியீடு 10 நிமிடங்கள் மட்டுமே செல்லும். புதியதைப் பெற்று மீண்டும் அனுப்புங்கள்.</string>
 

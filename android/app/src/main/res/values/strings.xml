@@ -12,14 +12,14 @@
     <string name="lang_tamil" translatable="false">தமிழ்</string>
     <string name="lang_continue">Continue</string>
 
-    <string name="login_title">Start with WhatsApp</string>
-    <string name="login_subtitle">Verify your number with one WhatsApp message. Free, no SMS.</string>
-    <string name="login_phone_label">Mobile number</string>
+    <string name="login_title">Sign in or open your shop</string>
+    <string name="login_subtitle">Enter your WhatsApp number. Already on Kaya? You\'ll sign in. New? Your shop is made in the same step.</string>
+    <string name="login_phone_label">WhatsApp number</string>
     <string name="login_phone_prefix" translatable="false">+91</string>
     <string name="login_phone_invalid">Enter a 10-digit mobile number that starts with 6, 7, 8 or 9</string>
     <string name="login_send">Send on WhatsApp</string>
     <string name="login_sending">Getting your code…</string>
-    <string name="login_privacy">Only your number is used, to find your shop.</string>
+    <string name="login_privacy">Sign in with the WhatsApp you already use.</string>
 
     <string name="waiting_title">Send the message on WhatsApp</string>
     <string name="waiting_body">WhatsApp opens with the message typed to Kaya. Just tap Send.</string>
@@ -33,6 +33,9 @@
     <string name="waiting_change_number">Change number</string>
     <string name="waiting_no_whatsapp">WhatsApp is not installed. Send the message above to +%1$s from WhatsApp on any phone with this number.</string>
     <string name="waiting_verified">Verified. Opening your khata…</string>
+    <string name="login_open_shop">Open my shop</string>
+    <string name="login_new_body">Kaya just asked your shop\'s name on WhatsApp. Answer there; setup takes 30 seconds.</string>
+    <string name="login_new_title">Your shop is ready 🎉</string>
     <string name="waiting_expired_title">This code has expired</string>
     <string name="waiting_expired_body">Codes work for 10 minutes. Get a new one and send it again.</string>
 

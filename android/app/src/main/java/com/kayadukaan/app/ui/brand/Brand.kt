@@ -6,6 +6,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.withFrameMillis
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -86,6 +90,22 @@ private class Stage(ms: Float, intro: Boolean) {
 
     companion object {
         const val LOOP_MS = 2400f
+    }
+}
+
+/** A clock for the looping scene; it stands still on a finished frame when animations are off. */
+@Composable
+fun rememberSceneClock(): State<Float> {
+    val context = LocalContext.current
+    return produceState(1700f) {
+        val scale = android.provider.Settings.Global.getFloat(
+            context.contentResolver,
+            android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+            1f,
+        )
+        if (scale == 0f) return@produceState
+        val start = withFrameMillis { it }
+        while (true) withFrameMillis { value = 1700f + (it - start) / scale }
     }
 }
 

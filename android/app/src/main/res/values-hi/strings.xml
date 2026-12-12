@@ -7,13 +7,13 @@
     <string name="lang_subtitle">बाद में सेटिंग्स में बदल सकते हैं।</string>
     <string name="lang_continue">आगे बढ़ें</string>
 
-    <string name="login_title">WhatsApp से शुरू करें</string>
-    <string name="login_subtitle">एक WhatsApp मैसेज से अपना नंबर पक्का करें। मुफ़्त, कोई SMS नहीं।</string>
-    <string name="login_phone_label">मोबाइल नंबर</string>
+    <string name="login_title">लॉगिन या नई दुकान खोलिए</string>
+    <string name="login_subtitle">अपना WhatsApp नंबर डालिए। पहले से दुकान है तो लॉगिन होगा, नहीं तो नई दुकान बन जाएगी।</string>
+    <string name="login_phone_label">WhatsApp नंबर</string>
     <string name="login_phone_invalid">10 अंकों का मोबाइल नंबर डालें जो 6, 7, 8 या 9 से शुरू हो</string>
     <string name="login_send">WhatsApp पर भेजें</string>
     <string name="login_sending">आपका कोड आ रहा है…</string>
-    <string name="login_privacy">आपका नंबर सिर्फ़ आपकी दुकान ढूँढने के लिए इस्तेमाल होता है।</string>
+    <string name="login_privacy">जो WhatsApp आप रोज़ चलाते हैं, उसी से लॉगिन।</string>
 
     <string name="waiting_title">WhatsApp पर मैसेज भेजें</string>
     <string name="waiting_body">WhatsApp में काया के लिए मैसेज लिखा हुआ खुलेगा। बस Send दबाइए।</string>
@@ -27,6 +27,9 @@
     <string name="waiting_change_number">नंबर बदलें</string>
     <string name="waiting_no_whatsapp">WhatsApp इंस्टॉल नहीं है। ऊपर वाला मैसेज इसी नंबर के WhatsApp से +%1$s पर भेजें।</string>
     <string name="waiting_verified">नंबर पक्का हो गया। आपका खाता खुल रहा है…</string>
+    <string name="login_open_shop">दुकान खोलिए</string>
+    <string name="login_new_body">काया ने WhatsApp पर आपकी दुकान का नाम पूछा है। वहाँ जवाब दीजिए, 30 सेकंड में सेटअप हो जाएगा।</string>
+    <string name="login_new_title">आपकी दुकान बन गई 🎉</string>
     <string name="waiting_expired_title">यह कोड पुराना हो गया</string>
     <string name="waiting_expired_body">कोड 10 मिनट चलता है। नया कोड लेकर फिर से भेजें।</string>
 

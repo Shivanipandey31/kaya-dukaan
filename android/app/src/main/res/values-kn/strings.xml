@@ -7,13 +7,13 @@
     <string name="lang_subtitle">ಇದನ್ನು ನಂತರ ಸೆಟ್ಟಿಂಗ್ಸ್‌ನಲ್ಲಿ ಬದಲಾಯಿಸಬಹುದು.</string>
     <string name="lang_continue">ಮುಂದುವರಿಸಿ</string>
 
-    <string name="login_title">WhatsApp ನಿಂದ ಶುರು ಮಾಡಿ</string>
-    <string name="login_subtitle">ಒಂದು WhatsApp ಮೆಸೇಜ್‌ನಿಂದ ನಿಮ್ಮ ನಂಬರ್ ಪರಿಶೀಲಿಸಿ. ಉಚಿತ, SMS ಬೇಕಿಲ್ಲ.</string>
-    <string name="login_phone_label">ಮೊಬೈಲ್ ನಂಬರ್</string>
+    <string name="login_title">ಲಾಗಿನ್ ಆಗಿ ಅಥವಾ ಹೊಸ ಅಂಗಡಿ ತೆರೆಯಿರಿ</string>
+    <string name="login_subtitle">ನಿಮ್ಮ WhatsApp ನಂಬರ್ ಹಾಕಿ. ಈಗಾಗಲೇ ಅಂಗಡಿ ಇದ್ದರೆ ಲಾಗಿನ್ ಆಗುತ್ತೀರಿ, ಇಲ್ಲದಿದ್ದರೆ ಹೊಸ ಅಂಗಡಿ ಆಗುತ್ತದೆ.</string>
+    <string name="login_phone_label">WhatsApp ನಂಬರ್</string>
     <string name="login_phone_invalid">6, 7, 8 ಅಥವಾ 9 ರಿಂದ ಶುರುವಾಗುವ 10 ಅಂಕಿಯ ಮೊಬೈಲ್ ನಂಬರ್ ಹಾಕಿ</string>
     <string name="login_send">WhatsApp ನಲ್ಲಿ ಕಳುಹಿಸಿ</string>
     <string name="login_sending">ಕೋಡ್ ಪಡೆಯುತ್ತಿದ್ದೇವೆ…</string>
-    <string name="login_privacy">ನಿಮ್ಮ ಅಂಗಡಿಯನ್ನು ಹುಡುಕಲು ನಿಮ್ಮ ನಂಬರ್ ಮಾತ್ರ ಬಳಸಲಾಗುತ್ತದೆ.</string>
+    <string name="login_privacy">ನೀವು ದಿನಾ ಬಳಸುವ WhatsApp ನಿಂದಲೇ ಲಾಗಿನ್.</string>
 
     <string name="waiting_title">ಈಗ ಕಾಯಾಗೆ ಕೋಡ್ ಕಳುಹಿಸಿ</string>
     <string name="waiting_body">WhatsApp ತೆರೆದು ಕಾಯಾಗೆ ಮೆಸೇಜ್ ಸಿದ್ಧವಾಗಿರುತ್ತದೆ. Send ಒತ್ತಿದರೆ ಸಾಕು.</string>
@@ -27,6 +27,9 @@
     <string name="waiting_change_number">ನಂಬರ್ ಬದಲಿಸಿ</string>
     <string name="waiting_no_whatsapp">ಈ ಫೋನ್‌ನಲ್ಲಿ WhatsApp ಇಲ್ಲ. ಈ ನಂಬರ್‌ನ WhatsApp ಇರುವ ಯಾವುದೇ ಫೋನ್‌ನಿಂದ ಮೇಲಿನ ಮೆಸೇಜ್ ಅನ್ನು +%1$s ಗೆ ಕಳುಹಿಸಿ.</string>
     <string name="waiting_verified">ಪರಿಶೀಲನೆ ಆಯಿತು. ನಿಮ್ಮ ಖಾತೆ ತೆರೆಯುತ್ತಿದೆ…</string>
+    <string name="login_open_shop">ಅಂಗಡಿ ತೆರೆಯಿರಿ</string>
+    <string name="login_new_body">ಕಾಯಾ WhatsApp ನಲ್ಲಿ ನಿಮ್ಮ ಅಂಗಡಿಯ ಹೆಸರು ಕೇಳಿದ್ದಾಳೆ. ಅಲ್ಲಿ ಉತ್ತರಿಸಿ, 30 ಸೆಕೆಂಡಿನಲ್ಲಿ ಸೆಟಪ್ ಮುಗಿಯುತ್ತದೆ.</string>
+    <string name="login_new_title">ನಿಮ್ಮ ಅಂಗಡಿ ಸಿದ್ಧ 🎉</string>
     <string name="waiting_expired_title">ಈ ಕೋಡ್‌ನ ಸಮಯ ಮುಗಿದಿದೆ</string>
     <string name="waiting_expired_body">ಕೋಡ್ 10 ನಿಮಿಷ ಮಾತ್ರ ಕೆಲಸ ಮಾಡುತ್ತದೆ. ಹೊಸ ಕೋಡ್ ಪಡೆದು ಮತ್ತೆ ಕಳುಹಿಸಿ.</string>
 
