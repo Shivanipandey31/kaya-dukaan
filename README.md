@@ -3,6 +3,7 @@
 </p>
 
 <p align="center">
+<a href="https://github.com/dhananjay6561/kaya-dukaan/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/dhananjay6561/kaya-dukaan/ci.yml?branch=main&style=flat-square&label=CI&labelColor=22211D" alt="CI"/></a>
 <img src="https://img.shields.io/badge/Go-1.26-00ADD8?style=flat-square&logo=go&logoColor=white&labelColor=22211D" alt="Go 1.26"/>
 <img src="https://img.shields.io/badge/PostgreSQL-16-4169E1?style=flat-square&logo=postgresql&logoColor=white&labelColor=22211D" alt="PostgreSQL 16"/>
 <img src="https://img.shields.io/badge/Docker_Compose-one_command-2496ED?style=flat-square&logo=docker&logoColor=white&labelColor=22211D" alt="Docker Compose: one command"/>
