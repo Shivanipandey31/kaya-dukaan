@@ -1828,6 +1828,10 @@ func (t *turn) resolvePending(ctx context.Context, p *store.Pending) (*Reply, er
 		if r, err := t.chooseHelper(ctx, pe); r != nil || err != nil {
 			return r, err
 		}
+	case "confirm_helper":
+		if r, err := t.confirmHelper(ctx, pe); r != nil || err != nil {
+			return r, err
+		}
 	case "send_order":
 		if t.member.IsHelper() {
 			break

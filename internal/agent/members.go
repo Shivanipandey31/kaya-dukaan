@@ -185,10 +185,17 @@ func (t *turn) removeHelper(ctx context.Context) (*Reply, error) {
 			return sayRich(numbers(lNoSuchHelper, []string{said}, masked(hs)), t.lang).with("helpers", helperCards(hs)), nil
 		}
 	}
-	if len(pick) == 1 {
+	if len(pick) == 1 && t.intent.Helper != "" {
 		return t.dropHelper(ctx, pick[0])
 	}
 	pe := pendingEntry{Said: t.text}
+	if len(pick) == 1 {
+		pe.Options = []pendingOpt{{ID: pick[0].ID, Call: store.MaskPhone(pick[0].Phone)}}
+		if err := t.setPending(ctx, "confirm_helper", pe); err != nil {
+			return nil, err
+		}
+		return sayRich(numbers(lConfirmHelper, masked(pick)), t.lang).with("confirm", helperCards(pick), "Haan", "Nahi"), nil
+	}
 	for _, h := range pick {
 		pe.Options = append(pe.Options, pendingOpt{ID: h.ID, Call: store.MaskPhone(h.Phone)})
 	}
@@ -238,6 +245,26 @@ func (t *turn) chooseHelper(ctx context.Context, pe pendingEntry) (*Reply, error
 		}
 	}
 	return nil, nil
+}
+
+// confirmHelper removes the one helper after the owner's "haan" to "98xxxx12 ko hata dun?".
+func (t *turn) confirmHelper(ctx context.Context, pe pendingEntry) (*Reply, error) {
+	if t.intent.Type != nlu.Yes || len(pe.Options) != 1 {
+		return nil, nil
+	}
+	if err := t.a.Store.ClearPending(ctx, t.shop.ID); err != nil {
+		return nil, err
+	}
+	hs, err := t.helpers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, h := range hs {
+		if h.ID == pe.Options[0].ID {
+			return t.dropHelper(ctx, h)
+		}
+	}
+	return t.say(lNoHelpers).with("helpers", nil), nil
 }
 
 func (t *turn) dropHelper(ctx context.Context, h store.Member) (*Reply, error) {
