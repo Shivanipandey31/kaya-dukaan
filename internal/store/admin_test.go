@@ -166,3 +166,28 @@ func TestAuditLogKeepsTheNewestFirst(t *testing.T) {
 		t.Fatalf("after the shop was deleted the log is %+v (err %v)", list, err)
 	}
 }
+
+func TestAdminSessionsBeforeIsTheNewestLogout(t *testing.T) {
+	st := New(dbtest.New(t))
+	ctx := context.Background()
+	if ms, err := st.AdminSessionsBefore(ctx); err != nil || ms != 0 {
+		t.Fatalf("with no logout: %d (err %v)", ms, err)
+	}
+	for _, line := range []struct {
+		action string
+		detail any
+	}{
+		{"logout", map[string]int64{"sessions_before": 1700000000000}},
+		{"logout", map[string]int64{"sessions_before": 1800000000000}},
+		{"logout", nil},
+		{"login", map[string]int64{"sessions_before": 1900000000000}},
+		{"logout", map[string]int64{"sessions_before": 1750000000000}},
+	} {
+		if _, err := st.Audit(ctx, line.action, nil, line.detail, "admin@127.0.0.1"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if ms, err := st.AdminSessionsBefore(ctx); err != nil || ms != 1800000000000 {
+		t.Fatalf("got %d (err %v), want the newest logout cutoff 1800000000000", ms, err)
+	}
+}
