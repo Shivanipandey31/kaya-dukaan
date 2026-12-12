@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/dhananjay6561/kaya-dukaan/internal/billing"
+	"github.com/dhananjay6561/kaya-dukaan/internal/store"
 )
 
 const suspendedText = "सर्विस अभी बंद है। दोबारा चालू करने के लिए एडमिन से संपर्क करें।"
@@ -275,10 +276,22 @@ func TestMarkPaidExtendsFromTheEndOfPaidTime(t *testing.T) {
 func TestTheDemoShopIsNeverBilled(t *testing.T) {
 	r := newRig(t)
 	ctx := context.Background()
-	r.must(r.st.MakeSuspended(ctx, r.shop))
-	r.must(r.st.SetAdminPaused(ctx, r.shop, true))
-	if b := r.billing(); b.Status != billing.Active {
-		t.Fatalf("demo billing %+v, want active", b)
+	for name, err := range map[string]error{
+		"MakeSuspended":  r.st.MakeSuspended(ctx, r.shop),
+		"MakeOverdue":    r.st.MakeOverdue(ctx, r.shop),
+		"SetAdminPaused": r.st.SetAdminPaused(ctx, r.shop, true),
+	} {
+		if !errors.Is(err, store.ErrDemoShop) {
+			t.Errorf("%s on the demo shop: %v, want ErrDemoShop", name, err)
+		}
+	}
+	if err := r.st.SetAdminPaused(ctx, 999999, true); err == nil || errors.Is(err, store.ErrDemoShop) {
+		t.Errorf("pausing an unknown shop: %v, want not found", err)
+	}
+	_, err := r.pool.Exec(ctx, `UPDATE shops SET paid_until = now() - interval '60 days', admin_paused = TRUE WHERE is_demo`)
+	r.must(err)
+	if b := r.billing(); b.Status != billing.Active || b.Plan != "paid" || b.AdminPaused {
+		t.Fatalf("demo billing %+v, want active on a paid plan", b)
 	}
 	rep := r.expect("Sharma ji ka kitna baaki hai?", "₹1,750")
 	if strings.Contains(rep.Text, "प्लान") {
