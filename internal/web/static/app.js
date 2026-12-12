@@ -54,14 +54,14 @@ function toast(msg, ms = 3800) {
 
 function ago(ts) {
   const d = (Date.now() - new Date(ts).getTime()) / 1000;
-  if (d < 60) return "just now";
-  if (d < 3600) return Math.floor(d / 60) + " min ago";
-  if (d < 86400) return Math.floor(d / 3600) + " h ago";
-  const days = Math.floor(d / 86400);
-  return days === 1 ? "yesterday" : days + " days ago";
+  if (d < 60) return t("justNow");
+  const rel = new Intl.RelativeTimeFormat(S.lang, { numeric: "auto" });
+  if (d < 3600) return rel.format(-Math.floor(d / 60), "minute");
+  if (d < 86400) return rel.format(-Math.floor(d / 3600), "hour");
+  return rel.format(-Math.floor(d / 86400), "day");
 }
-const shortDate = (ts) => new Date(ts).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
-const clock = (ts) => new Date(ts).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+const shortDate = (ts) => new Date(ts).toLocaleDateString(S.lang, { day: "numeric", month: "short" });
+const clock = (ts) => new Date(ts).toLocaleTimeString(S.lang, { hour: "numeric", minute: "2-digit" });
 
 /* ---------- interface language ---------- */
 
@@ -73,6 +73,9 @@ const T = {
     writing: "काया लिख रही है…", moment: "एक पल", listening: "सुन रही हूँ…", sub: "वैसे ही बोलिए जैसे काउंटर पर हेल्पर से बोलते हैं।",
     tabKhata: "खाता", tabLedger: "लेजर", tabStock: "स्टॉक", total: "कुल बाकी", owe: "लोगों पर बाकी", today: "आज उधार", paid: "आज जमा",
     entries: "एंट्री", payments: "भुगतान", tapSend: "भेजने के लिए फिर दबाइए", switched: "अब हिंदी में बोलिए।", logoutAsk: "लॉग आउट करें? दोबारा लॉगिन के लिए WhatsApp पर कोड भेजना होगा।",
+    more: "और", mSummary: "आज का हिसाब सुनिए", mNew: "नई दुकान (शुरू से सेट करके देखिए)", mReset: "डेमो दुकान पहले जैसी करें", mSignin: "WhatsApp से लॉगिन करें", mDevices: "लॉगिन वाले फ़ोन", mLogout: "लॉग आउट",
+    resetAsk: "डेमो दुकान का खाता पहले जैसा कर दें?", newShopMade: "नई दुकान बन गई। सेट करने के लिए “नमस्ते” बोलिए।",
+    devApp: "काया ऐप", devBrowser: "ब्राउज़र", devThis: "यही वाला", devHelper: "हेल्पर", devAppKind: "ऐप", devWeb: "वेबसाइट", lastUsed: "आखिरी बार {n}", devSignOut: "लॉग आउट", devNone: "कोई फ़ोन लॉगिन नहीं है।", devEnded: "उस फ़ोन से लॉग आउट हो गया।", close: "बंद करें", justNow: "अभी",
   },
   "en-IN": {
     lblCredit: "Credit written", lblPaid: "Payment", baaki: "due", reorderAt: "reorder at {n} or less", chipCredit: "credit", chipPaid: "paid", low: "low", out: "out", overdue: "14+ days", stockNote: "Say “atta is running out” and Kaya drafts the order. It goes out only after your “yes”.", ledgerNote: "Every entry keeps the words and the voice note it came from. Tap ▶ to hear it.", reminders: "Reminders", orders: "Orders", summaryBtn: "Today’s summary", orderDraft: "Order draft · waiting for your “yes”", tapCustomer: "tap a customer for their entries", unpaid: "{n} unpaid for 14+ days", clear: "clear", advance: "advance",
@@ -81,6 +84,9 @@ const T = {
     writing: "Kaya is writing…", moment: "one moment", listening: "Listening…", sub: "Speak the way you'd tell a helper at the counter.",
     tabKhata: "Khata", tabLedger: "Ledger", tabStock: "Stock", total: "Total due", owe: "customers owe", today: "Credit today", paid: "Paid today",
     entries: "entries", payments: "payments", tapSend: "Tap again to send", switched: "Switched to English.", logoutAsk: "Log out? To sign in again, you'll send a code on WhatsApp.",
+    more: "More", mSummary: "Play today's summary", mNew: "New shop (try onboarding)", mReset: "Reset demo shop", mSignin: "Sign in with WhatsApp", mDevices: "Signed-in devices", mLogout: "Log out",
+    resetAsk: "Reset the demo shop to its starting khata?", newShopMade: "New shop created. Say “namaste” to set it up.",
+    devApp: "Kaya app", devBrowser: "Browser", devThis: "this one", devHelper: "Helper", devAppKind: "App", devWeb: "Website", lastUsed: "last used {n}", devSignOut: "Sign out", devNone: "No devices signed in.", devEnded: "Signed out of that device.", close: "Close", justNow: "just now",
   },
   "kn-IN": {
     lblCredit: "ಸಾಲ ಬರೆಯಲಾಗಿದೆ", lblPaid: "ಜಮಾ", baaki: "ಬಾಕಿ", reorderAt: "{n} ಅಥವಾ ಕಡಿಮೆ ಆದಾಗ ಮರು ಆರ್ಡರ್", chipCredit: "ಸಾಲ", chipPaid: "ಜಮಾ", low: "ಕಡಿಮೆ", out: "ಖಾಲಿ", overdue: "14+ ದಿನ", stockNote: "ಸ್ಟಾಕ್ ಖಾಲಿಯಾಗುತ್ತಿದೆ ಎಂದು ಹೇಳಿ, ಕಾಯಾ ಆರ್ಡರ್ ಸಿದ್ಧಪಡಿಸುತ್ತಾಳೆ. ನಿಮ್ಮ ಒಪ್ಪಿಗೆಯ ನಂತರವೇ ಹೋಗುತ್ತದೆ.", ledgerNote: "ಪ್ರತಿ ನಮೂದು ತನ್ನ ಧ್ವನಿಯನ್ನು ಇಟ್ಟುಕೊಳ್ಳುತ್ತದೆ. ಕೇಳಲು ▶ ಒತ್ತಿ.", reminders: "ನೆನಪಿನ ಸಂದೇಶಗಳು", orders: "ಆರ್ಡರ್\u200cಗಳು", summaryBtn: "ಇಂದಿನ ಲೆಕ್ಕ", orderDraft: "ಆರ್ಡರ್ ಸಿದ್ಧ · ನಿಮ್ಮ ಒಪ್ಪಿಗೆಗಾಗಿ", tapCustomer: "ನಮೂದುಗಳಿಗಾಗಿ ಗ್ರಾಹಕರ ಮೇಲೆ ಒತ್ತಿ", unpaid: "{n} ಜನ 14+ ದಿನಗಳಿಂದ ಪಾವತಿಸಿಲ್ಲ", clear: "ಚುಕ್ತಾ", advance: "ಮುಂಗಡ",
@@ -89,6 +95,9 @@ const T = {
     writing: "ಕಾಯಾ ಬರೆಯುತ್ತಿದ್ದಾಳೆ…", moment: "ಒಂದು ಕ್ಷಣ", listening: "ಕೇಳುತ್ತಿದ್ದೇನೆ…", sub: "ಅಂಗಡಿ ಸಹಾಯಕನಿಗೆ ಹೇಳುವಂತೆ ಮಾತನಾಡಿ.",
     tabKhata: "ಖಾತೆ", tabLedger: "ಲೆಡ್ಜರ್", tabStock: "ಸ್ಟಾಕ್", total: "ಒಟ್ಟು ಬಾಕಿ", owe: "ಗ್ರಾಹಕರು", today: "ಇಂದಿನ ಸಾಲ", paid: "ಇಂದಿನ ಜಮಾ",
     entries: "ನಮೂದುಗಳು", payments: "ಪಾವತಿಗಳು", tapSend: "ಕಳುಹಿಸಲು ಮತ್ತೆ ಒತ್ತಿ", switched: "ಈಗ ಕನ್ನಡದಲ್ಲಿ ಮಾತನಾಡಿ.", logoutAsk: "ಲಾಗ್ ಔಟ್ ಮಾಡಬೇಕೆ? ಮತ್ತೆ ಲಾಗಿನ್ ಆಗಲು WhatsApp ನಲ್ಲಿ ಕೋಡ್ ಕಳುಹಿಸಬೇಕು.",
+    more: "ಇನ್ನಷ್ಟು", mSummary: "ಇವತ್ತಿನ ಲೆಕ್ಕ ಕೇಳಿ", mNew: "ಹೊಸ ಅಂಗಡಿ (ಮೊದಲಿಂದ ಹೊಂದಿಸಿ ನೋಡಿ)", mReset: "ಡೆಮೊ ಅಂಗಡಿಯನ್ನು ಮೊದಲಿನಂತೆ ಮಾಡಿ", mSignin: "WhatsApp ಮೂಲಕ ಲಾಗಿನ್ ಆಗಿ", mDevices: "ಲಾಗಿನ್ ಆಗಿರುವ ಫೋನ್\u200cಗಳು", mLogout: "ಲಾಗ್ ಔಟ್",
+    resetAsk: "ಡೆಮೊ ಅಂಗಡಿಯ ಖಾತೆಯನ್ನು ಮೊದಲಿನಂತೆ ಮಾಡಬೇಕೆ?", newShopMade: "ಹೊಸ ಅಂಗಡಿ ಆಯಿತು. ಹೊಂದಿಸಲು “ನಮಸ್ತೆ” ಹೇಳಿ.",
+    devApp: "ಕಾಯಾ ಆ್ಯಪ್", devBrowser: "ಬ್ರೌಸರ್", devThis: "ಇದೇ", devHelper: "ಸಹಾಯಕ", devAppKind: "ಆ್ಯಪ್", devWeb: "ವೆಬ್\u200cಸೈಟ್", lastUsed: "ಕೊನೆಯ ಬಳಕೆ {n}", devSignOut: "ಲಾಗ್ ಔಟ್", devNone: "ಯಾವ ಫೋನ್ ಕೂಡ ಲಾಗಿನ್ ಆಗಿಲ್ಲ.", devEnded: "ಆ ಫೋನ್\u200cನಿಂದ ಲಾಗ್ ಔಟ್ ಆಯಿತು.", close: "ಮುಚ್ಚಿ", justNow: "ಈಗಷ್ಟೇ",
   },
   "ta-IN": {
     lblCredit: "கடன் எழுதப்பட்டது", lblPaid: "வரவு", baaki: "பாக்கி", reorderAt: "{n} அல்லது குறைவானால் மீண்டும் ஆர்டர்", chipCredit: "கடன்", chipPaid: "வரவு", low: "குறைவு", out: "காலி", overdue: "14+ நாள்", stockNote: "சரக்கு தீர்கிறது என்று சொல்லுங்கள், காயா ஆர்டர் தயாரிப்பாள். உங்கள் சம்மதத்திற்குப் பிறகே அனுப்பப்படும்.", ledgerNote: "ஒவ்வொரு பதிவும் அதன் குரலைச் சேமிக்கிறது. கேட்க ▶ அழுத்தவும்.", reminders: "நினைவூட்டல்கள்", orders: "ஆர்டர்கள்", summaryBtn: "இன்றைய கணக்கு", orderDraft: "ஆர்டர் தயார் · உங்கள் சம்மதத்திற்காக", tapCustomer: "பதிவுகளுக்கு வாடிக்கையாளரை அழுத்தவும்", unpaid: "{n} பேர் 14+ நாட்களாக செலுத்தவில்லை", clear: "தீர்ந்தது", advance: "முன்பணம்",
@@ -97,6 +106,9 @@ const T = {
     writing: "காயா எழுதுகிறாள்…", moment: "ஒரு நொடி", listening: "கேட்கிறேன்…", sub: "கடை உதவியாளரிடம் சொல்வது போல் பேசுங்கள்.",
     tabKhata: "கணக்கு", tabLedger: "லெட்ஜர்", tabStock: "சரக்கு", total: "மொத்த பாக்கி", owe: "வாடிக்கையாளர்கள்", today: "இன்றைய கடன்", paid: "இன்றைய வரவு",
     entries: "பதிவுகள்", payments: "வரவுகள்", tapSend: "அனுப்ப மீண்டும் அழுத்தவும்", switched: "இப்போது தமிழில் பேசுங்கள்.", logoutAsk: "வெளியேற வேண்டுமா? மீண்டும் உள்நுழைய WhatsApp-ல் குறியீடு அனுப்ப வேண்டும்.",
+    more: "மேலும்", mSummary: "இன்றைய கணக்கைக் கேளுங்கள்", mNew: "புதிய கடை (முதலிலிருந்து அமைத்துப் பாருங்கள்)", mReset: "டெமோ கடையை முதல் நிலைக்கு மாற்று", mSignin: "WhatsApp மூலம் உள்நுழையுங்கள்", mDevices: "உள்நுழைந்த போன்கள்", mLogout: "வெளியேறு",
+    resetAsk: "டெமோ கடையின் கணக்கை முதல் நிலைக்கு மாற்றவா?", newShopMade: "புதிய கடை தயார். அமைக்க “நமஸ்தே” என்று சொல்லுங்கள்.",
+    devApp: "காயா ஆப்", devBrowser: "பிரவுசர்", devThis: "இதுதான்", devHelper: "உதவியாளர்", devAppKind: "ஆப்", devWeb: "வெப்சைட்", lastUsed: "கடைசியாக {n}", devSignOut: "வெளியேற்று", devNone: "எந்த போனும் உள்நுழையவில்லை.", devEnded: "அந்த போனிலிருந்து வெளியேற்றப்பட்டது.", close: "மூடு", justNow: "இப்போதுதான்",
   },
 };
 const t = (k, n) => String((T[S.lang] || T["hi-IN"])[k] || T["en-IN"][k] || k).replace("{n}", n ?? "");
@@ -105,8 +117,10 @@ const kindChip = (kind) => `<span class="chip ${kind}">${esc(kind === "credit" ?
 function applyLang() {
   document.documentElement.lang = S.lang.slice(0, 2);
   document.querySelectorAll("[data-t]").forEach((el) => (el.textContent = t(el.dataset.t)));
+  document.querySelectorAll("[data-t-label]").forEach((el) => el.setAttribute("aria-label", t(el.dataset.tLabel)));
   $("#ideasBtn").setAttribute("aria-label", t("ideas"));
   renderMic();
+  if (!$("#devicesPop").hidden) showDevices().catch(() => {});
 }
 
 /* ---------- boot ---------- */
@@ -158,12 +172,12 @@ function applyLogin() {
 async function showDevices() {
   const list = await api("/api/auth/sessions");
   const pop = $("#devicesPop");
-  pop.innerHTML = `<h2>Signed-in devices</h2>` + list.map((d) => `
+  pop.innerHTML = `<h2>${esc(t("mDevices"))}</h2>` + (list.length ? "" : `<div class="device"><div class="sub">${esc(t("devNone"))}</div></div>`) + list.map((d) => `
     <div class="device">
-      <div><b>${esc(d.device || (d.client === "app" ? "Kaya app" : "Browser"))}</b>${d.current ? ` <span class="count">this one</span>` : ""}
-      <div class="sub">${d.role === "helper" ? "Helper · " : ""}${d.client === "app" ? "App" : "Website"} · last used ${ago(d.last_seen)}</div></div>
-      ${d.current ? "" : `<button data-end="${d.id}">Sign out</button>`}
-    </div>`).join("") + `<button class="close" data-close>Close</button>`;
+      <div><b>${esc(d.device || (d.client === "app" ? t("devApp") : t("devBrowser")))}</b>${d.current ? ` <span class="count">${esc(t("devThis"))}</span>` : ""}
+      <div class="sub">${d.role === "helper" ? esc(t("devHelper")) + " · " : ""}${esc(d.client === "app" ? t("devAppKind") : t("devWeb"))} · ${esc(t("lastUsed", ago(d.last_seen)))}</div></div>
+      ${d.current ? "" : `<button data-end="${d.id}">${esc(t("devSignOut"))}</button>`}
+    </div>`).join("") + `<button class="close" data-close>${esc(t("close"))}</button>`;
   pop.hidden = false;
 }
 
@@ -1089,7 +1103,7 @@ function bindUI() {
         const shop = await api("/api/shops", { method: "POST" });
         await loadShops();
         await switchShop(shop.id);
-        toast("New shop created. Say “namaste” to set it up.");
+        toast(t("newShopMade"));
       } else if (act === "signin") {
         location.href = "/login.html";
       } else if (act === "devices") {
@@ -1100,7 +1114,7 @@ function bindUI() {
         store.set("kd.signedIn", "");
         location.replace(S.cfg.login === "required" ? "/login.html" : "/");
       } else if (act === "reset") {
-        if (!confirm("Reset the demo shop to its starting khata?")) return;
+        if (!confirm(t("resetAsk"))) return;
         const demo = await api(`/api/shops/${S.shopId}/reset`, { method: "POST" });
         await loadShops();
         await switchShop(demo.id);
@@ -1134,7 +1148,7 @@ function bindUI() {
     try {
       await api(`/api/auth/sessions/${end.dataset.end}`, { method: "DELETE" });
       await showDevices();
-      toast("Signed out of that device.");
+      toast(t("devEnded"));
     } catch (err) { toast(err.message); }
   });
   document.addEventListener("click", async (e) => {

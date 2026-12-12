@@ -23,16 +23,16 @@
       <div class="pop" id="statusPop" hidden></div>
     </div>
     <div class="pop-wrap">
-      <button class="icon-round" id="menuBtn" aria-label="More" aria-expanded="false" aria-controls="menuPop">
+      <button class="icon-round" id="menuBtn" aria-label="More" data-t-label="more" aria-expanded="false" aria-controls="menuPop">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
       </button>
       <div class="pop menu" id="menuPop" hidden>
-        <button data-act="summary">Play today's summary</button>
-        <button data-act="new" id="newItem">New shop (try onboarding)</button>
-        <button data-act="reset" id="resetItem">Reset demo shop</button>
-        <button data-act="signin" id="signinItem">Sign in with WhatsApp</button>
-        <button data-act="devices" id="devicesItem" hidden>Signed-in devices</button>
-        <button data-act="logout" id="logoutItem" hidden>Log out</button>
+        <button data-act="summary" data-t="mSummary">Play today's summary</button>
+        <button data-act="new" id="newItem" data-t="mNew">New shop (try onboarding)</button>
+        <button data-act="reset" id="resetItem" data-t="mReset">Reset demo shop</button>
+        <button data-act="signin" id="signinItem" data-t="mSignin">Sign in with WhatsApp</button>
+        <button data-act="devices" id="devicesItem" data-t="mDevices" hidden>Signed-in devices</button>
+        <button data-act="logout" id="logoutItem" data-t="mLogout" hidden>Log out</button>
       </div>
       <div class="pop devices" id="devicesPop" hidden></div>
     </div>
