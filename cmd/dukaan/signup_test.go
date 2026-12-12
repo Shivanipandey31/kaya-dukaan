@@ -295,3 +295,31 @@ func TestANewShopStartsInTheAppsLanguage(t *testing.T) {
 	}
 	h.expect(ownerB, "KAYA "+st.Code, "नंबर वेरिफ़ाई हो गया")
 }
+
+func TestAHelperWhoCallsKayaByNameStillJoins(t *testing.T) {
+	for _, h := range []*hub{newHub(t), newCodeHub(t)} {
+		shopA := h.openShopByCode(ownerA, "Shree Ganesh Kirana")
+		h.expect(helperA, "Kaya, code "+h.code(ownerA), "Shree Ganesh Kirana में हेल्पर हैं")
+		if shop, m := h.whoIs(helperA); shop == nil || shop.ID != shopA || !m.IsHelper() {
+			t.Fatalf("SignupOnly %v: the helper finds %+v as %+v", h.ag.SignupOnly, shop, m)
+		}
+		h.expect(stranger, "Kaya, code 111111", "ऐप में नया कोड")
+	}
+}
+
+func TestASignedInNumbersOtherCodesStopWorking(t *testing.T) {
+	h := newCodeHub(t)
+	first, err := h.ag.StartSignup(ownerA, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := h.ag.StartSignup(ownerA, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.expect(ownerA, "KAYA "+second.Code, "नंबर वेरिफ़ाई हो गया")
+	if got := h.ag.SignupStatus(first.Token, time.Now()); got.Status != "expired" {
+		t.Fatalf("the other code's status: %+v", got)
+	}
+	h.expect(ownerA, "KAYA "+first.Code, "ऐप में नया कोड")
+}
