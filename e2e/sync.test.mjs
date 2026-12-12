@@ -247,6 +247,42 @@ for (const [w, h] of [[360, 740], [390, 844], [430, 932], [768, 1024], [1024, 76
   });
 }
 
+for (const lang of ["ta-IN", "kn-IN"]) {
+  for (const w of [360, 390, 1081]) {
+    test(`panels and totals fit in ${lang} at ${w}px`, async () => {
+      const id = await freshDemo();
+      await say(id, "रमेश भैया ने 1250000 उधार लिया", "typed");
+      const page = await browser.newPage();
+      await page.setViewport({ width: w, height: 900 });
+      page.on("pageerror", (e) => errors.push(e.message));
+      await page.evaluateOnNewDocument((l) => localStorage.setItem("kd.lang", l), lang);
+      await page.goto(BASE, { waitUntil: "domcontentloaded" });
+      await ready(page);
+      try {
+        for (const tab of ["khata", "ledger", "stock", "whatsapp"]) {
+          await page.click(`#tabs [data-tab="${tab}"]`);
+          const over = await page.$eval(`#panel-${tab}`, (p) => p.scrollWidth - p.clientWidth);
+          assert.ok(over <= 0, `the ${tab} panel scrolls sideways by ${over}px`);
+        }
+        const spill = await page.evaluate(() =>
+          [...document.querySelectorAll(".stat > *")]
+            .filter((el) => {
+              const cell = el.parentElement.getBoundingClientRect().right - parseFloat(getComputedStyle(el.parentElement).paddingRight);
+              const r = document.createRange();
+              r.selectNodeContents(el);
+              return [...r.getClientRects()].some((b) => b.right > cell + 0.5);
+            })
+            .map((el) => el.textContent),
+        );
+        assert.deepEqual(spill, [], "totals spill out of their cells");
+      } finally {
+        await page.evaluate(() => localStorage.setItem("kd.lang", "hi-IN"));
+        await page.close();
+      }
+    });
+  }
+}
+
 test("the selected language keeps a focus ring", async () => {
   await freshDemo();
   const page = await openPage();
