@@ -45,7 +45,7 @@ func TestARemovedHelperCanBeAddedBack(t *testing.T) {
 	h.expect(ownerA, "98xxxx12 ko hatao", "को हटा दिया")
 	h.openShop(helperA, "Verma General Store")
 	h.expect(helperA, "Suresh ne 100 udhaar liya", "₹100")
-	h.expect(helperA, h.code(ownerA), "पहले से एक दुकान से जुड़ा है")
+	h.expect(helperA, h.code(ownerA), "*[Shree Ganesh Kirana]*", "में हेल्पर हैं", "Verma General Store पे चलो")
 }
 
 func TestAHelperCodeIsNotKeptInTheChat(t *testing.T) {
