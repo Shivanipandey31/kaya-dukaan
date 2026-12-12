@@ -66,12 +66,15 @@ func (a *Agent) offLineDue(shopID int64, now time.Time) bool {
 	return true
 }
 
-// suspendedLine is only ever Hindi or English, so it never costs a translation.
+// suspendedLine is only ever Hindi or English, so it never costs a translation, and has nothing
+// to speak, so it never costs a voice.
 func suspendedLine(lang string) *Reply {
 	if lang != "en" {
 		lang = "hi"
 	}
-	return say(lSuspended, lang).with("suspended", nil)
+	r := say(lSuspended, lang).with("suspended", nil)
+	r.Speak = ""
+	return r
 }
 
 // warnDue adds the plan-ended line to the reply of an onboarded due shop, at most once a day. The reply may
