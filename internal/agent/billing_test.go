@@ -70,7 +70,7 @@ func TestADueShopIsWarnedOnceAndKeepsWorking(t *testing.T) {
 		t.Fatalf("billing %+v, want due with 7 days left", b)
 	}
 	rep := r.expect("Kamla didi ne 300 ka udhaar liya", "नया खाता खोलूँ")
-	if !strings.HasSuffix(rep.Text, "आपका प्लान खत्म हो गया है, 7 दिन में सर्विस रुक जाएगी।") {
+	if !strings.HasSuffix(rep.Text, "खोलूँ?\nआपका प्लान खत्म हो गया है, 7 दिन में सर्विस रुक जाएगी।") {
 		t.Fatalf("no warning on the first reply after the plan ended: %q", rep.Text)
 	}
 	if !strings.Contains(rep.Speak, "सात दिन में सर्विस रुक जाएगी") {
