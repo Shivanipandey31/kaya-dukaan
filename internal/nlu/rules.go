@@ -463,9 +463,6 @@ func parseOnboarding(ctx context.Context, text, langHint string, canon []string,
 	switch {
 	case len(shopPart) == 0:
 		return in
-	case step == SetupOwner && e.Type == Undo:
-		in.Type = Undo
-		return in
 	case step == SetupOwner && (e.Type == No || skips(canon)):
 		in.Type = No
 		return in
