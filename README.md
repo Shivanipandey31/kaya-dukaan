@@ -803,10 +803,10 @@ WhatsApp sign-up needs the server's `/api/auth/whatsapp/start` and `/status` (fr
 
 ### Signing in for real
 
-Build with `-Pkaya.sessionsApi=true` against a server that has the sessions API (`session` from `/status`, `/api/me`, `/api/auth/sessions`, `/api/auth/logout`):
+A plain build uses the server's sessions API (`session` from `/status`, `/api/me`, `/api/auth/sessions`, `/api/auth/logout`):
 
 ```bash
-./gradlew assembleDebug -Pkaya.sessionsApi=true -Pkaya.serverUrl=http://192.168.1.20:3000
+./gradlew assembleDebug -Pkaya.serverUrl=http://192.168.1.20:3000
 ```
 
 - The first `verified` answer from `/status` carries `"session"`; the app keeps it and sends it as `Bearer`. A `verified` answer without it (the session went to an earlier answer that never arrived) does not sign in: the app says so and asks for a new code.
@@ -822,7 +822,7 @@ adb shell "run-as com.kayadukaan.app sh -c 'mkdir -p files && echo <token> <shop
 
 The next time a screen opens, `DebugSessionProvider` (in `app/src/debug`, so not in a release build) signs in with it and deletes the file.
 
-Without the flag the app uses `MockSessionRepository`, for tests and for a server without the sessions API: the sign-up still runs for real, the session is made up on the phone and never sent to the server, **Logged-in devices** shows only this phone, and **Logout** only forgets it here.
+With `-Pkaya.sessionsApi=false` the app uses `MockSessionRepository` instead, for tests and for an older server without the sessions API: the sign-up still runs for real, the session is made up on the phone and never sent to the server, **Logged-in devices** shows only this phone, and **Logout** only forgets it here.
 
 ### Tests
 
@@ -830,7 +830,7 @@ Without the flag the app uses `MockSessionRepository`, for tests and for a serve
 cd android && ./gradlew test
 ```
 
-JVM tests for phone numbers, the sign-up state machine (waiting, verified, expired, every error, resend, change number, the countdown running out, two checks at once), parsing of every response the app reads, the sign-up requests, the real session repository (Bearer, 401, devices, logout) and the live stream (Bearer, reconnects, refusals) against a fake server, the mock session repository, the four languages, and money formatting.
+JVM tests for phone numbers, the sign-up state machine (waiting, verified, expired, every error, resend, change number, the countdown running out, two checks at once), parsing of every response the app reads, the sign-up requests, the real session repository (Bearer, 401, devices, logout) and the live stream (Bearer, reconnects, refusals) against a fake server, the mock session repository, the four languages, money formatting, and Home reloading when the screen comes back.
 
 ## 🗂️ Project layout
 
