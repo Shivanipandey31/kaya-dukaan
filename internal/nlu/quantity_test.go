@@ -2,6 +2,7 @@ package nlu
 
 import (
 	"context"
+	"strings"
 	"testing"
 )
 
@@ -39,6 +40,35 @@ func TestQuantitiesWithUnits(t *testing.T) {
 		in, _ := Rules{}.Parse(context.Background(), c.text, "", qtyCtx)
 		if in.Type != c.intent || in.Product != c.product || in.Qty != c.qty || Canon(in.Unit) != Canon(c.unit) {
 			t.Errorf("%q: got %s/%s/%v %s, want %s/%s/%v %s", c.text, in.Type, in.Product, in.Qty, in.Unit, c.intent, c.product, c.qty, c.unit)
+		}
+	}
+}
+
+func TestEveryUnitSpellingIsReadAsAnAmount(t *testing.T) {
+	spellings := UnitSpellings()
+	for word, name := range map[string]string{
+		"लीटर": "l", "बोरियां": "bori", "क्विंटल": "quintal", "किलो": "kg", "ग्राम": "g", "बोतल": "bottle", "डिब्बे": "dibba", "पेटी": "peti", "दर्जन": "dozen", "पैकेट": "packet",
+	} {
+		spellings[word] = name
+	}
+	for word, name := range spellings {
+		text := "2 " + word + " cheeni bik gayi"
+		in, _ := Rules{}.Parse(context.Background(), text, "", qtyCtx)
+		if in.Type != StockOut || in.Product != "Cheeni" || in.Qty != 2 || UnitOf(in.Unit) != name {
+			t.Errorf("%q: got %s/%s/%v %q, want stock_out/Cheeni/2 %s", text, in.Type, in.Product, in.Qty, in.Unit, name)
+		}
+	}
+}
+
+func TestNoTwoUnitsShareASpelling(t *testing.T) {
+	seen := map[string]string{}
+	for name, words := range unitTable {
+		for _, w := range strings.Fields(words) {
+			f := Canon(Translit(w))
+			if other, ok := seen[f]; ok && other != name {
+				t.Errorf("%q folds to %q, which is both %s and %s", w, f, other, name)
+			}
+			seen[f] = name
 		}
 	}
 }
@@ -124,9 +154,11 @@ func TestAPlainPackAnswer(t *testing.T) {
 		"तीस किलो की होती है": {30, "kilo"},
 		"haan 25":            {25, ""},
 		"1 bag mein 40 kilo": {40, "kilo"},
+		"30 kila":            {30, "kilo"},
+		"1 बोरी में 30 किलो": {30, "kilo"},
 	} {
 		n, unit, ok := PackAnswer(text, "bori", dal)
-		if !ok || n != want.n || Canon(unit) != Canon(want.unit) {
+		if !ok || n != want.n || UnitOf(unit) != UnitOf(want.unit) {
 			t.Errorf("%q: %v %q %v, want %v %q", text, n, unit, ok, want.n, want.unit)
 		}
 	}

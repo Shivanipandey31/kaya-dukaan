@@ -37,7 +37,7 @@ var fractionAdds = map[string]float64{"sava": 0.25, "sawa": 0.25, "sade": 0.5, "
 var beforeUnit = map[string]float64{"adha": 0.5, "adhi": 0.5, "adhe": 0.5, "half": 0.5, "pav": 0.25, "pao": 0.25, "quarter": 0.25}
 
 func unitNext(toks []string, i int) bool {
-	return i+1 < len(toks) && unitWords[Canon(toks[i+1])]
+	return i+1 < len(toks) && isUnit(toks[i+1])
 }
 
 func init() {

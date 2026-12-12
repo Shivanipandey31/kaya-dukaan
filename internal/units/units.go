@@ -16,44 +16,14 @@ import (
 // on a product counted in kilo is "1 bori = 50 kilo"; {"kg": 0.02} on one counted in bori is the same.
 type Packs map[string]float64
 
-// unitWords are the words for each unit. Spellings the parser makes from speech or Devanagari
-// ("boree", "graam", "बोरी", "ग्राम") are matched through the parser's own spelling fold.
-var unitWords = map[string]string{
-	"kg":      "kg kgs kilo kilos kilogram kilograms kila",
-	"g":       "g gm gms gram grams gramme",
-	"quintal": "quintal quintals kuintal kvintal kwintal qtl",
-	"paav":    "paav pav paaw pao",
-	"l":       "l ltr litre litres liter liters litar",
-	"ml":      "ml millilitre milliliter",
-	"dozen":   "dozen dozens darjan darjen dozan",
-	"piece":   "piece pieces pc pcs nag pis",
-	"bori":    "bori bora boriyan boriya bag bags katta kattha kattah katte",
-	"peti":    "peti petiyan petiya carton cartons case",
-	"dibba":   "dibba dibbe dabba dabbe box boxes",
-	"packet":  "packet packets pack packs paket paiket",
-	"bottle":  "bottle bottles botal botle botlen",
-	"thaili":  "thaili thaila thailiyan pouch",
-}
-
-var names, folded = map[string]string{}, map[string]string{}
-
-func init() {
-	for canon, words := range unitWords {
-		for _, w := range strings.Fields(words) {
-			names[w] = canon
-			folded[fold(w)] = canon
-		}
-	}
-}
-
 // said is the word a reply uses for each unit.
 var said = map[string]string{"kg": "kilo", "g": "gram", "l": "litre", "dozen": "darjan"}
 
 // Say is the word to say a unit back with, whatever spelling was heard: "boree", "बोरी" and "bag" are
 // all "bori", "kg" and "किलो" are "kilo". A word that is not a known unit comes back as it was.
 func Say(word string) string {
-	c := Canon(word)
-	if _, known := unitWords[c]; !known {
+	c := nlu.UnitOf(word)
+	if c == "" {
 		return strings.TrimSpace(word)
 	}
 	if w, ok := said[c]; ok {
@@ -62,28 +32,20 @@ func Say(word string) string {
 	return c
 }
 
-// fold is the parser's spelling of a word, so "boree", "बोरी" and "bori" are the same.
-func fold(word string) string {
-	return nlu.Canon(nlu.Translit(word))
-}
-
-// Canon is the one name for a unit word ("kilo", "KG" -> "kg", "katta", "बोरी" -> "bori"), the word
-// itself lower-cased when it is not a known unit, and "" for nothing said.
+// Canon is the one name for a unit word ("kilo", "KG" -> "kg", "katta", "बोरी" -> "bori"), read
+// from the parser's unit table; the word itself lower-cased when it is not a known unit, and ""
+// for nothing said.
 func Canon(word string) string {
+	if c := nlu.UnitOf(word); c != "" {
+		return c
+	}
 	var b strings.Builder
 	for _, r := range strings.ToLower(word) {
 		if unicode.IsLetter(r) {
 			b.WriteRune(r)
 		}
 	}
-	w := b.String()
-	if c, ok := names[w]; ok {
-		return c
-	}
-	if c, ok := folded[fold(word)]; ok {
-		return c
-	}
-	return w
+	return b.String()
 }
 
 // fixed are the sizes that hold for every product: the unit they are measured in, and how many of it.

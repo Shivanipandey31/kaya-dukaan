@@ -24,7 +24,6 @@ var (
 	strongCredit  = set("udhar udhaar credit took khate khata add")
 	weakPay       = set("diye die diya de mile mila mil gave given")
 	weakCredit    = set("likh likho likhdo liya li le gaye gaya gayi lekar le gaya")
-	unitWords     = set("kilo kg kgs kilogram gram gm gms grams litre liter ltr litres ml packet packets pack bori bora bag bags peti dibba dabba box boxes carton dozen darjan piece pieces pc pcs bottle botal quintal katta kattha thaili paav pav")
 	moneyAfter    = set("rupaye rupay rupees rupee rs ₹ ka ki ke udhar udhaar likh likho jama diye de mile total ruppe rupye")
 	particles     = set("ne ko ka ke ki se took paid gave has owes owe gives")
 	langNames     = map[string]string{"hindi": "hi", "english": "en", "angrezi": "en", "inglish": "en", "kannada": "kn", "kannad": "kn", "tamil": "ta", "telugu": "te", "marathi": "mr", "bangla": "bn", "bengali": "bn", "gujarati": "gu", "punjabi": "pa", "malayalam": "ml"}
@@ -432,7 +431,7 @@ func pickAmount(toks []string, products []Match) (int64, string) {
 		if n.Value <= 0 {
 			continue
 		}
-		if n.End < len(toks) && (unitWords[Canon(toks[n.End])] || productStart[n.End]) {
+		if n.End < len(toks) && (isUnit(toks[n.End]) || productStart[n.End]) {
 			continue
 		}
 		if n.Start > 0 && (toks[n.Start-1] == "₹" || Canon(toks[n.Start-1]) == "rs") {
@@ -542,7 +541,7 @@ func packSaid(toks, canon []string, products []Match) (Intent, bool) {
 // unitAt reports whether toks[i] is a unit word said as a unit, not as part of the product's name:
 // "2 pav bik gaye" for a product called Pav is two of it, not half a kilo.
 func unitAt(toks []string, i int, product Match) bool {
-	return i < len(toks) && unitWords[Canon(toks[i])] && (i < product.Start || i >= product.End)
+	return i < len(toks) && isUnit(toks[i]) && (i < product.Start || i >= product.End)
 }
 
 // amountSaid is how much of product a stock line says: the number before a unit or before the
@@ -560,7 +559,7 @@ func amountSaid(toks []string, product Match, in *Intent) {
 			continue
 		}
 		in.Unit = toks[n.End]
-		if i+1 < len(nums) && nums[i+1].Start == n.End+1 && unitAt(toks, nums[i+1].End, product) && Canon(toks[nums[i+1].End]) != Canon(in.Unit) {
+		if i+1 < len(nums) && nums[i+1].Start == n.End+1 && unitAt(toks, nums[i+1].End, product) && UnitOf(toks[nums[i+1].End]) != UnitOf(in.Unit) {
 			in.QtyPlus, in.UnitPlus = nums[i+1].Value, toks[nums[i+1].End]
 			return
 		}
@@ -568,7 +567,7 @@ func amountSaid(toks []string, product Match, in *Intent) {
 }
 
 // answerWords may sit around the number in an answer to "1 bori mein kitne kilo?".
-var answerWords = set("ki ka ke hoti hota hote hai hain he mein me main mai to toh bas ji haan han wali wala vali vala pura poora puri lagbhag karib kareeb takriban approx about around of in a an is are has holds contains there per bhai bhaiya sir yes")
+var answerWords = set("ki ka ke hoti hota hote hai hain he mein me men main mai to toh bas ji haan han wali wala vali vala pura poora puri lagbhag karib kareeb takriban approx about around of in a an is are has holds contains there per bhai bhaiya sir yes")
 
 // PackAnswer reads the answer to "1 <pack> mein kitne <unit>?": "30", "30 kilo", "50 kilo ki hoti
 // hai", "ek bori mein 50 kilo", "pachaas kilo ki ek bori". It returns how many are in one pack, and
@@ -590,19 +589,19 @@ func PackAnswer(text, pack string, product Candidate) (n float64, unit string, o
 		}
 	}
 	for i, w := range toks {
-		if c := Canon(w); !inNum[i] && !unitWords[c] && !answerWords[c] && !names[c] {
+		if c := Canon(w); !inNum[i] && !isUnit(w) && !answerWords[c] && !names[c] {
 			return 0, "", false
 		}
 	}
 	unitOf := func(x Number) string {
-		if x.End < len(toks) && unitWords[Canon(toks[x.End])] {
+		if x.End < len(toks) && isUnit(toks[x.End]) {
 			return toks[x.End]
 		}
 		return ""
 	}
 	var left []Number
 	for _, x := range nums {
-		if u := unitOf(x); u != "" && Canon(u) == Canon(pack) {
+		if u := unitOf(x); u != "" && UnitOf(u) == UnitOf(pack) {
 			if x.Value != 1 {
 				return 0, "", false
 			}

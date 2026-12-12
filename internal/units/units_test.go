@@ -1,9 +1,6 @@
 package units
 
-import (
-	"strings"
-	"testing"
-)
+import "testing"
 
 func TestCanon(t *testing.T) {
 	for in, want := range map[string]string{
@@ -160,18 +157,6 @@ func TestSpokenAndDevanagariUnitSpellings(t *testing.T) {
 	} {
 		if got := Canon(word); got != want {
 			t.Errorf("Canon(%q) = %q, want %q", word, got, want)
-		}
-	}
-}
-
-func TestNoTwoUnitsShareASpelling(t *testing.T) {
-	seen := map[string]string{}
-	for canon, words := range unitWords {
-		for _, w := range strings.Fields(words) {
-			if other, ok := seen[fold(w)]; ok && other != canon {
-				t.Errorf("%q folds to %q, which is both %s and %s", w, fold(w), other, canon)
-			}
-			seen[fold(w)] = canon
 		}
 	}
 }
