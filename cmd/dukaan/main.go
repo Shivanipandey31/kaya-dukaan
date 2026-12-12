@@ -176,7 +176,7 @@ func main() {
 		ag.OnHelperEntry = func(shopID int64) { pusher.Notify(shopID, push.HelperEntry) }
 		go pusher.Run(ctx)
 	}
-	go dailySummaries(ctx, srv, ag, st, log, summaryAt)
+	go dailySummaries(ctx, srv, ag, st, pusher, log, summaryAt)
 	go func() {
 		t := time.NewTicker(30 * time.Second)
 		defer t.Stop()
@@ -398,9 +398,24 @@ func newPusher(ctx context.Context, st *store.Store, log *slog.Logger) *push.Pus
 	return push.New(fcm, st, log)
 }
 
-// dailySummaries speaks each shop's day at SUMMARY_TIME (IST): on the dashboard, and on WhatsApp
-// to the owner's phone. Helpers never get it.
-func dailySummaries(ctx context.Context, srv *web.Server, ag *agent.Agent, st *store.Store, log *slog.Logger, at string) {
+// summaryByPush sends the summary as a notification when the owner is signed in on the app, so
+// WhatsApp does not say it again. False when it must go on WhatsApp.
+func summaryByPush(ctx context.Context, pusher *push.Pusher, shopID int64, reply *agent.Reply) bool {
+	if !pusher.Reaches(ctx, shopID) {
+		return false
+	}
+	kind := push.Summary
+	if reply.Card != nil {
+		if s, ok := reply.Card.Data.(*store.DaySummary); ok && len(s.Overdue) > 0 {
+			kind = push.SummaryOverdue
+		}
+	}
+	return pusher.Notify(shopID, kind)
+}
+
+// dailySummaries speaks each shop's day at SUMMARY_TIME (IST): on the dashboard, and to the
+// owner's phone, as a notification when they use the app and on WhatsApp otherwise. Helpers never get it.
+func dailySummaries(ctx context.Context, srv *web.Server, ag *agent.Agent, st *store.Store, pusher *push.Pusher, log *slog.Logger, at string) {
 	ist := time.FixedZone("IST", 19800)
 	done := map[int64]string{}
 	t := time.NewTicker(30 * time.Second)
@@ -431,6 +446,9 @@ func dailySummaries(ctx context.Context, srv *web.Server, ag *agent.Agent, st *s
 			}
 			if err != nil {
 				log.Warn("daily summary", "shop", shop.ID, "err", err)
+				continue
+			}
+			if summaryByPush(ctx, pusher, shop.ID, reply) {
 				continue
 			}
 			if srv.WA == nil || !srv.WA.Connected() || shop.Phone == "" || strings.HasPrefix(shop.Phone, "web-") {
