@@ -6,10 +6,50 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/dhananjay6561/kaya-dukaan/internal/agent"
 )
+
+const (
+	startsPerClient = 20
+	startsIn        = time.Hour
+	startClients    = 10000
+)
+
+// startLimiter caps sign-up codes per client, so one person cannot fill the waiting list or keep
+// replacing someone else's codes.
+type startLimiter struct {
+	mu   sync.Mutex
+	hits map[string][]time.Time
+}
+
+func (l *startLimiter) take(key string, now time.Time) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.hits == nil {
+		l.hits = map[string][]time.Time{}
+	}
+	for k, ts := range l.hits {
+		kept := ts[:0]
+		for _, t := range ts {
+			if now.Sub(t) < startsIn {
+				kept = append(kept, t)
+			}
+		}
+		if len(kept) == 0 {
+			delete(l.hits, k)
+		} else {
+			l.hits[k] = kept
+		}
+	}
+	if len(l.hits[key]) >= startsPerClient || (len(l.hits[key]) == 0 && len(l.hits) >= startClients) {
+		return false
+	}
+	l.hits[key] = append(l.hits[key], now)
+	return true
+}
 
 func (s *Server) signupRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/auth/whatsapp/start", s.signupStart)
@@ -30,12 +70,21 @@ func (s *Server) signupStart(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "bad_phone", "send the phone number as JSON: {\"phone\": \"9812345678\"}")
 		return
 	}
-	st, err := s.Agent.StartSignup(body.Phone, time.Now())
+	now := time.Now()
+	if _, ok := agent.SignupPhone(body.Phone); !ok {
+		fail(w, http.StatusBadRequest, "bad_phone", agent.ErrBadPhone.Error())
+		return
+	}
+	if !s.starts.take(loginKey(s.clientAddr(r)), now) {
+		fail(w, http.StatusTooManyRequests, "too_many", "too many sign-up codes from here, try again later")
+		return
+	}
+	st, err := s.Agent.StartSignup(body.Phone, now)
 	switch {
 	case errors.Is(err, agent.ErrBadPhone):
 		fail(w, http.StatusBadRequest, "bad_phone", err.Error())
 		return
-	case errors.Is(err, agent.ErrTooManyCodes), errors.Is(err, agent.ErrBusy):
+	case errors.Is(err, agent.ErrBusy):
 		fail(w, http.StatusTooManyRequests, "too_many", err.Error())
 		return
 	case err != nil:

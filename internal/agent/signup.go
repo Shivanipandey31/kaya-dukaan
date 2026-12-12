@@ -22,16 +22,14 @@ import (
 const (
 	signupFor     = 10 * time.Minute
 	signupKept    = 30 * time.Minute
-	signupStarts  = 3
-	signupStartIn = time.Hour
+	signupLive    = 5
 	signupMax     = 10000
 	strangerEvery = 24 * time.Hour
 )
 
 var (
-	ErrBadPhone     = errors.New("phone must be a mobile number with its country code")
-	ErrTooManyCodes = errors.New("too many sign-up codes for this number, try again later")
-	ErrBusy         = errors.New("too many sign-ups waiting, try again later")
+	ErrBadPhone = errors.New("phone must be a mobile number with its country code")
+	ErrBusy     = errors.New("too many sign-ups waiting, try again later")
 )
 
 // SignupStart is what the app or website shows: the code to send from WhatsApp, and the token it
@@ -58,6 +56,7 @@ type signup struct {
 	shopID   int64
 	isNew    bool
 	doneAt   time.Time
+	claimed  bool
 }
 
 // signups is kept in memory: a code lives ten minutes, so a restart costs at most one more tap,
@@ -65,8 +64,7 @@ type signup struct {
 type signups struct {
 	mu        sync.Mutex
 	byToken   map[string]*signup
-	byPhone   map[string]string
-	starts    map[string][]time.Time
+	byPhone   map[string][]string
 	strangers map[string]time.Time
 }
 
@@ -96,7 +94,7 @@ func SignupPhone(s string) (string, bool) {
 
 func (s *signups) init() {
 	if s.byToken == nil {
-		s.byToken, s.byPhone, s.starts, s.strangers = map[string]*signup{}, map[string]string{}, map[string][]time.Time{}, map[string]time.Time{}
+		s.byToken, s.byPhone, s.strangers = map[string]*signup{}, map[string][]string{}, map[string]time.Time{}
 	}
 }
 
@@ -104,22 +102,7 @@ func (s *signups) sweep(now time.Time) {
 	for k, su := range s.byToken {
 		if (su.doneAt.IsZero() && now.After(su.expires)) || (!su.doneAt.IsZero() && now.Sub(su.doneAt) > signupKept) {
 			delete(s.byToken, k)
-			if s.byPhone[su.phone] == k {
-				delete(s.byPhone, su.phone)
-			}
-		}
-	}
-	for p, ts := range s.starts {
-		kept := ts[:0]
-		for _, t := range ts {
-			if now.Sub(t) < signupStartIn {
-				kept = append(kept, t)
-			}
-		}
-		if len(kept) == 0 {
-			delete(s.starts, p)
-		} else {
-			s.starts[p] = kept
+			s.unwait(su.phone, k)
 		}
 	}
 	for p, t := range s.strangers {
@@ -129,8 +112,25 @@ func (s *signups) sweep(now time.Time) {
 	}
 }
 
+// unwait drops one waiting sign-up of phone.
+func (s *signups) unwait(phone, key string) {
+	keys := s.byPhone[phone]
+	for i, k := range keys {
+		if k == key {
+			keys = append(keys[:i:i], keys[i+1:]...)
+			break
+		}
+	}
+	if len(keys) == 0 {
+		delete(s.byPhone, phone)
+	} else {
+		s.byPhone[phone] = keys
+	}
+}
+
 // StartSignup makes a 6-digit code for phone. Sending it to Kaya from that number on WhatsApp signs
-// in, or signs up a new shop. A new code replaces the number's last one.
+// in, or signs up a new shop. A number keeps its last few codes, so someone starting sign-ups for
+// another person's number cannot cancel the one that person is about to send.
 func (a *Agent) StartSignup(phone string, now time.Time) (*SignupStart, error) {
 	p, ok := SignupPhone(phone)
 	if !ok {
@@ -152,19 +152,16 @@ func (a *Agent) StartSignup(phone string, now time.Time) (*SignupStart, error) {
 	defer s.mu.Unlock()
 	s.init()
 	s.sweep(now)
-	if len(s.starts[p]) >= signupStarts {
-		return nil, ErrTooManyCodes
-	}
 	if len(s.byToken) >= signupMax {
 		return nil, ErrBusy
 	}
-	if old, ok := s.byPhone[p]; ok {
-		delete(s.byToken, old)
+	if keys := s.byPhone[p]; len(keys) >= signupLive {
+		delete(s.byToken, keys[0])
+		s.unwait(p, keys[0])
 	}
-	s.starts[p] = append(s.starts[p], now)
 	su := &signup{phone: p, codeHash: hashOf(code), expires: now.Add(signupFor)}
 	s.byToken[hashOf(token)] = su
-	s.byPhone[p] = hashOf(token)
+	s.byPhone[p] = append(s.byPhone[p], hashOf(token))
 	return &SignupStart{Token: token, Code: code, Phone: p, Expires: su.expires}, nil
 }
 
@@ -195,15 +192,18 @@ func signupCode(text string) (code string, named bool) {
 	return nlu.JoinCode(rest), rest != t
 }
 
-// waiting is the live sign-up for phone, if it has one.
-func (s *signups) waiting(phone string, now time.Time) (string, *signup) {
+// waiting is the live sign-up of phone whose code is code, if there is one.
+func (s *signups) waiting(phone, code string, now time.Time) (string, *signup) {
 	s.init()
 	s.sweep(now)
-	k, ok := s.byPhone[phone]
-	if !ok {
-		return "", nil
+	h := []byte(hashOf(code))
+	for _, k := range s.byPhone[phone] {
+		su := s.byToken[k]
+		if su != nil && su.doneAt.IsZero() && now.Before(su.expires) && subtle.ConstantTimeCompare(h, []byte(su.codeHash)) == 1 {
+			return k, su
+		}
 	}
-	return k, s.byToken[k]
+	return "", nil
 }
 
 // VerifySignup answers a sign-up code sent from WhatsApp. The code must come from the number it was
@@ -219,7 +219,7 @@ func (a *Agent) VerifySignup(ctx context.Context, phone, text string, shop *stor
 	now := time.Now()
 	s := &a.su
 	s.mu.Lock()
-	key, su := s.waiting(phone, now)
+	key, su := s.waiting(phone, code, now)
 	s.mu.Unlock()
 	lang := "hi"
 	if nlu.DetectLang(text) == "en" || (shop != nil && shop.Lang == "en") {
@@ -229,7 +229,7 @@ func (a *Agent) VerifySignup(ctx context.Context, phone, text string, shop *stor
 	if shop != nil {
 		shopID = shop.ID
 	}
-	if su == nil || subtle.ConstantTimeCompare([]byte(hashOf(code)), []byte(su.codeHash)) != 1 {
+	if su == nil {
 		if !named {
 			return nil, false, nil
 		}
@@ -244,9 +244,9 @@ func (a *Agent) VerifySignup(ctx context.Context, phone, text string, shop *stor
 	}
 
 	s.mu.Lock()
-	claimed := s.byPhone[phone] == key
+	claimed := s.byToken[key] == su && su.doneAt.IsZero() && !su.claimed
 	if claimed {
-		delete(s.byPhone, phone)
+		su.claimed = true
 	}
 	s.mu.Unlock()
 	if !claimed {
@@ -256,15 +256,19 @@ func (a *Agent) VerifySignup(ctx context.Context, phone, text string, shop *stor
 	if isNew {
 		if shop, err = a.Store.CreateShop(ctx, phone); err != nil {
 			s.mu.Lock()
-			if _, taken := s.byPhone[phone]; !taken {
-				s.byPhone[phone] = key
-			}
+			su.claimed = false
 			s.mu.Unlock()
 			return nil, false, err
 		}
 	}
 	s.mu.Lock()
 	su.shopID, su.isNew, su.doneAt = shop.ID, isNew, now
+	for _, k := range s.byPhone[phone] {
+		if k != key {
+			delete(s.byToken, k)
+		}
+	}
+	delete(s.byPhone, phone)
 	s.mu.Unlock()
 
 	if !isNew {

@@ -55,6 +55,7 @@ type Server struct {
 	adminBusy  bool
 	adminKick  chan struct{}
 	logins     loginLimiter
+	starts     startLimiter
 
 	authMu         sync.Mutex
 	sessionsBefore int64
