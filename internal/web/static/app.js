@@ -112,12 +112,20 @@ function applyLang() {
 async function boot() {
   loadLabelFonts();
   S.cfg = await api("/api/config");
+  // Only ask who is signed in when someone may be: a signed-out page would log a 401 for nothing.
+  S.me = S.cfg.login === "required" || store.get("kd.signedIn") ? await api("/api/me").catch(() => null) : null;
+  if (!S.me) store.set("kd.signedIn", "");
+  if (S.cfg.login === "required" && !S.me) {
+    location.replace("/login.html");
+    return;
+  }
+  applyLogin();
   renderStatus();
   setLang(S.lang);
   await loadShops();
   const remembered = Number(store.get("kd.shop"));
   const demo = S.shops.find((s) => s.is_demo);
-  S.shopId = S.shops.some((s) => s.id === remembered) ? remembered : demo ? demo.id : S.shops[0]?.id;
+  S.shopId = S.me ? S.me.shop_id : S.shops.some((s) => s.id === remembered) ? remembered : demo ? demo.id : S.shops[0]?.id;
   $("#shopSelect").value = String(S.shopId);
   await loadState(true);
   if (needsLink()) showTab("whatsapp");
@@ -127,6 +135,32 @@ async function boot() {
   await Promise.race([document.fonts ? document.fonts.ready : null, new Promise((r) => setTimeout(r, 1500))]);
   document.body.classList.remove("booting");
   new ResizeObserver(measureMic).observe(document.querySelector(".mic-zone"));
+}
+
+// applyLogin fits the menu to who is signed in. With WEB_LOGIN=required a shop sees only itself:
+// no new shops, no demo reset and no linking of Kaya's own WhatsApp.
+function applyLogin() {
+  const required = S.cfg.login === "required";
+  $("#signinItem").hidden = !!S.me;
+  $("#devicesItem").hidden = !S.me;
+  $("#logoutItem").hidden = !S.me;
+  for (const id of ["#newItem", "#resetItem"]) if (required) $(id).hidden = true;
+  if (required) {
+    $("#tab-whatsapp").hidden = true;
+    $("#shopSelect").disabled = true;
+  }
+}
+
+async function showDevices() {
+  const list = await api("/api/auth/sessions");
+  const pop = $("#devicesPop");
+  pop.innerHTML = `<h2>Signed-in devices</h2>` + list.map((d) => `
+    <div class="device">
+      <div><b>${esc(d.device || (d.client === "app" ? "Kaya app" : "Browser"))}</b>${d.current ? ` <span class="count">this one</span>` : ""}
+      <div class="sub">${d.client === "app" ? "App" : "Website"} · last used ${ago(d.last_seen)}</div></div>
+      ${d.current ? "" : `<button data-end="${d.id}">Sign out</button>`}
+    </div>`).join("") + `<button class="close" data-close>Close</button>`;
+  pop.hidden = false;
 }
 
 function measureMic() {
@@ -947,6 +981,14 @@ function bindUI() {
         await loadShops();
         await switchShop(shop.id);
         toast("New shop created. Say “namaste” to set it up.");
+      } else if (act === "signin") {
+        location.href = "/login.html";
+      } else if (act === "devices") {
+        await showDevices();
+      } else if (act === "logout") {
+        await api("/api/auth/logout", { method: "POST" });
+        store.set("kd.signedIn", "");
+        location.replace(S.cfg.login === "required" ? "/login.html" : "/");
       } else if (act === "reset") {
         if (!confirm("Reset the demo shop to its starting khata?")) return;
         const demo = await api(`/api/shops/${S.shopId}/reset`, { method: "POST" });
@@ -969,6 +1011,19 @@ function bindUI() {
       const res = await api("/api/whatsapp/pair-code", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phone: $("#pairPhone").value.replace(/\D/g, "") }) });
       S.pairCode = res.code;
       renderWhatsApp();
+    } catch (err) { toast(err.message); }
+  });
+  $("#devicesPop").addEventListener("click", async (e) => {
+    if (e.target.closest("[data-close]")) {
+      $("#devicesPop").hidden = true;
+      return;
+    }
+    const end = e.target.closest("[data-end]");
+    if (!end) return;
+    try {
+      await api(`/api/auth/sessions/${end.dataset.end}`, { method: "DELETE" });
+      await showDevices();
+      toast("Signed out of that device.");
     } catch (err) { toast(err.message); }
   });
   document.addEventListener("click", async (e) => {
