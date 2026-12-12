@@ -49,6 +49,11 @@ func TestReadShopCommand(t *testing.T) {
 		{"sab dukaan ka hisaab", ShopCmd{}},
 		{"Balaji", ShopCmd{}},
 		{"aaj ka hisaab", ShopCmd{}},
+		{"Gupta Stores ko order bhejo", ShopCmd{}},
+		{"new order bhejo Gupta Stores ko", ShopCmd{}},
+		{"order change karo Gupta Stores", ShopCmd{}},
+		{"Verma Stores", ShopCmd{}},
+		{"store mein aata khatam", ShopCmd{}},
 	} {
 		if got := ReadShopCommand(c.text, twoShops); got != c.want {
 			t.Errorf("%q: got %+v, want %+v", c.text, got, c.want)
