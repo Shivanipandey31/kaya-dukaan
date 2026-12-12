@@ -168,6 +168,12 @@ func (s *Store) FinishOnboarding(ctx context.Context, shopID int64, name, owner,
 	return err
 }
 
+// SetShopName saves the shop's name as soon as setup hears it, before setup is done.
+func (s *Store) SetShopName(ctx context.Context, shopID int64, name string) error {
+	_, err := s.pool.Exec(ctx, `UPDATE shops SET name = $2 WHERE id = $1`, shopID, name)
+	return err
+}
+
 func (s *Store) SetLang(ctx context.Context, shopID int64, lang string) error {
 	_, err := s.pool.Exec(ctx, `UPDATE shops SET lang = $2 WHERE id = $1`, shopID, lang)
 	return err
@@ -537,7 +543,8 @@ FROM entries WHERE shop_id = $1 AND undone_at IS NULL AND created_at >= $2`, sho
 func (s *Store) GetPending(ctx context.Context, shopID int64) (*Pending, error) {
 	var p Pending
 	err := s.pool.QueryRow(ctx, `
-SELECT kind, payload FROM pending WHERE shop_id = $1 AND created_at > now() - interval '15 minutes'`, shopID).
+SELECT kind, payload FROM pending
+WHERE shop_id = $1 AND (kind = 'onboard' OR created_at > now() - interval '15 minutes')`, shopID).
 		Scan(&p.Kind, &p.Payload)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -590,6 +597,13 @@ ORDER BY id DESC LIMIT 1`, shopID, within.Seconds()).Scan(&raw, &text)
 	}
 	lt.Reply = text
 	return &lt, nil
+}
+
+// LastKayaAt is when Kaya last replied to the shop, nil if she never has.
+func (s *Store) LastKayaAt(ctx context.Context, shopID int64) (*time.Time, error) {
+	var at *time.Time
+	err := s.pool.QueryRow(ctx, `SELECT max(created_at) FROM messages WHERE shop_id = $1 AND role = 'kaya'`, shopID).Scan(&at)
+	return at, err
 }
 
 func (s *Store) SaveAudio(ctx context.Context, shopID int64, mime string, data []byte) (int64, error) {
