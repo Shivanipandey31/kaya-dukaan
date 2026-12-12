@@ -241,6 +241,9 @@ func TestAShopMadeByEmailAndAnAddedEmail(t *testing.T) {
 		t.Fatalf("an unknown email: %+v %+v (err %v)", found, m, err)
 	}
 
+	if err := st.FinishOnboarding(ctx, shop.ID, "Verma Store", "Ramesh", "hi"); err != nil {
+		t.Fatal(err)
+	}
 	other, otherOwner := newShop(t, st, "919812345621")
 	if err := st.SetMemberEmail(ctx, other.ID, otherOwner.ID, "ramesh@example.com"); !errors.Is(err, ErrEmailTaken) {
 		t.Fatalf("another shop's email: %v", err)
@@ -279,4 +282,23 @@ func atoi(s string) int {
 		n = n*10 + int(c-'0')
 	}
 	return n
+}
+
+func TestAnEmailMovesFromAShopItMadeThatWasNeverSetUp(t *testing.T) {
+	st := New(dbtest.New(t))
+	ctx := context.Background()
+	stray, strayOwner, err := st.CreateEmailShop(ctx, "ramesh@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	real, realOwner := newShop(t, st, "919812345631")
+	if err := st.SetMemberEmail(ctx, real.ID, realOwner.ID, "ramesh@example.com"); err != nil {
+		t.Fatalf("taking the email from a shop never set up: %v", err)
+	}
+	if found, m, err := st.MemberByEmail(ctx, "ramesh@example.com"); err != nil || found == nil || found.ID != real.ID || m.ID != realOwner.ID {
+		t.Fatalf("the email signs in to %+v %+v (err %v)", found, m, err)
+	}
+	if got, err := st.MemberEmail(ctx, stray.ID, strayOwner.ID); got != "" || err != nil {
+		t.Fatalf("the stray shop kept %q (err %v)", got, err)
+	}
 }
