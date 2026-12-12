@@ -1103,19 +1103,20 @@ func (t *turn) moveStock(ctx context.Context) (*Reply, error) {
 // maxStock is the most a product's stock can hold, far above any shop and well inside the database.
 const maxStock = 1e9
 
-// orUnit is the unit said, or the product's own when none was.
+// orUnit is the unit said, in the word a reply uses for it ("boree" is "bori"), or the product's own
+// when none was.
 func orUnit(said, unit string) string {
 	if said == "" {
 		return unit
 	}
-	return said
+	return units.Say(said)
 }
 
 // askPack asks how a unit said and the product's unit relate ("Cheeni: 1 bori mein kitne kilo hote
 // hain?"), bigger first, and keeps the stock move for the answer.
 func (t *turn) askPack(ctx context.Context, prod *store.Product, unit string) (*Reply, error) {
 	in := t.intent
-	big, small := unit, prod.Unit
+	big, small := units.Say(unit), prod.Unit
 	if !units.Bigger(big, small) {
 		big, small = small, big
 	}
@@ -1133,9 +1134,9 @@ func (t *turn) waitingMove(pe pendingEntry) (line, line) {
 	if prod := t.product(pe.ProductID); prod != nil {
 		name = prod.Name
 	}
-	said := amt(pe.Qty, pe.Unit, nil)
+	said := amt(pe.Qty, units.Say(pe.Unit), nil)
 	if pe.QtyPlus > 0 {
-		said = said.cat(amt(pe.QtyPlus, pe.UnitPlus, nil))
+		said = said.cat(amt(pe.QtyPlus, units.Say(pe.UnitPlus), nil))
 	}
 	return same(name), said
 }
@@ -1202,7 +1203,7 @@ func (t *turn) setPack(ctx context.Context) (*Reply, error) {
 	if in.Pack == "" || in.Unit == "" || in.Qty <= 0 {
 		return t.say(lPackHow.f(prod.Name)).with("ask", nil), nil
 	}
-	r, ok, err := t.savePack(ctx, prod, in.Pack, in.Unit, in.Qty)
+	r, ok, err := t.savePack(ctx, prod, units.Say(in.Pack), units.Say(in.Unit), in.Qty)
 	if err != nil || !ok {
 		return r, err
 	}

@@ -46,6 +46,22 @@ func init() {
 	}
 }
 
+// said is the word a reply uses for each unit.
+var said = map[string]string{"kg": "kilo", "g": "gram", "l": "litre", "dozen": "darjan"}
+
+// Say is the word to say a unit back with, whatever spelling was heard: "boree", "बोरी" and "bag" are
+// all "bori", "kg" and "किलो" are "kilo". A word that is not a known unit comes back as it was.
+func Say(word string) string {
+	c := Canon(word)
+	if _, known := unitWords[c]; !known {
+		return strings.TrimSpace(word)
+	}
+	if w, ok := said[c]; ok {
+		return w
+	}
+	return c
+}
+
 // fold is the parser's spelling of a word, so "boree", "बोरी" and "bori" are the same.
 func fold(word string) string {
 	return nlu.Canon(nlu.Translit(word))
