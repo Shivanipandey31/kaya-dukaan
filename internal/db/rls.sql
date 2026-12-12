@@ -7,6 +7,7 @@ DECLARE
     seq text;
     shop text := $q$NULLIF(current_setting('app.shop_id', true), '')::bigint$q$;
     want text;
+    pol text;
 BEGIN
     IF NOT has_schema_privilege(app, current_schema(), 'USAGE') OR NOT has_schema_privilege(sys, current_schema(), 'USAGE') THEN
         EXECUTE format('GRANT USAGE ON SCHEMA %I TO %I, %I', current_schema(), app, sys);
@@ -39,6 +40,13 @@ BEGIN
         IF NOT EXISTS (SELECT 1 FROM pg_class WHERE oid = quote_ident(t)::regclass AND relrowsecurity AND relforcerowsecurity) THEN
             EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY, FORCE ROW LEVEL SECURITY', t);
         END IF;
+
+        FOR pol IN
+            SELECT policyname FROM pg_policies WHERE schemaname = current_schema() AND tablename = t
+                AND permissive = 'PERMISSIVE' AND policyname NOT IN ('shop_isolation', 'system_access')
+        LOOP
+            EXECUTE format('DROP POLICY %I ON %I', pol, t);
+        END LOOP;
 
         want := format($q$(%I = (NULLIF(current_setting('app.shop_id'::text, true), ''::text))::bigint)$q$, col);
         IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname = current_schema() AND tablename = t AND policyname = 'shop_isolation'
