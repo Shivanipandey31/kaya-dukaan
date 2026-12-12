@@ -63,8 +63,7 @@ func Derive(now time.Time, paidUntil *time.Time, plan string, adminPaused, demo 
 		s.Status = Active
 	}
 	if demo {
-		s.Status, s.AdminPaused = Active, false
-		return s
+		return State{Status: Active, Plan: "paid"}
 	}
 	if paidUntil != nil {
 		end := paidUntil.Add(grace)
