@@ -28,7 +28,7 @@ var (
 	langNames     = map[string]string{"hindi": "hi", "english": "en", "angrezi": "en", "inglish": "en", "kannada": "kn", "kannad": "kn", "tamil": "ta", "telugu": "te", "marathi": "mr", "bangla": "bn", "bengali": "bn", "gujarati": "gu", "punjabi": "pa", "malayalam": "ml"}
 	greetingWords = set("hi hello hey namaste namaskar namaskara vanakkam helo")
 	skipWords     = set("skip chhodo chodo choro baad later")
-	ownerStop     = set("mera meri mujhe my name naam is hai hain main mai i am im call me bulao bulaiye bulaaiye bulana kahiye kaho boliye bolo aap sirf bas just please")
+	ownerStop     = set("mera meri mujhe my name naam is hai hain main mai i am im call me bulao bulaiye bulaaiye bulana kahiye kaho boliye bolo aap sirf bas just please baat talk speak in")
 )
 
 func init() {
@@ -442,7 +442,7 @@ func shopName(toks, canon []string) string {
 	keep := set("store general kirana stores shop bhandar traders mart")
 	var name []string
 	for i, c := range canon {
-		if c == "naam" || c == "name" || c == "called" {
+		if c == "naam" || c == "name" || c == Canon("called") {
 			for _, t := range toks[i+1:] {
 				ct := Canon(t)
 				if ct == "is" {
