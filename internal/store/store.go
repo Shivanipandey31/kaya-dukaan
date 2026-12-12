@@ -159,9 +159,10 @@ func (s *Store) CreateShop(ctx context.Context, phone string) (*Shop, error) {
 }
 
 // StartTrials gives shops that have no paid_until yet (those from before billing) a fresh trial.
+// It is always the default trial, so a first start with short demo periods cannot cut it short.
 func (s *Store) StartTrials(ctx context.Context) (int64, error) {
 	tag, err := s.pool.Exec(ctx, `UPDATE shops SET paid_until = now() + make_interval(secs => $1) WHERE paid_until IS NULL AND NOT is_demo`,
-		s.Periods.Trial.Seconds())
+		billing.DefaultTrial.Seconds())
 	return tag.RowsAffected(), err
 }
 
