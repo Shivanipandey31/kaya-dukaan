@@ -275,18 +275,21 @@ func (s *Server) voice(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "bad_form", err.Error())
 		return
 	}
+	ctx := r.Context()
+	lang := r.FormValue("lang")
+	if s.offLine(ctx, w, id, sttLang(lang)) {
+		return
+	}
 	data, mime, name, err := readAudio(r)
 	if err != nil {
 		fail(w, http.StatusBadRequest, "no_audio", err.Error())
 		return
 	}
-	ctx := r.Context()
 	audioID, err := s.Store.SaveAudio(ctx, id, mime, data)
 	if err != nil {
 		fail(w, http.StatusInternalServerError, "db", err.Error())
 		return
 	}
-	lang := r.FormValue("lang")
 	t, err := s.Transcribe(ctx, id, data, name, sttLang(lang))
 	if err != nil {
 		s.Log.Warn("transcribe failed", "err", err)
@@ -299,6 +302,30 @@ func (s *Server) voice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"transcript": t.Text, "stt_confidence": t.Confidence, "lang": t.Lang, "engine": "groq-whisper", "reply": reply})
+}
+
+// offLine answers a suspended shop with the off line, before any speech to text, and reports
+// whether the request was answered.
+func (s *Server) offLine(ctx context.Context, w http.ResponseWriter, id int64, lang string) bool {
+	shop, err := s.Store.Shop(ctx, id)
+	if err != nil {
+		fail(w, http.StatusInternalServerError, "db", err.Error())
+		return true
+	}
+	if shop == nil {
+		fail(w, http.StatusNotFound, "no_shop", "shop not found")
+		return true
+	}
+	reply, err := s.Agent.SuspendedReply(ctx, shop, lang, "web")
+	if err != nil {
+		fail(w, http.StatusInternalServerError, "agent", err.Error())
+		return true
+	}
+	if reply == nil {
+		return false
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"reply": reply})
+	return true
 }
 
 func sttLang(uiLang string) string {
