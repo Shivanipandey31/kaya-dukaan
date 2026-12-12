@@ -59,6 +59,7 @@ type rig struct {
 	st     *store.Store
 	shop   int64
 	sender *fakeSender
+	db     *pgxpool.Pool
 }
 
 func newRig(t *testing.T) *rig {
@@ -99,7 +100,7 @@ func newRig(t *testing.T) *rig {
 	}
 	sender := &fakeSender{}
 	a := &Agent{Store: st, Fallback: nlu.Rules{}, Sender: sender, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), RateLimit: 1000}
-	return &rig{t: t, a: a, st: st, shop: demo.ID, sender: sender}
+	return &rig{t: t, a: a, st: st, shop: demo.ID, sender: sender, db: pool}
 }
 
 func (r *rig) say(text string) *Reply {
