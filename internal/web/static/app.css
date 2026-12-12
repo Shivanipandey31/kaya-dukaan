@@ -281,8 +281,8 @@ code { font-size: 13px; background: var(--raised); padding: 1px 6px; border-radi
   body {
     display: grid; height: 100vh; overflow: hidden;
     grid-template-columns: 248px minmax(0, 1fr) 440px;
-    grid-template-rows: auto auto minmax(0, 1fr) auto;
-    grid-template-areas: "brand stats talk" "nav wa talk" "nav panel talk" "foot panel talk";
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+    grid-template-areas: "brand stats talk" "nav stats talk" "nav wa talk" "nav panel talk" "foot panel talk";
   }
   .booting .talk, .booting .board > * { opacity: 0; }
   .talk, .board > * { transition: opacity .2s ease; }
@@ -318,6 +318,11 @@ code { font-size: 13px; background: var(--raised); padding: 1px 6px; border-radi
   .chat { height: 52vh; min-height: 300px; flex: none; }
   .panel { max-height: 70vh; }
 }
+@media (max-width: 640px), (min-width: 1081px) and (max-width: 1279px) {
+  .stats { grid-template-columns: 1fr 1fr; }
+  .stat:first-child { grid-column: 1 / -1; border-bottom: 1px solid var(--rule); }
+  .stat:nth-child(2) { border-left: 0; }
+}
 @media (max-width: 640px) {
   :root { --margin: 16px; }
   .top { padding: 12px var(--margin); }
@@ -335,10 +340,7 @@ code { font-size: 13px; background: var(--raised); padding: 1px 6px; border-radi
   .msg { max-width: 92%; }
   .mic { width: 56px; height: 56px; }
   .mic-help span { display: none; }
-  .stats { grid-template-columns: 1fr 1fr; }
   .stat { padding: 12px 16px; }
-  .stat:first-child { grid-column: 1 / -1; border-bottom: 1px solid var(--rule); }
-  .stat:nth-child(2) { border-left: 0; }
   .stat .v { font-size: 20px; }
   .stat:first-child .v { font-size: 28px; }
   .tabs { overflow-x: auto; padding: 0 8px; }
