@@ -92,6 +92,33 @@ func TestADueShopIsWarnedOnceAndKeepsWorking(t *testing.T) {
 	r.expect("status batao", "प्लान खत्म")
 }
 
+func TestTheDailySummaryCarriesTheDueWarning(t *testing.T) {
+	r := newShopRig(t)
+	ctx := context.Background()
+	r.must(r.st.MakeOverdue(ctx, r.shop))
+	rep, err := r.a.DailySummary(ctx, r.shop, "scheduled")
+	r.must(err)
+	if !strings.Contains(rep.Text, "\nआपका प्लान खत्म हो गया है, 7 दिन में सर्विस रुक जाएगी।") {
+		t.Fatalf("the 9 pm summary of a due shop has no warning: %q", rep.Text)
+	}
+	if !strings.Contains(rep.Speak, "सात दिन में सर्विस रुक जाएगी") {
+		t.Fatalf("the warning is not spoken: %q", rep.Speak)
+	}
+	msgs, err := r.st.Messages(ctx, r.shop, 10)
+	r.must(err)
+	if len(msgs) != 1 || msgs[0].Text != rep.Text {
+		t.Fatalf("chat kept %+v, want the summary with the warning", msgs)
+	}
+	if rep = r.say("status batao"); strings.Contains(rep.Text, "प्लान") {
+		t.Fatalf("warned again after the summary: %q", rep.Text)
+	}
+	rep, err = r.a.DailySummary(ctx, r.shop, "scheduled")
+	r.must(err)
+	if strings.Contains(rep.Text, "प्लान") {
+		t.Fatalf("a second summary warned again: %q", rep.Text)
+	}
+}
+
 func TestAFailedWarningNeverFailsTheReply(t *testing.T) {
 	r := newShopRig(t)
 	ctx := context.Background()
