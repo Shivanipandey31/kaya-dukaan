@@ -272,6 +272,37 @@ func TestTwoDatabasesStayApart(t *testing.T) {
 	}
 }
 
+func TestMigrateRefusesUnsafeRoles(t *testing.T) {
+	ctx := context.Background()
+	for _, which := range []string{"app", "system"} {
+		for _, attr := range []string{"LOGIN", "SUPERUSER", "BYPASSRLS"} {
+			t.Run(which+" "+attr, func(t *testing.T) {
+				pool := dbtest.Empty(t)
+				var name string
+				if err := pool.QueryRow(ctx, `SELECT current_database()`).Scan(&name); err != nil {
+					t.Fatal(err)
+				}
+				app, system := db.Roles(name)
+				role := map[string]string{"app": app, "system": system}[which]
+				if _, err := pool.Exec(ctx, `CREATE ROLE `+role+` `+attr); err != nil {
+					t.Fatal(err)
+				}
+				err := db.Migrate(ctx, pool)
+				if err == nil || !strings.Contains(err.Error(), "role "+role+" already exists") {
+					t.Fatalf("migrate with %s %s: %v", role, attr, err)
+				}
+				var granted bool
+				if err := pool.QueryRow(ctx, `SELECT has_table_privilege($1, 'customers', 'SELECT')`, role).Scan(&granted); err != nil {
+					t.Fatal(err)
+				}
+				if granted && attr != "SUPERUSER" {
+					t.Errorf("%s was granted the shop tables before being refused", role)
+				}
+			})
+		}
+	}
+}
+
 func publicCanConnect(t *testing.T, pool *pgxpool.Pool, database string) bool {
 	t.Helper()
 	var ok bool
