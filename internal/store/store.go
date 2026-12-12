@@ -574,6 +574,14 @@ var (
 	ErrNotYours      = errors.New("someone else made the last change")
 )
 
+// ChangedSinceError is UndoLast refusing a pack change because the product's sizes were changed
+// again after it, by anyone: undoing it would wipe those later sizes.
+type ChangedSinceError struct{ Product string }
+
+func (e *ChangedSinceError) Error() string {
+	return e.Product + "'s pack sizes changed again after this"
+}
+
 // UndoLast reverses the newest undoable action made within the window. With onlyBy set it reverses
 // that member's newest one, and ErrNotYours means only someone else's is left to undo.
 func (s *Store) UndoLast(ctx context.Context, shopID int64, window time.Duration, onlyBy *int64) (*Action, error) {
@@ -608,6 +616,19 @@ FROM stock_moves m WHERE m.id = $1 AND m.shop_id = $2 AND p.id = m.product_id AN
 				err = changed(tx.Exec(ctx, `UPDATE stock_moves SET undone_at = now() WHERE id = $1 AND shop_id = $2`, a.RefID, shopID))
 			}
 		case "pack_changes":
+			// A change puts back the whole map from before it, so it is undone only while it is
+			// the product's newest: undoing an older one would wipe the sizes told since.
+			var product string
+			var later bool
+			if err = tx.QueryRow(ctx, `
+SELECT p.name, EXISTS (SELECT 1 FROM pack_changes n WHERE n.shop_id = c.shop_id AND n.product_id = c.product_id AND n.id > c.id AND n.undone_at IS NULL)
+FROM pack_changes c JOIN products p ON p.id = c.product_id AND p.shop_id = c.shop_id
+WHERE c.id = $1 AND c.shop_id = $2`, a.RefID, shopID).Scan(&product, &later); err != nil {
+				return err
+			}
+			if later {
+				return &ChangedSinceError{Product: product}
+			}
 			err = changed(tx.Exec(ctx, `
 UPDATE products p SET packs = c.before
 FROM pack_changes c WHERE c.id = $1 AND c.shop_id = $2 AND p.id = c.product_id AND p.shop_id = $2 AND c.undone_at IS NULL`, a.RefID, shopID))

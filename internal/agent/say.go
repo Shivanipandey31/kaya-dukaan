@@ -83,6 +83,7 @@ var (
 	lAskPack        = line{"%s: 1 %s mein kitne %s hote hain?", "%s: 1 %s में कितने %s होते हैं?", "%[1]s: how many %[3]s in 1 %[2]s?"}
 	lPackSaved      = line{"Yaad rakh liya: 1 %s mein %s.", "याद रख लिया: 1 %s में %s।", "Noted: %[2]s in 1 %[1]s."}
 	lPackAlways     = line{"1 %s mein hamesha %s hote hain, ise yaad rakhne ki zaroorat nahi.", "1 %s में हमेशा %s होते हैं, इसे याद रखने की ज़रूरत नहीं।", "1 %s is always %s, so there is nothing to note."}
+	lPackLater      = line{"Iske baad %s ka size phir badla gaya hai, isliye ye nahi hataya. Sahi size phir se boliye.", "इसके बाद %s का साइज़ फिर बदला गया है, इसलिए ये नहीं हटाया। सही साइज़ फिर से बोलिए।", "%s's size was changed again after this, so I didn't remove it. Please say the right size again."}
 	lPackDropped    = line{"(%s ki %s stock mein nahi likhi: 1 %s ka size nahi mila.)", "(%s की %s स्टॉक में नहीं लिखी: 1 %s का साइज़ नहीं मिला।)", "(%[2]s of %[1]s was not written to stock: I didn't get the size of 1 %[3]s.)"}
 	lPackHow        = line{"%s ka pack aise batayein: '1 bori 50 kilo ki hoti hai'.", "%s का पैक ऐसे बताइए: एक bori पचास kilo की होती है।", "Tell me %s's pack like this: '1 bori holds 50 kilo'."}
 	lTooLittle      = line{"%s %s bahut kam hai, %s ke hisaab mein nahi aata. Kuch nahi likha.", "%s %s बहुत कम है, %s के हिसाब में नहीं आता। कुछ नहीं लिखा।", "%s of %s is too little to count in %s. Nothing was written."}

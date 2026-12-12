@@ -1498,6 +1498,9 @@ func (t *turn) undo(ctx context.Context) (*Reply, error) {
 	if errors.Is(err, store.ErrNotYours) {
 		return t.say(lUndoNotYours).with("owner_only", nil), nil
 	}
+	if later := (*store.ChangedSinceError)(nil); errors.As(err, &later) {
+		return t.say(lPackLater.f(later.Product)).with("undo", nil), nil
+	}
 	if err != nil {
 		return nil, err
 	}

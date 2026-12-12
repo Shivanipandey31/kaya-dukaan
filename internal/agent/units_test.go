@@ -223,6 +223,28 @@ func TestATellingOfAFixedSizeAsksThePackQuestionAgain(t *testing.T) {
 	r.expect("2", "याद रख लिया: 1 litre में 2 bottle।")
 }
 
+func TestAHelpersPackUndoKeepsTheOwnersLaterSize(t *testing.T) {
+	r := newRig(t)
+	h := r.helper("919800000013")
+	if rep := r.as(h, "dal ki 1 bori 30 kilo ki hoti hai"); !strings.Contains(rep.Text, "याद रख लिया: 1 bori में 30 kilo।") {
+		t.Fatalf("helper's size: %q", rep.Text)
+	}
+	r.expect("dal ki 1 bori 50 kilo ki hoti hai", "याद रख लिया: 1 bori में 50 kilo।")
+	if rep := r.as(h, "galat hai, hata do"); !strings.Contains(rep.Text, "इसके बाद Toor dal का साइज़ फिर बदला गया है, इसलिए ये नहीं हटाया।") {
+		t.Fatalf("the helper's old size was undone over the owner's: %q", rep.Text)
+	}
+	if _, packs := r.stockOf("Toor dal"); packs["bori"] != 50 {
+		t.Fatalf("Toor dal's packs %v, want the owner's 50 kilo bori", packs)
+	}
+	r.expect("galat hai, hata do", "हटा दिया: Pack: 1 bori = 50 kilo Toor dal")
+	if rep := r.as(h, "galat hai, hata do"); !strings.Contains(rep.Text, "हटा दिया: Pack: 1 bori = 30 kilo Toor dal") {
+		t.Fatalf("once the owner's size is undone, the helper's is the newest and can go: %q", rep.Text)
+	}
+	if _, packs := r.stockOf("Toor dal"); len(packs) != 0 {
+		t.Fatalf("Toor dal's packs %v, want none", packs)
+	}
+}
+
 func TestAPackCanBeCorrectedBySayingItAgain(t *testing.T) {
 	r := newRig(t)
 	r.expect("cheeni ki 1 bori 25 kilo ki hoti hai", "याद रख लिया: 1 bori में 25 kilo।")
