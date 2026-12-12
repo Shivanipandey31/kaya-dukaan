@@ -100,6 +100,21 @@ func (p *Pusher) Notify(shopID int64, kind Kind) bool {
 	}
 }
 
+// NotifyWait queues kind like Notify, but when the queue is full it waits for room until ctx ends
+// instead of dropping it: the summary comes once a day, so it must not be lost to a burst.
+func (p *Pusher) NotifyWait(ctx context.Context, shopID int64, kind Kind) bool {
+	if p == nil {
+		return false
+	}
+	select {
+	case p.jobs <- job{shopID, kind}:
+		return true
+	case <-ctx.Done():
+		p.log.Warn("push queue full, summary dropped", "shop", shopID)
+		return false
+	}
+}
+
 // Reaches reports whether the shop's owner is signed in on a phone that can get notifications.
 func (p *Pusher) Reaches(ctx context.Context, shopID int64) bool {
 	if p == nil {

@@ -669,7 +669,7 @@ With Firebase set up (`FCM_CREDENTIALS_FILE`, see [Settings](#️-settings)), th
   - the 9 pm summary, titled "📒 आज का हिसाब": "आज का हिसाब तैयार है। देखने के लिए खोलिए।", or "… ⏰ कुछ ग्राहकों का उधार 14 दिन से बाकी है।" on a day some customers have owed for 14 days. It goes on WhatsApp exactly as before, and when the owner is signed in on the app it also comes as a notification there; it is kept in the chat too.
   - a helper's entry, titled "✍️ नई एंट्री": "आपके हेल्पर ने खाते में एक एंट्री लिखी है।", at most once a minute per shop.
 - **What is not sent.** A notification never names a customer or an amount: a phone's lock screen shows it to anyone. Like Kaya's chat, each title starts with an emoji. It only says that something is waiting, and tapping it opens the app, which shows the rest after sign-in. Its data carries the shop's id, so a phone signed in to several shops opens the right one.
-- **Sending.** Notifications wait in a queue of 1,024 and four workers send them, each with a 10-second timeout, so a slow Firebase never holds up a WhatsApp reply. A full queue drops a notification rather than wait. A token Firebase reports as `UNREGISTERED` or `NOT_FOUND` is deleted.
+- **Sending.** Notifications wait in a queue of 1,024 and four workers send them, each with a 10-second timeout, so a slow Firebase never holds up a WhatsApp reply. A full queue drops a helper's entry rather than wait; the 9 pm summary, sent after WhatsApp's, waits up to a minute for room. A token Firebase reports as `UNREGISTERED` or `NOT_FOUND` is deleted.
 
 ## 👥 Owner and helpers
 

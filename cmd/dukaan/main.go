@@ -448,8 +448,13 @@ func summaryByPush(ctx context.Context, pusher *push.Pusher, shopID int64, reply
 			kind = push.SummaryOverdue
 		}
 	}
-	return pusher.Notify(shopID, kind)
+	wait, cancel := context.WithTimeout(ctx, summaryWait)
+	defer cancel()
+	return pusher.NotifyWait(wait, shopID, kind)
 }
+
+// summaryWait is how long a summary waits for room in a full push queue.
+const summaryWait = time.Minute
 
 // dailySummaries speaks each shop's day at SUMMARY_TIME (IST): on the dashboard, on WhatsApp to the
 // owner's phone, and as a notification on the owner's app. Helpers never get it.
@@ -491,9 +496,10 @@ func dailySummaries(ctx context.Context, srv *web.Server, ag *agent.Agent, st *s
 	}
 }
 
-// sendSummary sends a shop's summary to the owner on WhatsApp, as always, and to their app too.
+// sendSummary sends a shop's summary to the owner on WhatsApp, as always, and then to their app too,
+// so a full push queue never holds up WhatsApp.
 func sendSummary(ctx context.Context, srv *web.Server, pusher *push.Pusher, log *slog.Logger, shop store.Shop, reply *agent.Reply) {
-	summaryByPush(ctx, pusher, shop.ID, reply)
+	defer summaryByPush(ctx, pusher, shop.ID, reply)
 	if srv.WA == nil || !srv.WA.Connected() || shop.Phone == "" || strings.HasPrefix(shop.Phone, "web-") {
 		return
 	}
