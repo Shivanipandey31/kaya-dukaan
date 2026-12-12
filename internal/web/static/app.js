@@ -178,7 +178,7 @@ function showEmail(step, msg = "") {
     ? `<h2>Enter the code</h2><p class="sub">We sent a 6-digit code to <b>${esc(S.addEmail)}</b>. Can't find it? Check the Spam folder too.</p>
       <form data-step="code"><input id="addEmailCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code" aria-label="Code"><button type="submit">Save</button></form>${err}
       <button class="close" data-close>Close</button>`
-    : `<h2>${S.me.email ? "Change email" : "Add email"}</h2><p class="sub">${S.me.email ? `You sign in with <b>${esc(S.me.email)}</b>. ` : ""}Sign in with an email too, on a laptop or if you lose your phone. We'll send it a code.</p>
+    : `<h2>${S.me.email ? "Change email" : "Add email"}</h2><p class="sub">${S.me.email ? `You sign in with <b>${esc(S.me.email)}</b>. A new email replaces it once you type the code we send it.` : "Sign in with an email too, on a laptop or if you lose your phone. We'll send it a code."}</p>
       <form data-step="email"><input id="addEmail" type="email" autocomplete="email" placeholder="ramesh@example.com" aria-label="Email" value="${esc(S.addEmail || "")}"><button type="submit">Send code</button></form>${err}
       <button class="close" data-close>Close</button>`;
   pop.hidden = false;

@@ -71,7 +71,7 @@ body.signin {
 }
 .signin .phone input:focus-visible, .signin .field input:focus-visible { outline: 0; }
 .signin .field input {
-  flex: 1; border: 0; outline: 0; font: inherit; font-size: 19px; padding: 14px; min-width: 0; background: transparent; color: var(--text);
+  flex: 1; border: 0; outline: 0; font: inherit; font-size: 19px; padding: 14px; width: 100%; min-width: 0; background: transparent; color: var(--text);
 }
 .signin .field.code input {
   font-family: ui-monospace, Menlo, monospace; font-size: 28px; font-weight: 600; letter-spacing: .45em; text-indent: .45em;
