@@ -305,7 +305,6 @@ func TestAShopMadeByEmailAndAnAddedEmail(t *testing.T) {
 	}
 }
 
-
 func TestAnEmailMovesFromAShopItMadeThatWasNeverSetUp(t *testing.T) {
 	st := New(dbtest.New(t))
 	ctx := context.Background()
