@@ -7,6 +7,7 @@ import (
 	"math/rand"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -30,13 +31,45 @@ WHERE p.schemaname = current_schema() AND p.policyname IN ('shop_isolation', 'sy
 	return n
 }
 
+func policyIDs(t *testing.T, pool *pgxpool.Pool) []uint32 {
+	t.Helper()
+	rows, err := pool.Query(context.Background(), `SELECT oid FROM pg_policy ORDER BY oid`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[uint32])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ids
+}
+
 func TestMigrateTwice(t *testing.T) {
 	pool := dbtest.New(t)
+	before := policyIDs(t, pool)
 	if err := db.Migrate(context.Background(), pool); err != nil {
 		t.Fatal(err)
 	}
 	if n := policies(t, pool); n != 24 {
 		t.Fatalf("%d shop policies, want 24", n)
+	}
+	if after := policyIDs(t, pool); !slices.Equal(before, after) {
+		t.Fatalf("a second migrate made the policies again: %v, then %v", before, after)
+	}
+
+	ctx := context.Background()
+	if _, err := pool.Exec(ctx, `ALTER POLICY shop_isolation ON customers USING (true); ALTER TABLE entries NO FORCE ROW LEVEL SECURITY`); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Migrate(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	if n := policies(t, pool); n != 24 {
+		t.Fatalf("after a drift, %d shop policies, want 24", n)
+	}
+	var qual string
+	if err := pool.QueryRow(ctx, `SELECT qual FROM pg_policies WHERE tablename = 'customers' AND policyname = 'shop_isolation'`).Scan(&qual); err != nil || qual == "true" {
+		t.Fatalf("migrate left the changed policy as %q (err %v)", qual, err)
 	}
 }
 
