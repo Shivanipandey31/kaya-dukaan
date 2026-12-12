@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -89,7 +90,7 @@ func TestFiveWrongEmailCodesLockIt(t *testing.T) {
 	}
 }
 
-func TestOnlyTheNewestEmailCodeWorks(t *testing.T) {
+func TestAskingForANewEmailCodeKeepsTheOlderOneWorking(t *testing.T) {
 	st := New(dbtest.New(t))
 	ctx := context.Background()
 	now := time.Now()
@@ -101,13 +102,41 @@ func TestOnlyTheNewestEmailCodeWorks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if first != second {
-		if _, err := st.UseEmailCode(ctx, "ramesh@example.com", PurposeLogin, 0, first, now.Add(time.Minute), codeTries); !errors.Is(err, ErrCodeWrong) {
-			t.Fatalf("the older code: %v", err)
-		}
+	if _, err := st.UseEmailCode(ctx, "ramesh@example.com", PurposeLogin, 0, first, now.Add(time.Minute), codeTries); err != nil {
+		t.Fatalf("the older code: %v", err)
+	}
+	if first == second {
+		return
 	}
 	if _, err := st.UseEmailCode(ctx, "ramesh@example.com", PurposeLogin, 0, second, now.Add(time.Minute), codeTries); err != nil {
-		t.Fatalf("the newest code: %v", err)
+		t.Fatalf("the newer code: %v", err)
+	}
+}
+
+func TestWrongEmailCodesWearOutEveryLiveCodeBeforeLocking(t *testing.T) {
+	st := New(dbtest.New(t))
+	ctx := context.Background()
+	now := time.Now()
+	_, first, err := st.NewEmailCode(ctx, "ramesh@example.com", PurposeLogin, 0, now, codeLife, perHour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, second, err := st.NewEmailCode(ctx, "ramesh@example.com", PurposeLogin, 0, now.Add(time.Second), codeLife, perHour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wrong := "000000"
+	for wrong == first || wrong == second {
+		wrong = fmt.Sprintf("%06d", (atoi(wrong)+111111)%1000000)
+	}
+	for i := 1; i < 2*codeTries; i++ {
+		left, err := st.UseEmailCode(ctx, "ramesh@example.com", PurposeLogin, 0, wrong, now.Add(time.Minute), codeTries)
+		if !errors.Is(err, ErrCodeWrong) || left != 2*codeTries-i {
+			t.Fatalf("wrong try %d: left %d, %v", i, left, err)
+		}
+	}
+	if _, err := st.UseEmailCode(ctx, "ramesh@example.com", PurposeLogin, 0, first, now.Add(time.Minute), codeTries); err != nil {
+		t.Fatalf("the older code, with one try left between them: %v", err)
 	}
 }
 
@@ -242,4 +271,12 @@ func TestAShopMadeByEmailAndAnAddedEmail(t *testing.T) {
 	if _, m, _ := st.MemberByEmail(ctx, "suresh@example.com"); m == nil || m.ID != otherOwner.ID {
 		t.Fatalf("by the added email: %+v", m)
 	}
+}
+
+func atoi(s string) int {
+	n := 0
+	for _, c := range s {
+		n = n*10 + int(c-'0')
+	}
+	return n
 }
