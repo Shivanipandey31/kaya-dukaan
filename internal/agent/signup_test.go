@@ -14,10 +14,12 @@ func TestSignupPhone(t *testing.T) {
 		"098123-45678":     "919812345678",
 		"919812345678":     "919812345678",
 		"९८१२३४५६७८":       "919812345678",
-		"14155550100":      "14155550100",
+		"14155550100":      "",
+		"+1 415 555 0100":  "",
 		"12345":            "",
 		"5812345678":       "",
 		"91581234567":      "",
+		"915812345678":     "",
 		"9181234567890":    "",
 		"9812345678901234": "",
 		"":                 "",
@@ -118,7 +120,7 @@ func TestTheWaitingListIsCapped(t *testing.T) {
 	a := &Agent{}
 	now := time.Now()
 	for i := range signupMax {
-		if _, err := a.StartSignup(fmt.Sprintf("14155%06d", i), now); err != nil {
+		if _, err := a.StartSignup(fmt.Sprintf("9%09d", i), now); err != nil {
 			t.Fatalf("sign-up %d: %v", i+1, err)
 		}
 	}
@@ -170,7 +172,7 @@ func TestStrangerIsToldOnceADay(t *testing.T) {
 	}
 	b := &Agent{}
 	for i := range signupMax {
-		if r := b.Stranger(fmt.Sprintf("14155%06d", i), "hi", now); r == nil {
+		if r := b.Stranger(fmt.Sprintf("9%09d", i), "hi", now); r == nil {
 			t.Fatalf("stranger %d got nothing", i+1)
 		}
 	}
