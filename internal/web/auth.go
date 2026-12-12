@@ -236,7 +236,11 @@ type sessionView struct {
 
 func (s *Server) sessionList(w http.ResponseWriter, r *http.Request) {
 	x := sessionFrom(r.Context())
+	// The owner sees every device in the shop, so a helper's lost phone can be signed out too.
 	list, err := s.Store.Sessions(r.Context(), x.ShopID, x.MemberID, time.Now())
+	if x.Role == store.RoleOwner {
+		list, err = s.Store.ShopSessions(r.Context(), x.ShopID, time.Now())
+	}
 	if err != nil {
 		fail(w, http.StatusInternalServerError, "db", err.Error())
 		return
@@ -255,7 +259,11 @@ func (s *Server) endSession(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "bad_session", "session id must be a number")
 		return
 	}
-	if err := s.Store.EndSession(r.Context(), x.ShopID, x.MemberID, id); err != nil {
+	end := func() error { return s.Store.EndSession(r.Context(), x.ShopID, x.MemberID, id) }
+	if x.Role == store.RoleOwner {
+		end = func() error { return s.Store.EndShopSession(r.Context(), x.ShopID, id) }
+	}
+	if err := end(); err != nil {
 		fail(w, http.StatusNotFound, "no_session", "no such session")
 		return
 	}

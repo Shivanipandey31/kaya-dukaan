@@ -159,7 +159,7 @@ async function showDevices() {
   pop.innerHTML = `<h2>Signed-in devices</h2>` + list.map((d) => `
     <div class="device">
       <div><b>${esc(d.device || (d.client === "app" ? "Kaya app" : "Browser"))}</b>${d.current ? ` <span class="count">this one</span>` : ""}
-      <div class="sub">${d.client === "app" ? "App" : "Website"} · last used ${ago(d.last_seen)}</div></div>
+      <div class="sub">${d.role === "helper" ? "Helper · " : ""}${d.client === "app" ? "App" : "Website"} · last used ${ago(d.last_seen)}</div></div>
       ${d.current ? "" : `<button data-end="${d.id}">Sign out</button>`}
     </div>`).join("") + `<button class="close" data-close>Close</button>`;
   pop.hidden = false;

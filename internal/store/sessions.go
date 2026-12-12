@@ -79,6 +79,27 @@ ORDER BY s.last_seen DESC, s.id DESC`, []any{shopID, memberID, now}, func(r pgx.
 	})
 }
 
+// ShopSessions lists every live session in a shop, the owner's and the helpers', for the owner.
+func (s *Store) ShopSessions(ctx context.Context, shopID int64, now time.Time) ([]Session, error) {
+	return query(ctx, s.shop(shopID), `SELECT `+sessionCols+` FROM sessions s
+JOIN shop_members m ON m.id = s.member_id AND m.removed_at IS NULL
+WHERE s.shop_id = $1 AND s.ended_at IS NULL AND s.expires_at > $2
+ORDER BY s.last_seen DESC, s.id DESC`, []any{shopID, now}, func(r pgx.CollectableRow) (Session, error) {
+		x, err := scanSession(r)
+		if err != nil {
+			return Session{}, err
+		}
+		return *x, nil
+	})
+}
+
+// EndShopSession signs out any session in a shop, as the owner may. ErrNotFound when it is not in
+// this shop or already ended.
+func (s *Store) EndShopSession(ctx context.Context, shopID, id int64) error {
+	return changed(s.shop(shopID).exec(ctx, `UPDATE sessions SET ended_at = now()
+WHERE id = $2 AND shop_id = $1 AND ended_at IS NULL`, shopID, id))
+}
+
 // EndSession signs out one of a member's sessions. ErrNotFound when it is not theirs or already ended.
 func (s *Store) EndSession(ctx context.Context, shopID, memberID, id int64) error {
 	return changed(s.shop(shopID).exec(ctx, `UPDATE sessions SET ended_at = now()
