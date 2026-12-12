@@ -37,6 +37,38 @@ func (l *startLimiter) take(key string, now time.Time) bool {
 func (l *startLimiter) takeUpTo(key string, now time.Time, limit int) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	l.prune(now)
+	if len(l.hits[key]) >= limit || (len(l.hits[key]) == 0 && len(l.hits) >= startClients) {
+		return false
+	}
+	l.hits[key] = append(l.hits[key], now)
+	return true
+}
+
+// used is how many times key was taken in the last hour, for limits that count only failures.
+func (l *startLimiter) used(key string, now time.Time) int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.prune(now)
+	return len(l.hits[key])
+}
+
+// giveBack undoes key's last take, for a code whose email could not be sent.
+func (l *startLimiter) giveBack(key string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if n := len(l.hits[key]); n > 0 {
+		l.hits[key] = l.hits[key][:n-1]
+	}
+}
+
+func (l *startLimiter) forget(key string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	delete(l.hits, key)
+}
+
+func (l *startLimiter) prune(now time.Time) {
 	if l.hits == nil {
 		l.hits = map[string][]time.Time{}
 	}
@@ -53,11 +85,6 @@ func (l *startLimiter) takeUpTo(key string, now time.Time, limit int) bool {
 			l.hits[k] = kept
 		}
 	}
-	if len(l.hits[key]) >= limit || (len(l.hits[key]) == 0 && len(l.hits) >= startClients) {
-		return false
-	}
-	l.hits[key] = append(l.hits[key], now)
-	return true
 }
 
 func (s *Server) signupRoutes(mux *http.ServeMux) {

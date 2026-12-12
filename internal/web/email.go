@@ -15,8 +15,10 @@ import (
 
 const (
 	emailCodeLife        = 10 * time.Minute
-	emailCodeTries       = 5
-	emailCodesPerHour    = 3
+	emailCodeTries       = 20 // per code, from everyone, so guessing from many places stays bounded
+	emailWrongPerAsker   = 5  // wrong codes one client may type for one email in an hour
+	emailCodesPerHour    = 10 // per email, from everyone
+	emailCodesPerAsker   = 3  // per email, from one client
 	emailStartsPerClient = 10
 	emailTriesPerClient  = 30
 	emailResendAfter     = 60
@@ -83,8 +85,14 @@ func readEmailBody(w http.ResponseWriter, r *http.Request) (emailBody, string, b
 // belongs to a shop, so it never tells anyone who is on Kaya.
 func (s *Server) sendCode(w http.ResponseWriter, r *http.Request, email, purpose string, memberID int64) {
 	now := time.Now()
-	if !s.emailStarts.takeUpTo(loginKey(s.clientAddr(r)), now, emailStartsPerClient) {
+	client := loginKey(s.clientAddr(r))
+	if !s.emailStarts.takeUpTo(client, now, emailStartsPerClient) {
 		fail(w, http.StatusTooManyRequests, "too_many", "too many email codes from here, try again later")
+		return
+	}
+	asker := purpose + " " + email + " " + client
+	if !s.emailAskers.takeUpTo(asker, now, emailCodesPerAsker) {
+		fail(w, http.StatusTooManyRequests, "too_many", store.ErrTooManyCodes.Error())
 		return
 	}
 	id, code, err := s.Store.NewEmailCode(r.Context(), email, purpose, memberID, now, emailCodeLife, emailCodesPerHour)
@@ -100,12 +108,15 @@ func (s *Server) sendCode(w http.ResponseWriter, r *http.Request, email, purpose
 	defer cancel()
 	if err := s.Mail.Send(ctx, mail.Code(email, code, purpose == store.PurposeAdd)); err != nil {
 		s.Log.Error("email code not sent", "err", err)
+		s.emailAskers.giveBack(asker)
 		if err := s.Store.DropEmailCode(context.WithoutCancel(r.Context()), id); err != nil {
 			s.Log.Error("drop unsent email code", "err", err)
 		}
 		fail(w, http.StatusBadGateway, "mail_failed", "the email could not be sent, try again in a minute")
 		return
 	}
+	// A new code gives this client its wrong tries for the email back.
+	s.emailWrong.forget(asker)
 	writeJSON(w, http.StatusOK, map[string]any{"sent": true, "email": email, "expires_at": now.Add(emailCodeLife), "resend_after": emailResendAfter})
 }
 
@@ -121,14 +132,29 @@ func (s *Server) useCode(w http.ResponseWriter, r *http.Request, email, purpose 
 		fail(w, http.StatusBadRequest, "bad_code", "the code is 6 digits")
 		return false
 	}
-	if !s.emailTries.takeUpTo(loginKey(s.clientAddr(r)), time.Now(), emailTriesPerClient) {
+	now := time.Now()
+	client := loginKey(s.clientAddr(r))
+	asker := purpose + " " + email + " " + client
+	if s.emailTries.used(client, now) >= emailTriesPerClient {
 		fail(w, http.StatusTooManyRequests, "too_many", "too many tries from here, try again later")
 		return false
 	}
-	left, err := s.Store.UseEmailCode(r.Context(), email, purpose, memberID, code, time.Now(), emailCodeTries)
+	if s.emailWrong.used(asker, now) >= emailWrongPerAsker {
+		fail(w, http.StatusTooManyRequests, "locked", store.ErrCodeLocked.Error())
+		return false
+	}
+	_, err := s.Store.UseEmailCode(r.Context(), email, purpose, memberID, code, now, emailCodeTries)
+	if err != nil {
+		s.emailTries.takeUpTo(client, now, emailTriesPerClient)
+	}
 	switch {
 	case errors.Is(err, store.ErrCodeWrong):
-		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "bad_code", "message": err.Error(), "tries_left": left})
+		s.emailWrong.takeUpTo(asker, now, emailWrongPerAsker)
+		if left := emailWrongPerAsker - s.emailWrong.used(asker, now); left > 0 {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "bad_code", "message": err.Error(), "tries_left": left})
+		} else {
+			fail(w, http.StatusTooManyRequests, "locked", store.ErrCodeLocked.Error())
+		}
 	case errors.Is(err, store.ErrCodeLocked):
 		fail(w, http.StatusTooManyRequests, "locked", err.Error())
 	case errors.Is(err, store.ErrCodeGone):

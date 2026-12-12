@@ -63,9 +63,12 @@ type Server struct {
 	adminBusy  bool
 	logins     loginLimiter
 	starts     startLimiter
-	// emailStarts and emailTries cap email codes asked for and typed per client.
+	// emailStarts and emailTries cap email codes asked for and failed per client; emailAskers and
+	// emailWrong cap codes asked for and wrong codes typed per email and client.
 	emailStarts startLimiter
 	emailTries  startLimiter
+	emailAskers startLimiter
+	emailWrong  startLimiter
 
 	authMu         sync.Mutex
 	sessionsBefore int64
