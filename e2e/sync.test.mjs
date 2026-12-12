@@ -336,6 +336,20 @@ test("on a wide screen the menu stays in the window and the tabs are a vertical 
   await page.close();
 });
 
+test("the kannada font loads only after kannada is picked", async () => {
+  await freshDemo();
+  const page = await openPage();
+  const fonts = () => page.$$eval('link[rel="stylesheet"][href*="fonts.googleapis"]', (ls) => ls.map((l) => decodeURIComponent(l.href)));
+  const before = await fonts();
+  assert.ok(before.every((h) => !/Anek\+Kannada/.test(h) || /&text=/.test(h)), `full kannada font loaded up front: ${before}`);
+  await page.click('#langs [data-lang="kn-IN"]');
+  await page.waitForFunction(() => document.querySelector('link[data-font="kn-IN"]'), { timeout: WAIT });
+  assert.ok((await fonts()).every((h) => !/Anek\+Tamil:wght@400;500;600/.test(h)), "tamil loaded with kannada");
+  await page.click('#langs [data-lang="hi-IN"]');
+  await page.waitForFunction(() => document.documentElement.lang === "hi", { timeout: WAIT });
+  await page.close();
+});
+
 test("a start-up error is shown on a wide screen", async () => {
   const page = await browser.newPage();
   await page.setViewport({ width: 1440, height: 900 });
