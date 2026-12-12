@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/dhananjay6561/kaya-dukaan/internal/billing"
+	"github.com/dhananjay6561/kaya-dukaan/internal/db"
 	"github.com/dhananjay6561/kaya-dukaan/internal/dbtest"
 	"github.com/dhananjay6561/kaya-dukaan/internal/store"
 )
@@ -557,5 +558,34 @@ func TestAnExpiredSessionClosesTheAdminStream(t *testing.T) {
 	admin.closes("after the cookie expired")
 	if time.Since(start) < 300*time.Millisecond {
 		t.Fatal("the stream closed before the cookie expired")
+	}
+}
+
+func TestAnActionWhoseAuditFailsSaysSo(t *testing.T) {
+	r := newAdminRig(t, testPassword, true)
+	ctx := context.Background()
+	sh, err := r.st.CreateShop(ctx, "+919800000003")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.login()
+	path := "/api/admin/shops/" + strconv.FormatInt(sh.ID, 10) + "/pause"
+	if got := r.do("POST", path, "", nil); got.status != http.StatusOK || got.body["audited"] != true {
+		t.Fatalf("pause with the audit log working: %d %v", got.status, got.body)
+	}
+	var database string
+	if err := r.pool.QueryRow(ctx, `SELECT current_database()`).Scan(&database); err != nil {
+		t.Fatal(err)
+	}
+	_, system := db.Roles(database)
+	if _, err := r.pool.Exec(ctx, `REVOKE INSERT ON admin_audit FROM `+system); err != nil {
+		t.Fatal(err)
+	}
+	got := r.do("POST", "/api/admin/shops/"+strconv.FormatInt(sh.ID, 10)+"/resume", "", nil)
+	if got.status != http.StatusOK || got.body["audited"] != false {
+		t.Fatalf("resume with the audit log failing: %d %v", got.status, got.body)
+	}
+	if row, err := r.st.AdminShop(ctx, sh.ID); err != nil || row.Billing.AdminPaused {
+		t.Fatalf("the resume itself must stand: %+v (err %v)", row, err)
 	}
 }
