@@ -42,12 +42,14 @@ type Server struct {
 	AdminKey      []byte
 
 	watchEvery time.Duration
+	pingEvery  time.Duration
 
 	mu         sync.Mutex
 	subs       map[chan string]bool
 	adminSubs  map[chan string]bool
 	adminDirty map[int64]bool
 	adminBusy  bool
+	adminKick  chan struct{}
 	loginFails map[string][]time.Time
 	loggedOut  map[string]time.Time
 }
@@ -496,12 +498,13 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 		raw, _ := json.Marshal(map[string]any{"type": "whatsapp", "status": s.WA.Status()})
 		first = append(first, string(raw))
 	}
-	s.stream(w, r, s.subs, first)
+	s.stream(w, r, s.subs, first, nil, nil)
 }
 
 // stream sends server-sent events from one set of subscribers: first, then a hello, then every
-// broadcast until the page goes away.
-func (s *Server) stream(w http.ResponseWriter, r *http.Request, subs map[chan string]bool, first []string) {
+// broadcast until the page goes away, kick is closed, or alive (checked on every message and ping)
+// says the page may no longer listen.
+func (s *Server) stream(w http.ResponseWriter, r *http.Request, subs map[chan string]bool, first []string, alive func() bool, kick <-chan struct{}) {
 	flusher, ok := w.(http.Flusher)
 	if !ok {
 		http.Error(w, "streaming unsupported", http.StatusInternalServerError)
@@ -525,16 +528,28 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request, subs map[chan st
 	}
 	fmt.Fprint(w, "data: {\"type\":\"hello\"}\n\n")
 	flusher.Flush()
-	tick := time.NewTicker(20 * time.Second)
+	every := s.pingEvery
+	if every <= 0 {
+		every = 20 * time.Second
+	}
+	tick := time.NewTicker(every)
 	defer tick.Stop()
 	for {
 		select {
 		case <-r.Context().Done():
 			return
+		case <-kick:
+			return
 		case msg := <-ch:
+			if alive != nil && !alive() {
+				return
+			}
 			fmt.Fprintf(w, "data: %s\n\n", msg)
 			flusher.Flush()
 		case <-tick.C:
+			if alive != nil && !alive() {
+				return
+			}
 			fmt.Fprint(w, ": ping\n\n")
 			flusher.Flush()
 		}

@@ -61,6 +61,7 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	s.adminDirty = map[int64]bool{}
 	s.loginFails = map[string][]time.Time{}
 	s.loggedOut = map[string]time.Time{}
+	s.adminKick = make(chan struct{})
 
 	mux.HandleFunc("GET /admin", s.adminPage)
 	mux.HandleFunc("GET /admin/", s.adminPage)
@@ -270,6 +271,8 @@ func (s *Server) adminLogout(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		s.loggedOut[nonce] = now
+		close(s.adminKick)
+		s.adminKick = make(chan struct{})
 		s.mu.Unlock()
 	}
 	http.SetCookie(w, &http.Cookie{Name: adminCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: secure(r), SameSite: http.SameSiteStrictMode})
@@ -425,6 +428,11 @@ func (s *Server) flushAdmin() {
 	}
 }
 
+// adminEvents ends when the session does: on logout, and at the first message or ping after it
+// expires.
 func (s *Server) adminEvents(w http.ResponseWriter, r *http.Request) {
-	s.stream(w, r, s.adminSubs, nil)
+	s.mu.Lock()
+	kick := s.adminKick
+	s.mu.Unlock()
+	s.stream(w, r, s.adminSubs, nil, func() bool { return s.adminAuthed(r) }, kick)
 }
