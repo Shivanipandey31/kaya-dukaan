@@ -362,7 +362,7 @@ test("the menu and the signed-in devices box switch to Hindi", async () => {
     await page.click("#menuBtn");
     const hindi = await menu();
     assert.equal(hindi.length, 5);
-    assert.ok(hindi.includes("आज का हिसाब सुनिए") && hindi.includes("लॉगिन वाले फ़ोन"), hindi.join(" | "));
+    assert.ok(hindi.includes("आज का हिसाब सुनिए") && hindi.includes("लॉगिन वाले डिवाइस"), hindi.join(" | "));
     for (const label of hindi) assert.match(label, /[ऀ-ॿ]/, `"${label}" is not in Hindi`);
     assert.deepEqual(hindi.filter((l) => english.includes(l)), []);
     assert.equal(await page.$eval("#menuBtn", (b) => b.getAttribute("aria-label")), "और");
@@ -375,17 +375,20 @@ test("the menu and the signed-in devices box switch to Hindi", async () => {
       buttons: [...p.querySelectorAll("button")].map((b) => b.textContent),
       tags: [...p.querySelectorAll(".device .chip")].map((c) => c.textContent),
     }));
-    assert.equal(box.title, "लॉगिन वाले फ़ोन");
+    assert.equal(box.title, "लॉगिन वाले डिवाइस");
     assert.match(box.text, /ब्राउज़र यही वाला/);
     assert.match(box.text, /वेबसाइट · आखिरी बार अभी/);
     assert.match(box.text, /Test Phone हेल्पर · ऐप · आखिरी बार 3 घंटे पहले/);
-    assert.deepEqual(box.buttons, ["लॉग आउट", "बंद करें"]);
+    assert.deepEqual(box.buttons, ["इसे लॉग आउट करें", "बंद करें"]);
     assert.deepEqual(box.tags, ["यही वाला"], "only the current device is tagged");
     assert.doesNotMatch(box.text, /Signed-in|this one|Helper|Website|last used|Sign out|Close|ago/);
 
     await page.click('#langs [data-lang="en-IN"]');
     await page.waitForFunction(() => document.querySelector("#devicesPop h2")?.textContent === "Signed-in devices", { timeout: WAIT });
-    assert.match(await page.$eval("#devicesPop", (p) => p.textContent.replace(/\s+/g, " ")), /Helper · App · last used 3 hours ago/);
+    const en = await page.$eval("#devicesPop", (p) => p.textContent.replace(/\s+/g, " "));
+    assert.match(en, /Helper · App · last used 3 hours ago/);
+    assert.match(en, /Sign out this device/);
+    assert.equal(await page.$eval("#logoutItem", (b) => b.textContent), "Log out");
   } finally {
     await page.click('#langs [data-lang="hi-IN"]');
     await page.waitForFunction(() => document.documentElement.lang === "hi", { timeout: WAIT });
