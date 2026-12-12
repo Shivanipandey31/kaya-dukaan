@@ -165,3 +165,6 @@ ALTER TABLE entries ADD COLUMN IF NOT EXISTS member_id BIGINT REFERENCES shop_me
 ALTER TABLE actions ADD COLUMN IF NOT EXISTS member_id BIGINT REFERENCES shop_members(id) ON DELETE SET NULL;
 ALTER TABLE messages ADD COLUMN IF NOT EXISTS member_id BIGINT REFERENCES shop_members(id) ON DELETE SET NULL;
 ALTER TABLE pending ADD COLUMN IF NOT EXISTS member_id BIGINT REFERENCES shop_members(id) ON DELETE SET NULL;
+CREATE INDEX IF NOT EXISTS entries_member ON entries (member_id);
+CREATE INDEX IF NOT EXISTS actions_member ON actions (member_id);
+CREATE INDEX IF NOT EXISTS messages_member ON messages (member_id);
