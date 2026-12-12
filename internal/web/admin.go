@@ -477,5 +477,5 @@ func (s *Server) adminEvents(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	kick := s.adminKick
 	s.mu.Unlock()
-	s.stream(w, r, s.adminSubs, nil, func() bool { return s.adminAuthed(r) }, kick)
+	s.stream(w, r, s.adminSubs, nil, func() bool { return s.adminAuthed(r) }, kick, nil)
 }
