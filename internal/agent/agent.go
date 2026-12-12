@@ -898,6 +898,9 @@ func (t *turn) placeOrders(ctx context.Context, orders []pendingOrder) (*Reply, 
 	byDist := map[int64][]pendingOrder{}
 	var distOrder []int64
 	for _, o := range orders {
+		if t.data.distributor(&o.DistributorID) == nil || t.product(o.ProductID) == nil {
+			return nil, store.ErrNotFound
+		}
 		if _, ok := byDist[o.DistributorID]; !ok {
 			distOrder = append(distOrder, o.DistributorID)
 		}
@@ -908,9 +911,6 @@ func (t *turn) placeOrders(ctx context.Context, orders []pendingOrder) (*Reply, 
 	for _, did := range distOrder {
 		list := byDist[did]
 		dist := t.data.distributor(&did)
-		if dist == nil {
-			return nil, store.ErrNotFound
-		}
 		var lines []string
 		for _, o := range list {
 			lines = append(lines, fmt.Sprintf("• %s: %d %s", o.Product, o.Qty, o.Unit))
