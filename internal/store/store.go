@@ -625,8 +625,8 @@ func (s *Store) AddMessage(ctx context.Context, shopID int64, m Message) (*Messa
 	}
 	err := s.pool.QueryRow(ctx, `
 INSERT INTO messages (shop_id, role, text, speak, lang, audio_id, source, meta)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, created_at`,
-		shopID, m.Role, m.Text, m.Speak, m.Lang, m.AudioID, m.Source, m.Meta).Scan(&m.ID, &m.CreatedAt)
+VALUES ($1, $2, $3, $4, $5, (SELECT a.id FROM audio a WHERE a.id = $6 AND a.shop_id = $1), $7, $8) RETURNING id, audio_id, created_at`,
+		shopID, m.Role, m.Text, m.Speak, m.Lang, m.AudioID, m.Source, m.Meta).Scan(&m.ID, &m.AudioID, &m.CreatedAt)
 	return &m, err
 }
 
