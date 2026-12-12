@@ -253,7 +253,7 @@ erDiagram
     products ||--o{ pack_changes : "resized by"
 ```
 
-Amounts are whole rupees (`BIGINT`, no paise). Stock and order quantities are `NUMERIC(18,6)`, so "dedh kilo" is 1.5, "250 gram" of a kilo product is 0.25, and a bottle at a time from stock counted in 12-bottle peti still adds up to whole peti. Replies show at most 3 decimals. A database from before this was whole numbers; starting the app turns those columns into decimals once and keeps every value. Every `shop_id` is `NOT NULL` with `ON DELETE CASCADE`, so deleting a shop deletes everything it owns. When WhatsApp is on, the WhatsApp library also keeps its linked-device session in its own `whatsmeow_*` tables in the same database; those are not part of this schema. Open a table to see its columns.
+Amounts are whole rupees (`BIGINT`, no paise). Stock and order quantities are `NUMERIC(18,6)`, so "dedh kilo" is 1.5, "250 gram" of a kilo product is 0.25, and a bottle at a time from stock counted in 12-bottle peti still adds up to whole peti. Replies show at most 3 decimals. A database from before this was whole numbers; starting the app turns those columns into decimals once and keeps every value. The change is one-way: an older build of the app cannot read stock that has a decimal, so going back to one needs those values rounded or a backup from before. Every `shop_id` is `NOT NULL` with `ON DELETE CASCADE`, so deleting a shop deletes everything it owns. When WhatsApp is on, the WhatsApp library also keeps its linked-device session in its own `whatsmeow_*` tables in the same database; those are not part of this schema. Open a table to see its columns.
 
 <details>
 <summary><b>shops</b>: one row per shop</summary>
@@ -418,7 +418,7 @@ Index `stock_moves_shop` on `(shop_id)`.
 | `before` | `JSONB` | not null | The product's `packs` before the change. |
 | `after` | `JSONB` | not null | The product's `packs` after it. |
 | `created_at` | `TIMESTAMPTZ` | not null, default `now()` | |
-| `undone_at` | `TIMESTAMPTZ` | nullable | Set by undo, which puts `before` back. |
+| `undone_at` | `TIMESTAMPTZ` | nullable | Set by undo, which puts `before` back. Only a product's newest change can be undone, so taking back an older one never wipes the sizes told since. |
 
 Index `pack_changes_shop` on `(shop_id)`.
 
