@@ -1,12 +1,3 @@
-/*
-  Kaya Dukaan dashboard.
-  Type: Anek (Ek Type), one family drawn for Latin, Devanagari, Kannada and Tamil, so every
-  language Kaya speaks shares one voice. Figures are tabular.
-  Colour: a sage-stone ground and white panels; ink for chrome; khata colours on money only
-  (udhaar red, jama leaf green, the same green as the mic); turmeric for "needs attention".
-  Every text colour reaches 4.5:1 on the surface it sits on.
-  Grid: one column with a 24px outer margin up to 1080px, then the ledger desk below.
-*/
 :root {
   --ground: #f2f4f0;
   --surface: #ffffff;
@@ -277,10 +268,7 @@ code { font-size: 13px; background: var(--raised); padding: 1px 6px; border-radi
 
 .panel-title { display: none; margin: 0; font-size: 16px; font-weight: 600; line-height: 1.3; }
 
-/*
-  Ledger desk (1081px and up): sidebar 248 | khata 1fr | Kaya rail 440.
-  The header, layout and board wrappers dissolve so their parts land on one body grid.
-*/
+/* ledger desk: the header, layout and board wrappers dissolve onto one body grid */
 @media (min-width: 1081px) {
   body {
     display: grid; height: 100vh; overflow: hidden;
