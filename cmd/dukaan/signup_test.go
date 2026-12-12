@@ -11,6 +11,36 @@ import (
 
 const stranger = "919855550056"
 
+// newCodeHub runs with WHATSAPP_SIGNUP=code: a number with no shop needs a sign-up code.
+func newCodeHub(t *testing.T) *hub {
+	h := newHub(t)
+	h.ag.SignupOnly = true
+	return h
+}
+
+// signUp sends the code the app gives for phone from that number, as the wa.me link does.
+func (h *hub) signUp(phone string, want ...string) {
+	h.t.Helper()
+	st, err := h.ag.StartSignup(phone, time.Now())
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	h.expect(phone, "KAYA "+st.Code, want...)
+}
+
+// openShopByCode signs up and sets up a shop on WhatsApp, and returns it.
+func (h *hub) openShopByCode(phone, name string) int64 {
+	h.t.Helper()
+	h.signUp(phone, "नंबर वेरिफ़ाई हो गया")
+	h.send(phone, name)
+	h.expect(phone, "Sharma ji", "Sharma ji")
+	shop, m, err := h.st.MemberByPhone(context.Background(), phone)
+	if err != nil || shop == nil || !shop.Onboarded || !m.IsOwner() {
+		h.t.Fatalf("%s after setup: %+v as %+v (err %v)", phone, shop, m, err)
+	}
+	return shop.ID
+}
+
 func (h *hub) count(table string) int {
 	h.t.Helper()
 	var n int
@@ -21,7 +51,7 @@ func (h *hub) count(table string) int {
 }
 
 func TestASignUpCodeMakesTheShopAndStartsSetup(t *testing.T) {
-	h := newHub(t)
+	h := newCodeHub(t)
 	st, err := h.ag.StartSignup("98111 10001", time.Now())
 	if err != nil {
 		t.Fatal(err)
@@ -52,7 +82,7 @@ func TestASignUpCodeMakesTheShopAndStartsSetup(t *testing.T) {
 }
 
 func TestASignUpCodeOnlyWorksFromItsOwnNumber(t *testing.T) {
-	h := newHub(t)
+	h := newCodeHub(t)
 	st, err := h.ag.StartSignup(ownerA, time.Now())
 	if err != nil {
 		t.Fatal(err)
@@ -68,7 +98,7 @@ func TestASignUpCodeOnlyWorksFromItsOwnNumber(t *testing.T) {
 }
 
 func TestAWrongSignUpCodeIsRefusedUntilTriesRunOut(t *testing.T) {
-	h := newHub(t)
+	h := newCodeHub(t)
 	st, err := h.ag.StartSignup(ownerA, time.Now())
 	if err != nil {
 		t.Fatal(err)
@@ -87,8 +117,8 @@ func TestAWrongSignUpCodeIsRefusedUntilTriesRunOut(t *testing.T) {
 }
 
 func TestAnOwnerSignsInWithTheirShop(t *testing.T) {
-	h := newHub(t)
-	shopA := h.openShop(ownerA, "Shree Ganesh Kirana")
+	h := newCodeHub(t)
+	shopA := h.openShopByCode(ownerA, "Shree Ganesh Kirana")
 	st, err := h.ag.StartSignup(ownerA, time.Now())
 	if err != nil {
 		t.Fatal(err)
@@ -104,7 +134,7 @@ func TestAnOwnerSignsInWithTheirShop(t *testing.T) {
 }
 
 func TestAStrangerIsToldWhereToSignUpAndNothingIsSaved(t *testing.T) {
-	h := newHub(t)
+	h := newCodeHub(t)
 	h.ag.SignupURL = "https://kaya.example/app"
 	h.expect(stranger, "Ramesh ne 200 udhaar liya", "काया ऐप से साइन अप कीजिए", "https://kaya.example/app")
 	if got := h.send(stranger, "hello?"); got != "" {
@@ -122,7 +152,7 @@ func TestAStrangerIsToldWhereToSignUpAndNothingIsSaved(t *testing.T) {
 }
 
 func TestTheOwnerPhoneStillOpensTheDemoShop(t *testing.T) {
-	h := newHub(t)
+	h := newCodeHub(t)
 	if err := h.st.SeedDemo(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -140,8 +170,8 @@ func TestTheOwnerPhoneStillOpensTheDemoShop(t *testing.T) {
 }
 
 func TestAHelperCodeStillWorksWhileASignUpWaits(t *testing.T) {
-	h := newHub(t)
-	shopA := h.openShop(ownerA, "Shree Ganesh Kirana")
+	h := newCodeHub(t)
+	shopA := h.openShopByCode(ownerA, "Shree Ganesh Kirana")
 	if _, err := h.ag.StartSignup(helperA, time.Now()); err != nil {
 		t.Fatal(err)
 	}
@@ -152,8 +182,8 @@ func TestAHelperCodeStillWorksWhileASignUpWaits(t *testing.T) {
 }
 
 func TestAnOwnersOwnMessageIsNotTakenForASignUpCode(t *testing.T) {
-	h := newHub(t)
-	h.openShop(ownerA, "Shree Ganesh Kirana")
+	h := newCodeHub(t)
+	h.openShopByCode(ownerA, "Shree Ganesh Kirana")
 	if _, err := h.ag.StartSignup(ownerA, time.Now()); err != nil {
 		t.Fatal(err)
 	}
@@ -166,14 +196,14 @@ func TestAnOwnersOwnMessageIsNotTakenForASignUpCode(t *testing.T) {
 }
 
 func TestAnExpiredSignUpCodeIsToldToGetANewOne(t *testing.T) {
-	h := newHub(t)
+	h := newCodeHub(t)
 	h.expect(stranger, "hi", "काया ऐप से साइन अप कीजिए")
 	st, err := h.ag.StartSignup(stranger, time.Now().Add(-11*time.Minute))
 	if err != nil {
 		t.Fatal(err)
 	}
 	h.expect(stranger, "KAYA "+st.Code, "ऐप में नया कोड लेकर फिर भेजिए")
-	shopA := h.openShop(ownerA, "Shree Ganesh Kirana")
+	shopA := h.openShopByCode(ownerA, "Shree Ganesh Kirana")
 	h.expect(ownerA, "KAYA 123456", "ऐप में नया कोड लेकर फिर भेजिए")
 	msgs, err := h.st.Messages(context.Background(), shopA, 100)
 	if err != nil {
@@ -190,8 +220,8 @@ func TestAnExpiredSignUpCodeIsToldToGetANewOne(t *testing.T) {
 }
 
 func TestAnEnglishShopSignsInInEnglish(t *testing.T) {
-	h := newHub(t)
-	shopA := h.openShop(ownerA, "Shree Ganesh Kirana")
+	h := newCodeHub(t)
+	shopA := h.openShopByCode(ownerA, "Shree Ganesh Kirana")
 	if err := h.st.SetLang(context.Background(), shopA, "en"); err != nil {
 		t.Fatal(err)
 	}
@@ -203,8 +233,8 @@ func TestAnEnglishShopSignsInInEnglish(t *testing.T) {
 }
 
 func TestAHelperSignsInAsAHelper(t *testing.T) {
-	h := newHub(t)
-	shopA := h.openShop(ownerA, "Shree Ganesh Kirana")
+	h := newCodeHub(t)
+	shopA := h.openShopByCode(ownerA, "Shree Ganesh Kirana")
 	h.addHelper(ownerA, helperA)
 	_, m := h.whoIs(helperA)
 	st, err := h.ag.StartSignup(helperA, time.Now())
@@ -214,5 +244,37 @@ func TestAHelperSignsInAsAHelper(t *testing.T) {
 	h.expect(helperA, "KAYA "+st.Code, "लॉगिन हो गए")
 	if got := h.ag.SignupStatus(st.Token, time.Now()); got.Status != "verified" || got.ShopID != shopA || got.MemberID != m.ID || got.Role != "helper" || got.New {
 		t.Fatalf("status: %+v, want helper %d of shop %d", got, m.ID, shopA)
+	}
+}
+
+func TestWithCodesAHelperWhoSaidHelloFirstCanStillJoin(t *testing.T) {
+	h := newCodeHub(t)
+	shopA := h.openShopByCode(ownerA, "Shree Ganesh Kirana")
+	h.expect(helperA, "namaste", "काया ऐप से साइन अप कीजिए")
+	if n := h.shops(); n != 1 {
+		t.Fatalf("%d shops after a stranger's hello", n)
+	}
+	h.expect(helperA, h.code(ownerA), "Shree Ganesh Kirana में हेल्पर हैं")
+	if shop, m := h.whoIs(helperA); shop == nil || shop.ID != shopA || !m.IsHelper() {
+		t.Fatalf("the helper finds %+v as %+v", shop, m)
+	}
+}
+
+func TestOpenWhatsAppStillStartsAShopAndCodesStillWork(t *testing.T) {
+	h := newHub(t)
+	h.expect(stranger, "namaste", "मैं काया हूँ")
+	if shop, m := h.whoIs(stranger); shop == nil || !m.IsOwner() {
+		t.Fatalf("open: a new number finds %+v as %+v", shop, m)
+	}
+	st, err := h.ag.StartSignup(ownerA, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.expect(ownerA, "KAYA "+st.Code, "नंबर वेरिफ़ाई हो गया")
+	if got := h.ag.SignupStatus(st.Token, time.Now()); got.Status != "verified" || !got.New || got.Role != "owner" {
+		t.Fatalf("open: status %+v", got)
+	}
+	if n := h.shops(); n != 2 {
+		t.Fatalf("open: %d shops", n)
 	}
 }

@@ -15,8 +15,8 @@ import (
 func TestAHelperWhoSaidHelloFirstCanStillJoin(t *testing.T) {
 	h := newHub(t)
 	shopA := h.openShop(ownerA, "Shree Ganesh Kirana")
-	h.expect(helperA, "namaste", "काया ऐप से साइन अप कीजिए")
-	if n := h.shops(); n != 1 {
+	h.expect(helperA, "namaste", "मैं काया हूँ")
+	if n := h.shops(); n != 2 {
 		t.Fatalf("%d shops after the helper's hello", n)
 	}
 	h.expect(helperA, h.code(ownerA), "Shree Ganesh Kirana में हेल्पर हैं")
@@ -36,7 +36,7 @@ func TestARemovedHelperCanBeAddedBack(t *testing.T) {
 	shopA := h.openShop(ownerA, "Shree Ganesh Kirana")
 	h.addHelper(ownerA, helperA)
 	h.expect(ownerA, "98xxxx12 ko hatao", "को हटा दिया")
-	h.expect(helperA, "Ramesh ne 200 udhaar liya", "काया ऐप से साइन अप कीजिए")
+	h.expect(helperA, "Ramesh ne 200 udhaar liya", "मैं काया हूँ")
 	h.expect(helperA, h.code(ownerA), "Shree Ganesh Kirana में हेल्पर हैं")
 	if shop, m := h.whoIs(helperA); shop.ID != shopA || !m.IsHelper() {
 		t.Fatalf("the re-added helper finds %+v as %+v", shop, m)
@@ -155,13 +155,11 @@ func TestRemovingTheOnlyHelperAsksFirst(t *testing.T) {
 	}
 }
 
-func TestEntriesSaidBeforeJoiningAreNotKept(t *testing.T) {
+func TestEntriesSaidBeforeJoiningAreAskedForAgain(t *testing.T) {
 	h := newHub(t)
 	h.openShop(ownerA, "Shree Ganesh Kirana")
-	h.expect(helperA, "Ramesh ne 200 udhaar liya", "काया ऐप से साइन अप कीजिए")
-	if got := h.expect(helperA, h.code(ownerA), "में हेल्पर हैं"); strings.Contains(got, "जुड़ने से पहले") {
-		t.Fatalf("a stranger's entry was held: %q", got)
-	}
+	h.expect(helperA, "Ramesh ne 200 udhaar liya", "मैं काया हूँ")
+	h.expect(helperA, h.code(ownerA), "में हेल्पर हैं", "जुड़ने से पहले बोली 1 एंट्री नहीं लिखी गई, उन्हें फिर से बोलिए।")
 	h.expect(helperA, "Ramesh ne 200 udhaar liya", "₹200")
 }
 
@@ -190,7 +188,7 @@ func TestTheDashboardsOffLineIsTheOwners(t *testing.T) {
 func TestJoiningTellsTheDashboardsTheStartedShopIsGone(t *testing.T) {
 	h := newHub(t)
 	h.openShop(ownerA, "Shree Ganesh Kirana")
-	h.signUp(helperA, "नंबर वेरिफ़ाई हो गया")
+	h.send(helperA, "namaste")
 	started, _ := h.whoIs(helperA)
 	var mu sync.Mutex
 	var changed []int64
