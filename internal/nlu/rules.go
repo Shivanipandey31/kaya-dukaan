@@ -550,7 +550,8 @@ func shopName(text string, explicit bool) string {
 	if len(name) == 0 && !explicit {
 		for i, w := range words {
 			c := canon[i]
-			if greetingWords[c] || (stop[c] && !keep[c]) || hindiMarkers[c] && !(joinWords[c] && len(name) > 0) {
+			joins := joinWords[c] && len(name) > 0
+			if !joins && (greetingWords[c] || (stop[c] && !keep[c]) || hindiMarkers[c]) {
 				continue
 			}
 			name = append(name, w)
