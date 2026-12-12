@@ -56,7 +56,7 @@ func TestSendPostsAHTTPv1Message(t *testing.T) {
 	msg := (*got)[0].body["message"].(map[string]any)
 	want := map[string]any{
 		"token":        "phone-token",
-		"notification": map[string]any{"title": "आज का हिसाब", "body": "आज का हिसाब तैयार है। देखने के लिए खोलिए।"},
+		"notification": map[string]any{"title": "📒 आज का हिसाब", "body": "आज का हिसाब तैयार है। देखने के लिए खोलिए।"},
 		"data":         map[string]any{"screen": "home", "kind": "summary"},
 		"android": map[string]any{"priority": "high", "collapse_key": "summary",
 			"notification": map[string]any{"channel_id": "summary", "tag": "summary"}},

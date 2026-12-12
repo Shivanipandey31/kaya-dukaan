@@ -132,11 +132,11 @@ func TestTheSummaryGoesToWhatsAppAndAlsoToTheOwnersApp(t *testing.T) {
 		t.Fatal("no notification to the owner's app")
 	}
 	got := ph.got[0]
-	want := "आज का हिसाब तैयार है। कुछ ग्राहकों का उधार 14 दिन से बाकी है।"
+	want := "आज का हिसाब तैयार है। ⏰ कुछ ग्राहकों का उधार 14 दिन से बाकी है।"
 	if s := reply.Card.Data.(*store.DaySummary); len(s.Overdue) == 0 {
 		want = "आज का हिसाब तैयार है। देखने के लिए खोलिए।"
 	}
-	if got.Token != "owner-phone" || got.Body != want || got.Data["screen"] != "home" {
+	if got.Token != "owner-phone" || got.Body != want || got.Title != "📒 आज का हिसाब" || got.Data["screen"] != "home" {
 		t.Fatalf("sent %+v, want body %q", got, want)
 	}
 

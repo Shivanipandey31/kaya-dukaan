@@ -240,3 +240,28 @@ func TestNotificationsNameNoCustomerOrAmount(t *testing.T) {
 		}
 	}
 }
+
+func TestNotificationsStartWithAnEmojiLikeKayasChat(t *testing.T) {
+	emoji := map[Kind]string{Summary: "📒 ", SummaryOverdue: "📒 ", HelperEntry: "✍️ "}
+	for kind, byLang := range texts {
+		for _, lang := range []string{"hi", "en", "kn", "ta"} {
+			w := byLang[lang]
+			if !strings.HasPrefix(w.title, emoji[kind]) {
+				t.Errorf("kind %d %s title %q does not start with %q", kind, lang, w.title, emoji[kind])
+			}
+			if strings.ContainsAny(strings.TrimPrefix(w.title, emoji[kind]), "📒✍⏰") {
+				t.Errorf("kind %d %s title %q has more than one emoji", kind, lang, w.title)
+			}
+			overdue := strings.Contains(w.body, "⏰")
+			if overdue != (kind == SummaryOverdue) {
+				t.Errorf("kind %d %s body %q: the alarm clock belongs only to the overdue line", kind, lang, w.body)
+			}
+			if kind == SummaryOverdue && !strings.Contains(w.body, " ⏰ ") {
+				t.Errorf("%s overdue line %q does not start with the alarm clock", lang, w.body)
+			}
+			if strings.HasPrefix(w.body, "⏰") || strings.ContainsAny(w.body, "📒✍") {
+				t.Errorf("kind %d %s body %q", kind, lang, w.body)
+			}
+		}
+	}
+}
