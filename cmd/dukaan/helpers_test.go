@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -95,10 +96,20 @@ func (h *hub) expect(phone, text string, want ...string) string {
 	return got
 }
 
-// openShop sets up a shop on WhatsApp the way an owner does, and returns it.
+// signUp sends the code the app gives for phone from that number, as the wa.me link does.
+func (h *hub) signUp(phone string, want ...string) {
+	h.t.Helper()
+	st, err := h.ag.StartSignup(phone, time.Now())
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	h.expect(phone, "KAYA "+st.Code, want...)
+}
+
+// openShop signs up and sets up a shop on WhatsApp the way an owner does, and returns it.
 func (h *hub) openShop(phone, name string) int64 {
 	h.t.Helper()
-	h.send(phone, "namaste")
+	h.signUp(phone, "नंबर वेरिफ़ाई हो गया")
 	h.send(phone, name)
 	h.expect(phone, "Sharma ji", "Sharma ji")
 	shop, m, err := h.st.MemberByPhone(context.Background(), phone)
@@ -195,7 +206,10 @@ func TestWrongExpiredAndUsedCodesMakeNoShop(t *testing.T) {
 	if shop, _ := h.whoIs(helperA); shop != nil {
 		t.Fatalf("a number past its tries joined shop %d", shop.ID)
 	}
-	h.expect(helperA, "namaste", "मैं काया हूँ")
+	h.expect(helperA, "namaste", "काया ऐप से साइन अप कीजिए")
+	if n := h.shops(); n != 1 {
+		t.Fatalf("%d shops after the stranger's hello", n)
+	}
 }
 
 func (h *hub) addHelper2(code, phone string) {
@@ -313,7 +327,7 @@ func TestOnlyWhoWasAskedAnswersKayasQuestion(t *testing.T) {
 	h.expect(helperA, "jama", "₹700")
 }
 
-func TestARemovedHelpersNextMessageStartsTheirOwnShop(t *testing.T) {
+func TestARemovedHelpersNextMessageIsToldToSignUp(t *testing.T) {
 	h := newHub(t)
 	shopA := h.openShop(ownerA, "Shree Ganesh Kirana")
 	h.addHelper(ownerA, helperA)
@@ -322,10 +336,9 @@ func TestARemovedHelpersNextMessageStartsTheirOwnShop(t *testing.T) {
 	if shop, _ := h.whoIs(helperA); shop != nil {
 		t.Fatalf("a removed helper still finds shop %d", shop.ID)
 	}
-	h.expect(helperA, "Ramesh ne 50 udhaar liya", "मैं काया हूँ")
-	shop, m := h.whoIs(helperA)
-	if shop == nil || shop.ID == shopA || !m.IsOwner() || shop.Onboarded {
-		t.Fatalf("the removed helper's number finds %+v as %+v, want a new shop being set up", shop, m)
+	h.expect(helperA, "Ramesh ne 50 udhaar liya", "काया ऐप से साइन अप कीजिए")
+	if shop, m := h.whoIs(helperA); shop != nil {
+		t.Fatalf("the removed helper's number finds %+v as %+v, want no shop", shop, m)
 	}
 	h.expect(ownerA, "Ramesh ka kitna baaki hai?", "₹200")
 	h.expect(ownerA, "Helpers dikhao", "अभी कोई हेल्पर नहीं है")
