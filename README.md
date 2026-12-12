@@ -199,10 +199,14 @@ The prototype links through WhatsApp's linked-devices protocol. A production rol
 There is no payment gateway yet. Every new shop starts on a free trial (`TRIAL_PERIOD`, 30 days by default), and a super admin marks a shop as paid by hand.
 
 - **Trial / active:** Kaya works as usual.
-- **Due** (paid time is over): Kaya still works, and once a day adds one line like "आपका प्लान खत्म हो गया है, 7 दिन में सर्विस रुक जाएगी।"
-- **Suspended** (`GRACE_PERIOD` after it fell due, 7 days by default, or paused by the admin): Kaya only replies "सर्विस अभी बंद है। दोबारा चालू करने के लिए एडमिन से संपर्क करें।" She writes nothing and finishes no open question, and the 9 pm summary and queued reminders are held. The khata is kept, and everything comes back once the shop is marked paid.
+- **Due** (paid time is over): Kaya still works, and once a day (IST) adds one line to a reply or the 9 pm summary, like "आपका प्लान खत्म हो गया है, 7 दिन में सर्विस रुक जाएगी।"
+- **Suspended** (`GRACE_PERIOD` after it fell due, 7 days by default, or paused by the admin): Kaya only replies "सर्विस अभी बंद है। दोबारा चालू करने के लिए एडमिन से संपर्क करें।" She writes nothing and finishes no open question, voice notes are answered before any speech to text, and the 9 pm summary and queued reminders are held. The khata is kept.
 
-The status is worked out from `paid_until` on every read and shows on each shop as `billing` (`status`, `paid_until`, `days_left`) in `GET /api/shops/{id}/state`. It is separate from the owner's own "ruk jao" / "chalu karo", so no owner message can lift it. The demo shop is never billed. Both periods take `30d` or a Go duration, so a live demo can run with `TRIAL_PERIOD=2m GRACE_PERIOD=2m`.
+Marking a shop paid adds the time to the end of its paid time while it is still in its grace, so the grace days are not free, and counts from now once it was suspended. Reminders held by a suspension are dropped when it pays, so no old balance goes out late. Paying does not lift an admin pause: that stays until the admin lifts it.
+
+The status is worked out from `paid_until` on every read and shows on each shop as `billing` (`status`, `paid_until`, `days_left`) in `GET /api/shops/{id}/state`. It is separate from the owner's own "ruk jao" / "chalu karo", so no owner message can lift it. The demo shop is never billed.
+
+Both periods take `30d` or a Go duration, so a live demo can run with `TRIAL_PERIOD=2m GRACE_PERIOD=2m`. Use demo periods only on a demo database: `GRACE_PERIOD` applies to every shop at once, including ones that fell due before a restart. Shops that existed before billing always start on the default 30 day trial, whatever `TRIAL_PERIOD` is.
 
 ## ⚙️ Settings
 
