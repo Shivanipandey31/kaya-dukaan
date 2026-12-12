@@ -278,7 +278,11 @@ func (s *Server) adminLogin(w http.ResponseWriter, r *http.Request) {
 	if wait > 0 {
 		secs := int(math.Ceil(wait.Seconds()))
 		w.Header().Set("Retry-After", strconv.Itoa(secs))
-		fail(w, http.StatusTooManyRequests, "too_many", fmt.Sprintf("too many wrong passwords, try again in %d seconds", secs))
+		unit := "seconds"
+		if secs == 1 {
+			unit = "second"
+		}
+		fail(w, http.StatusTooManyRequests, "too_many", fmt.Sprintf("too many wrong passwords, try again in %d %s", secs, unit))
 		return
 	}
 	var body struct {
