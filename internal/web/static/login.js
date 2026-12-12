@@ -9,8 +9,8 @@ const T = {
     perk1: "उधार, पेमेंट, स्टॉक: बस बोलकर लिखवाइए",
     perk2: "WhatsApp पर भी, ऐप पर भी, एक ही खाता",
     perk3: "रोज़ रात 9 बजे पूरा हिसाब",
-    title: "अपनी दुकान में लॉगिन कीजिए",
-    sub: "अपना WhatsApp नंबर डालिए। हम एक कोड देंगे, उसे काया को WhatsApp पर भेज दीजिए।",
+    title: "लॉगिन या नई दुकान खोलिए",
+    sub: "अपना WhatsApp नंबर डालिए। पहले से दुकान है तो लॉगिन होगा, नहीं तो नई दुकान बन जाएगी।",
     phoneLabel: "WhatsApp नंबर",
     send: "आगे बढ़िए",
     free: "जो WhatsApp आप रोज़ चलाते हैं, उसी से लॉगिन।",
@@ -23,6 +23,9 @@ const T = {
     waiting: "कोड का इंतज़ार",
     again: "नया कोड लीजिए",
     doneTitle: "लॉगिन हो गया ✅",
+    newTitle: "आपकी दुकान बन गई 🎉",
+    newSub: "काया ने WhatsApp पर आपकी दुकान का नाम पूछा है। वहाँ जवाब दीजिए, 30 सेकंड में सेटअप हो जाएगा।",
+    openShop: "दुकान खोलिए",
     doneSub: "आपकी दुकान खुल रही है…",
     badPhone: "10 अंकों का मोबाइल नंबर डालिए, जैसे 98123 45678।",
     tooMany: "बहुत सारे कोड माँगे गए। थोड़ी देर बाद कोशिश कीजिए।",
@@ -36,8 +39,8 @@ const T = {
     perk1: "Credit, payments, stock: just say it",
     perk2: "One khata on WhatsApp, the app and the web",
     perk3: "Your day's summary every night at 9",
-    title: "Sign in to your shop",
-    sub: "Enter your WhatsApp number. We'll give you a code; send it to Kaya on WhatsApp.",
+    title: "Sign in or open your shop",
+    sub: "Enter your WhatsApp number. Already on Kaya? You'll sign in. New? Your shop is made in the same step.",
     phoneLabel: "WhatsApp number",
     send: "Continue",
     free: "Sign in with the WhatsApp you already use.",
@@ -50,6 +53,9 @@ const T = {
     waiting: "Waiting for the code",
     again: "Get a new code",
     doneTitle: "Signed in ✅",
+    newTitle: "Your shop is ready 🎉",
+    newSub: "Kaya just asked your shop's name on WhatsApp. Answer there; setup takes 30 seconds.",
+    openShop: "Open my shop",
     doneSub: "Opening your shop…",
     badPhone: "Enter a 10-digit mobile number, like 98123 45678.",
     tooMany: "Too many codes asked for. Please try again later.",
@@ -147,6 +153,13 @@ async function poll() {
       stop();
       try { localStorage.setItem("kd.signedIn", "1"); } catch {}
       show("stepDone");
+      if (r.data.new) {
+        // A new shop finishes setup on WhatsApp, so say so before opening the dashboard.
+        $("#stepDone h1").textContent = T[lang].newTitle;
+        $("#stepDone .sub").textContent = T[lang].newSub;
+        $("#openShop").hidden = false;
+        return;
+      }
       setTimeout(() => location.replace("/"), 700);
       return;
     }
@@ -172,6 +185,7 @@ function deviceName() {
 }
 
 $("#phoneForm").addEventListener("submit", start);
+$("#openShop").addEventListener("click", () => location.replace("/"));
 $("#againBtn").addEventListener("click", () => { stop(); show("stepPhone"); $("#phone").focus(); });
 $("#langs").addEventListener("click", (e) => { const b = e.target.closest("[data-lang]"); if (b) setLang(b.dataset.lang); });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && token) poll(); });
