@@ -60,10 +60,6 @@ func (s *Server) removeMember(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if x := sessionFrom(r.Context()); x != nil && x.Role != store.RoleOwner {
-		fail(w, http.StatusForbidden, "owner_only", "only the owner can remove a helper")
-		return
-	}
 	memberID, err := strconv.ParseInt(r.PathValue("memberId"), 10, 64)
 	if err != nil {
 		fail(w, http.StatusBadRequest, "bad_member", "member id must be a number")

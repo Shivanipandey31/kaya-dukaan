@@ -120,6 +120,18 @@ func (s *Server) shopGate(h http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+// ownerGate is shopGate for what only the owner may do or see, as on WhatsApp: a helper's session
+// gets 403 owner_only. Without a session (WEB_LOGIN=open) it changes nothing.
+func (s *Server) ownerGate(h http.HandlerFunc) http.HandlerFunc {
+	return s.shopGate(func(w http.ResponseWriter, r *http.Request) {
+		if x := sessionFrom(r.Context()); x != nil && x.Role != store.RoleOwner {
+			fail(w, http.StatusForbidden, "owner_only", "only the owner can do this")
+			return
+		}
+		h(w, r)
+	})
+}
+
 func pathShop(r *http.Request) int64 {
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	return id

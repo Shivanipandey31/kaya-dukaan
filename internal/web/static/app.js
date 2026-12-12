@@ -145,6 +145,8 @@ function applyLogin() {
   $("#devicesItem").hidden = !S.me;
   $("#logoutItem").hidden = !S.me;
   for (const id of ["#newItem", "#resetItem"]) if (required) $(id).hidden = true;
+  // A helper's session can't hear the daily summary, as on WhatsApp.
+  $('[data-act="summary"]').hidden = !!S.me && S.me.role !== "owner";
   if (required) {
     $("#tab-whatsapp").hidden = true;
     $("#shopSelect").disabled = true;
