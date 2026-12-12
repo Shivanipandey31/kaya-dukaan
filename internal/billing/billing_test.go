@@ -45,6 +45,21 @@ func TestDerive(t *testing.T) {
 	}
 }
 
+func TestDeriveLeftIsExact(t *testing.T) {
+	now := time.Date(2026, 12, 12, 10, 0, 0, 0, time.UTC)
+	paidUntil := now.Add(90 * time.Second)
+	if got := Derive(now, &paidUntil, "trial", false, false, time.Minute); got.Left != 90*time.Second || got.DaysLeft != 1 {
+		t.Fatalf("trial: %+v, want 90s left", got)
+	}
+	paidUntil = now.Add(-20 * time.Second)
+	if got := Derive(now, &paidUntil, "trial", false, false, time.Minute); got.Left != 40*time.Second {
+		t.Fatalf("due: %+v, want 40s to suspension", got)
+	}
+	if got := Derive(now, &paidUntil, "trial", true, false, time.Minute); got.Left != 0 || got.DaysLeft != 0 {
+		t.Fatalf("admin paused: %+v, want nothing left", got)
+	}
+}
+
 func TestDeriveMinutePeriods(t *testing.T) {
 	start := time.Date(2026, 12, 12, 10, 0, 0, 0, time.UTC)
 	paidUntil := start.Add(2 * time.Minute)
