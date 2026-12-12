@@ -71,6 +71,8 @@ func TestFormat(t *testing.T) {
 		{51.5, "kilo", bori, "1 bori 1.5 kilo", "1 bori डेढ़ kilo"},
 		{0, "kilo", bori, "0 kilo", "0 kilo"},
 		{0.04, "bori", Packs{"kg": 0.02}, "0.04 bori", "0.04 bori"},
+		{25, "packet", Packs{"kg": 10}, "25 packet", "25 packet"},
+		{25, "packet", Packs{"kg": 10, "dibba": 12}, "2 dibba 1 packet", "2 dibba 1 packet"},
 	} {
 		got := Format(c.qty, c.unit, c.packs)
 		if got.Hi != c.hi || got.HiSpeak != c.hiSpeak || got.En != c.hi {
@@ -93,6 +95,8 @@ func TestBulk(t *testing.T) {
 		{72, "packet", Packs{"dibba": 24, "peti": 48}, 3, "dibba"},
 		{10, "bori", nil, 10, "bori"},
 		{10, "kilo", Packs{"bori": 50}, 10, "kilo"},
+		{240, "packet", Packs{"kg": 10}, 240, "packet"},
+		{240, "packet", Packs{"kg": 10, "dibba": 24}, 10, "dibba"},
 	} {
 		n, as := Bulk(c.qty, c.unit, c.packs)
 		if n != c.n || as != c.as {

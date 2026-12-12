@@ -221,7 +221,7 @@ func Format(qty float64, unit string, packs Packs) Text {
 	if pack, size := biggest(packs); size > 1 && qty >= size {
 		whole := math.Floor(qty/size + 1e-9)
 		rest := Round(qty - whole*size)
-		out := amount(whole, pack)
+		out := amount(whole, Say(pack))
 		if shown(rest) > 0 {
 			r := amount(rest, unit)
 			out = Text{out.Hi + " " + r.Hi, out.HiSpeak + " " + r.HiSpeak, out.En + " " + r.En}
@@ -232,7 +232,8 @@ func Format(qty float64, unit string, packs Packs) Text {
 }
 
 // Bulk is qty of unit written in the biggest pack it fills exactly, for an order: 500 kilo with a
-// 50 kilo bori is 10 bori. Anything else stays as it is.
+// 50 kilo bori is 10 bori. Anything else stays as it is. A size saved under a fixed unit (1 kilo =
+// 10 packet) is not a pack, so an order never goes out in it.
 func Bulk(qty float64, unit string, packs Packs) (float64, string) {
 	type pk struct {
 		name string
@@ -240,7 +241,7 @@ func Bulk(qty float64, unit string, packs Packs) (float64, string) {
 	}
 	var list []pk
 	for k, v := range packs {
-		if v > 1 {
+		if _, isFixed := fixed[k]; v > 1 && !isFixed {
 			list = append(list, pk{k, v})
 		}
 	}
@@ -250,15 +251,19 @@ func Bulk(qty float64, unit string, packs Packs) (float64, string) {
 	for _, p := range list {
 		n := qty / p.size
 		if n >= 1 && math.Abs(n-math.Round(n)) < 1e-6 {
-			return math.Round(n), p.name
+			return math.Round(n), Say(p.name)
 		}
 	}
 	return Round(qty), unit
 }
 
+// biggest is the biggest pack among packs, leaving out sizes saved under a fixed unit.
 func biggest(packs Packs) (string, float64) {
 	name, size := "", 0.0
 	for k, v := range packs {
+		if _, isFixed := fixed[k]; isFixed {
+			continue
+		}
 		if v > size || v == size && k < name {
 			name, size = k, v
 		}
