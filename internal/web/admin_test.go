@@ -100,7 +100,7 @@ func (r *adminRig) do(method, path, body string, headers map[string]string) admi
 	out := adminReply{status: resp.StatusCode, header: resp.Header, raw: string(raw)}
 	_ = json.Unmarshal(raw, &out.body)
 	for _, c := range resp.Cookies() {
-		if c.Name == adminCookie {
+		if c.Name == adminCookie || c.Name == adminHostCookie {
 			out.header.Set("X-Test-Cookie", c.Raw)
 		}
 	}
@@ -117,7 +117,7 @@ func (r *adminRig) login() {
 	}
 	resp.Body.Close()
 	for _, c := range resp.Cookies() {
-		if c.Name == adminCookie {
+		if c.Name == adminCookie || c.Name == adminHostCookie {
 			r.cookie = &http.Cookie{Name: c.Name, Value: c.Value}
 		}
 	}
@@ -157,8 +157,8 @@ func TestAdminIsOffWithoutAPassword(t *testing.T) {
 
 func TestEveryAdminRouteNeedsALogin(t *testing.T) {
 	r := newAdminRig(t, testPassword, false)
-	future := strconv.FormatInt(time.Now().Add(time.Hour).Unix(), 10)
-	past := strconv.FormatInt(time.Now().Add(-time.Minute).Unix(), 10)
+	future := strconv.FormatInt(time.Now().UnixMilli(), 10)
+	past := strconv.FormatInt(time.Now().Add(-adminSession-time.Minute).UnixMilli(), 10)
 	other := &Server{AdminPassword: testPassword, AdminKey: []byte("another key")}
 	otherPassword := &Server{AdminPassword: "old password", AdminKey: r.s.AdminKey}
 	cookies := map[string]*http.Cookie{
@@ -245,8 +245,12 @@ func TestAdminLoginAndLogout(t *testing.T) {
 	if strings.Contains(set, "Secure") {
 		t.Errorf("cookie over plain http is Secure, so the browser would drop it: %q", set)
 	}
-	if https := r.do("POST", "/api/admin/login", `{"password":"`+testPassword+`"}`, map[string]string{"X-Forwarded-Proto": "https"}); !strings.Contains(https.header.Get("X-Test-Cookie"), "Secure") {
-		t.Errorf("cookie behind https is not Secure: %q", https.header.Get("X-Test-Cookie"))
+	if https := r.do("POST", "/api/admin/login", `{"password":"`+testPassword+`"}`, map[string]string{"X-Forwarded-Proto": "https"}); !strings.Contains(https.header.Get("X-Test-Cookie"), "Secure") ||
+		!strings.HasPrefix(https.header.Get("X-Test-Cookie"), adminHostCookie+"=") {
+		t.Errorf("cookie behind https is not a Secure __Host- cookie: %q", https.header.Get("X-Test-Cookie"))
+	}
+	if !strings.HasPrefix(set, adminCookie+"=") {
+		t.Errorf("cookie over plain http is %q, want %s (browsers drop __Host- without https)", set, adminCookie)
 	}
 
 	r.login()
@@ -550,8 +554,8 @@ func TestLogoutClosesTheAdminStream(t *testing.T) {
 
 func TestAnExpiredSessionClosesTheAdminStream(t *testing.T) {
 	r := newAdminRig(t, testPassword, false)
-	exp := strconv.FormatInt(time.Now().Add(1500*time.Millisecond).Unix()+1, 10)
-	r.cookie = &http.Cookie{Name: adminCookie, Value: exp + ".abc." + r.s.adminMAC(exp, "abc")}
+	issued := strconv.FormatInt(time.Now().Add(-adminSession+1500*time.Millisecond).UnixMilli(), 10)
+	r.cookie = &http.Cookie{Name: adminCookie, Value: issued + ".abc." + r.s.adminMAC(issued, "abc")}
 	admin := openStreamAt(t, r.ts.URL+"/api/admin/events", r.cookie)
 	admin.until("hello", nil)
 	start := time.Now()
@@ -587,5 +591,39 @@ func TestAnActionWhoseAuditFailsSaysSo(t *testing.T) {
 	}
 	if row, err := r.st.AdminShop(ctx, sh.ID); err != nil || row.Billing.AdminPaused {
 		t.Fatalf("the resume itself must stand: %+v (err %v)", row, err)
+	}
+}
+
+func TestLogoutEndsEverySessionAndSurvivesARestart(t *testing.T) {
+	r := newAdminRig(t, testPassword, true)
+	r.login()
+	first := r.cookie
+	r.login()
+	second := r.cookie
+	r.cookie = first
+	if got := r.do("POST", "/api/admin/logout", "", nil); got.status != http.StatusOK || got.body["audited"] != true {
+		t.Fatalf("logout: %d %v", got.status, got.body)
+	}
+	for name, c := range map[string]*http.Cookie{"the logged out": first, "another browser's": second} {
+		r.cookie = c
+		if got := r.do("GET", "/api/admin/session", "", nil); got.status != http.StatusUnauthorized {
+			t.Errorf("%s session after logout: %d", name, got.status)
+		}
+	}
+
+	restarted := &Server{Log: r.s.Log, Store: r.st, AdminPassword: testPassword, AdminKey: r.s.AdminKey}
+	ts := httptest.NewServer(restarted.Routes())
+	t.Cleanup(ts.Close)
+	again := &adminRig{t: t, s: restarted, ts: ts, st: r.st, pool: r.pool}
+	for _, c := range []*http.Cookie{first, second} {
+		again.cookie = c
+		if got := again.do("GET", "/api/admin/session", "", nil); got.status != http.StatusUnauthorized {
+			t.Fatalf("a logged out session after a restart with the same key: %d", got.status)
+		}
+	}
+	again.cookie = nil
+	again.login()
+	if got := again.do("GET", "/api/admin/session", "", nil); got.status != http.StatusOK {
+		t.Fatalf("a new login after the restart: %d", got.status)
 	}
 }
