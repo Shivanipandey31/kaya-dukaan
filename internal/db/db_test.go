@@ -71,6 +71,26 @@ func TestMigrateTwice(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT qual FROM pg_policies WHERE tablename = 'customers' AND policyname = 'shop_isolation'`).Scan(&qual); err != nil || qual == "true" {
 		t.Fatalf("migrate left the changed policy as %q (err %v)", qual, err)
 	}
+
+	if _, err := pool.Exec(ctx, `
+CREATE POLICY leak ON customers USING (true);
+CREATE POLICY narrow ON customers AS RESTRICTIVE USING (name <> '')`); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Migrate(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := pool.Query(ctx, `SELECT policyname FROM pg_policies WHERE tablename = 'customers' ORDER BY 1`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	names, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"narrow", "shop_isolation", "system_access"}; !slices.Equal(names, want) {
+		t.Fatalf("customers policies after migrate: %v, want %v (the extra permissive one dropped, the restrictive one kept)", names, want)
+	}
 }
 
 func TestMigrateDatabaseFromBeforeRLS(t *testing.T) {

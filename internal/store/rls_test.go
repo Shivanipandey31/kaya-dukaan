@@ -81,9 +81,10 @@ func TestEveryShopTableHasAPolicy(t *testing.T) {
 	app, system := roles(t, st)
 	rows, err := pool.Query(ctx, `
 SELECT c.relname, c.relrowsecurity, c.relforcerowsecurity,
-       (SELECT count(*) FROM pg_policies p WHERE p.tablename = c.relname AND p.permissive = 'PERMISSIVE' AND p.cmd = 'ALL' AND (
+       (SELECT count(*) = 2 AND count(*) FILTER (WHERE p.cmd = 'ALL' AND (
           (p.policyname = 'shop_isolation' AND p.roles = ARRAY[$1]::name[]) OR
           (p.policyname = 'system_access' AND p.roles = ARRAY[$2]::name[]))) = 2
+        FROM pg_policies p WHERE p.schemaname = n.nspname AND p.tablename = c.relname AND p.permissive = 'PERMISSIVE')
 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
 WHERE n.nspname = current_schema() AND c.relkind = 'r' ORDER BY 1`, app, system)
 	if err != nil {
