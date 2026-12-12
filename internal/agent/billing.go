@@ -13,6 +13,25 @@ import (
 // ErrSuspended is returned for work Kaya does on her own, like the daily summary, for a suspended shop.
 var ErrSuspended = errors.New("shop is suspended")
 
+// SuspendedReply is the off line, ready to send, when the shop is suspended, and nil otherwise.
+// Voice paths call it first so a suspended shop costs no speech to text or spoken reply.
+func (a *Agent) SuspendedReply(ctx context.Context, shop *store.Shop, lang string) *Reply {
+	if shop.Billing.Status != billing.Suspended {
+		return nil
+	}
+	r := suspendedLine(lang)
+	a.finish(ctx, r)
+	return r
+}
+
+// suspendedLine is only ever Hindi or English, so it never costs a translation.
+func suspendedLine(lang string) *Reply {
+	if lang != "en" {
+		lang = "hi"
+	}
+	return say(lSuspended, lang).with("suspended", nil)
+}
+
 // warnDue adds the plan-ended line to the reply of a due shop, at most once a day.
 func (a *Agent) warnDue(ctx context.Context, shop *store.Shop, r *Reply) error {
 	b := shop.Billing
