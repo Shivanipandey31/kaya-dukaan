@@ -23,7 +23,7 @@ func (s *Store) updateShop(ctx context.Context, shopID int64, sql string, args .
 	case err == nil && demo:
 		return ErrDemoShop
 	case err == nil || errors.Is(err, pgx.ErrNoRows):
-		return fmt.Errorf("shop %d not found", shopID)
+		return ErrNotFound
 	}
 	return err
 }
@@ -54,7 +54,7 @@ WHERE id = $1`, shopID, d.Seconds(), grace)
 		return err
 	}
 	if tag.RowsAffected() == 0 {
-		return fmt.Errorf("shop %d not found", shopID)
+		return ErrNotFound
 	}
 	return tx.Commit(ctx)
 }
