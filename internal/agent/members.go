@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -269,6 +270,12 @@ func (a *Agent) Join(ctx context.Context, phone, text string, known bool) (r *Re
 		}
 		return say(lCodeWait, lang).with("join", nil), true, nil
 	}
+	held := 0
+	if known {
+		if held, err = a.heldBeforeJoining(ctx, phone); err != nil {
+			return nil, false, err
+		}
+	}
 	shop, m, err := a.Store.Join(ctx, phone, code)
 	switch {
 	case errors.Is(err, store.ErrBadCode):
@@ -292,9 +299,31 @@ func (a *Agent) Join(ctx context.Context, phone, text string, known bool) (r *Re
 	if shop.Name == "" {
 		name = line{"is dukaan", "इस दुकान", "this shop"}
 	}
-	r = say(lJoinWelcome.fl(name), lang).with("joined", map[string]any{"shop": shop.Name})
+	l := lJoinWelcome.fl(name)
+	if held > 0 {
+		l = l.join(lJoinDropped.f(held))
+	}
+	r = say(l, lang).with("joined", map[string]any{"shop": shop.Name, "dropped": held})
 	a.finish(ctx, r)
 	return r, true, nil
+}
+
+// heldBeforeJoining counts the entries a number said while it was setting up a shop of its own,
+// which joining deletes, so the helper can be told to say them again.
+func (a *Agent) heldBeforeJoining(ctx context.Context, phone string) (int, error) {
+	shop, _, err := a.Store.MemberByPhone(ctx, phone)
+	if err != nil || shop == nil || shop.Onboarded {
+		return 0, err
+	}
+	p, err := a.Store.GetPending(ctx, shop.ID)
+	if err != nil || p == nil || p.Kind != "onboard" {
+		return 0, err
+	}
+	var s setupState
+	if err := json.Unmarshal(p.Payload, &s); err != nil {
+		return 0, err
+	}
+	return len(s.Held), nil
 }
 
 // helperJoined tells the owner, on WhatsApp and in the shop's chat. The helper has joined already,
