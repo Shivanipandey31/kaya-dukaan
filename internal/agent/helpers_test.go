@@ -69,3 +69,36 @@ func TestOwnerAndHelperFollowUpsStayApart(t *testing.T) {
 		t.Fatalf("the helper's follow-up carried on the owner's question: %q", rep.Text)
 	}
 }
+
+type fakeTranslate struct{ sent []string }
+
+func (f *fakeTranslate) ChatJSON(_ context.Context, _, user string) (string, error) {
+	f.sent = append(f.sent, user)
+	return `{"text": "kannada: ` + strings.TrimPrefix(user, "Hinglish reply: ") + `"}`, nil
+}
+
+func TestAHelperCodeNeverGoesToTranslation(t *testing.T) {
+	r := newRig(t)
+	r.helper("919800000012")
+	tr := &fakeTranslate{}
+	r.a.Translate = tr
+	owner, err := r.st.Owner(context.Background(), r.shop)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep, err := r.a.Handle(context.Background(), r.shop, Input{Text: "helper jodo", Lang: "kn", STTConfidence: -1, Source: "test", Member: owner})
+	if err != nil {
+		t.Fatal(err)
+	}
+	code := rep.Card.Data.(map[string]any)["code"].(string)
+	if len(tr.sent) != 1 || strings.Contains(tr.sent[0], code) {
+		t.Fatalf("the code went to translation: %q", tr.sent)
+	}
+	if !strings.HasPrefix(rep.Text, "kannada: ") || !strings.Contains(rep.Text, code) {
+		t.Fatalf("the translated reply lost the code: %q", rep.Text)
+	}
+	msgs, err := r.st.Messages(context.Background(), r.shop, 1)
+	if err != nil || strings.Contains(msgs[0].Text, code) {
+		t.Fatalf("the code was saved: %q (err %v)", msgs[0].Text, err)
+	}
+}
