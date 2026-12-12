@@ -3,6 +3,7 @@ package nlu
 import (
 	"context"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -146,7 +147,7 @@ func (Rules) Parse(ctx context.Context, text, langHint string, c Context) (Inten
 		}
 	}
 
-	if kind := helperIntent(canon, text); kind != "" {
+	if kind := helperIntent(toks, canon, text, c); kind != "" {
 		in.Type, in.Confidence, in.Helper = kind, 0.9, HelperRef(text)
 		return in, nil
 	}
@@ -309,14 +310,26 @@ func (Rules) Parse(ctx context.Context, text, langHint string, c Context) (Inten
 	return in, nil
 }
 
-var helperWords = set("helper helpers helpar madadgar staff")
+var (
+	helperWords = set("helper helpers helpar madadgar")
+	entryWords  = set("entry entri entries likha likhi likhe galat galti last pichhli pichla pichli")
+	moneyWords  = set("udhar udhaar credit rupaye rupees rs jama chukaya paid payment")
+)
 
 // helperIntent reads "Helper add karo", "Helpers dikhao", "helper hatao" and "98xxxx12 ko hatao".
-// A number alone only removes, so "hata do" after an entry is still an undo.
-func helperIntent(canon []string, text string) string {
+// A number alone only removes, so "hata do" after an entry is still an undo. A sentence about an
+// entry ("helper ne galat likha, hata do"), money or a customer is never about managing helpers.
+func helperIntent(toks, canon []string, text string, c Context) string {
 	named := countIn(canon, helperWords) > 0
+	ref := HelperRef(text)
+	if !named && ref == "" || countIn(canon, entryWords)+countIn(canon, moneyWords)+countIn(canon, strongPay) > 0 || len(FindNames(toks, c.Customers)) > 0 {
+		return ""
+	}
+	if ref == "" && slices.ContainsFunc(toks, isDigitStr) {
+		return ""
+	}
 	switch {
-	case anyOf(canon, "hata", "hatao", "hata do", "hatado", "nikalo", "nikal do", "remove", "delete") && (named || HelperRef(text) != ""):
+	case anyOf(canon, "hata", "hatao", "hata do", "hatado", "nikalo", "nikal do", "remove", "delete"):
 		return RemoveHelper
 	case !named:
 		return ""

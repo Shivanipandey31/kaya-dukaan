@@ -55,7 +55,7 @@ undo = the last entry was wrong, remove it ("galat hai, hata do").
 pause = stop for now ("ruk jao"). resume = start again. status = what did you do recently.
 add_helper = add a helper (a worker or family member) who can write entries from their own phone ("helper add karo", "mere bete ko helper banao").
 list_helpers = show the shop's helpers ("helpers dikhao").
-remove_helper = take a helper out of the shop ("98xxxx12 ko hatao", "helper hatao"). Removing a helper or a phone number is remove_helper; removing the last entry is undo.
+remove_helper = take a helper out of the shop ("98xxxx12 ko hatao", "helper hatao"). Removing a helper or a phone number is remove_helper; removing the last entry is undo, even when a helper wrote it ("helper ne galat likha, hata do" is undo). A credit or payment that mentions a helper ("Raju helper ko 500 udhaar diya") is add_credit or payment.
 yes / no = answering Kaya's question. onboard = the owner answering a setup question (the shop's name, or what to call them).
 unknown = anything else, including questions Kaya cannot answer.
 
