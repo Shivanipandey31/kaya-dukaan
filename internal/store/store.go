@@ -174,14 +174,21 @@ func (s *Store) ShopByPhone(ctx context.Context, phone string) (*Shop, error) {
 
 func (s *Store) CreateShop(ctx context.Context, phone string) (*Shop, error) {
 	return s.scanShop(s.pool.QueryRow(ctx,
-		`INSERT INTO shops (phone, paid_until) VALUES ($1, now() + make_interval(secs => $2)) RETURNING `+shopCols,
-		phone, s.Periods.Trial.Seconds()))
+		`INSERT INTO shops (phone) VALUES ($1) RETURNING `+shopCols, phone))
 }
 
-// StartTrials gives shops that have no paid_until yet (those from before billing) a fresh trial.
+// StartTrial starts a shop's trial when it finishes onboarding, so a number that messaged once
+// and never set up is not suspended before it starts.
+func (s *Store) StartTrial(ctx context.Context, shopID int64) error {
+	_, err := s.pool.Exec(ctx, `UPDATE shops SET paid_until = now() + make_interval(secs => $2) WHERE id = $1 AND paid_until IS NULL AND NOT is_demo`,
+		shopID, s.Periods.Trial.Seconds())
+	return err
+}
+
+// StartTrials gives onboarded shops that have no paid_until yet (those from before billing) a fresh trial.
 // It is always the default trial, so a first start with short demo periods cannot cut it short.
 func (s *Store) StartTrials(ctx context.Context) (int64, error) {
-	tag, err := s.pool.Exec(ctx, `UPDATE shops SET paid_until = now() + make_interval(secs => $1) WHERE paid_until IS NULL AND NOT is_demo`,
+	tag, err := s.pool.Exec(ctx, `UPDATE shops SET paid_until = now() + make_interval(secs => $1) WHERE paid_until IS NULL AND onboarded AND NOT is_demo`,
 		billing.DefaultTrial.Seconds())
 	return tag.RowsAffected(), err
 }

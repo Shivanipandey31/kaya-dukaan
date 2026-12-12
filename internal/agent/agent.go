@@ -1185,6 +1185,9 @@ func (t *turn) onboard(ctx context.Context) (*Reply, error) {
 	if err := t.a.Store.FinishOnboarding(ctx, t.shop.ID, name, lang); err != nil {
 		return nil, err
 	}
+	if err := t.a.Store.StartTrial(ctx, t.shop.ID); err != nil {
+		return nil, err
+	}
 	if err := t.a.Store.ClearPending(ctx, t.shop.ID); err != nil {
 		return nil, err
 	}
