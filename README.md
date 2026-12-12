@@ -28,7 +28,7 @@ It works on a web page with a mic button, and as a WhatsApp bot that takes plain
 
 ![Kaya Dukaan dashboard: a Hinglish voice conversation recording a payment and a balance check on the left, and the shop's khata on the right with total baaki, today's udhaar and jama, and each customer's balance](docs/dashboard.png)
 
-**Contents:** [Who it's for](#-who-its-for) · [Quick start](#-quick-start) · [Try saying](#️-try-saying) · [Built for noisy shops](#-built-for-noisy-shops-and-real-speech) · [How it works](#-how-it-works) · [Database schema](#-database-schema) · [Keys](#-works-with-no-keys-gets-better-with-keys) · [WhatsApp](#-whatsapp) · [Settings](#️-settings) · [Project layout](#️-project-layout) · [License](#-license)
+**Contents:** [Who it's for](#-who-its-for) · [Quick start](#-quick-start) · [Try saying](#️-try-saying) · [Built for noisy shops](#-built-for-noisy-shops-and-real-speech) · [How it works](#-how-it-works) · [Database schema](#-database-schema) · [Keys](#-works-with-no-keys-gets-better-with-keys) · [WhatsApp](#-whatsapp) · [Owner and helpers](#-owner-and-helpers) · [Settings](#️-settings) · [Project layout](#️-project-layout) · [License](#-license)
 
 ## 🏪 Who it's for
 
@@ -37,7 +37,7 @@ Small shops in India where customers buy on credit and the owner's hands are bus
 - **Kirana and general stores** that keep an udhaar khata for regular customers and families.
 - **Sabzi vendors, tea stalls and medical stores**, or any counter where typing into an app mid-sale is not practical.
 - **Shops that restock from a few distributors.** Each item is linked to its distributor, so "aata khatam hone wala hai" becomes a ready order, and the distributor gets it on WhatsApp once the owner says yes.
-- **Family members** who help run the shop and want to see the khata. The dashboard updates live.
+- **Family members and counter staff** who help run the shop. The owner adds them as helpers, who write entries from their own phone, and the dashboard updates live.
 
 ## 🚀 Quick start
 
@@ -66,6 +66,7 @@ Open **http://localhost:3000**. No keys and no `.env` are needed.
 | "Aaj ka hisaab sunao" | Today's credit, payments, total due, and who hasn't paid for 14 days, then "Inko yaad dilaun?" |
 | "Galat hai, hata do" | Undoes the last entry or order (within 10 minutes) |
 | "Ruk jao" / "Chalu karo" / "Status batao" | Pause, resume, read back the last five actions |
+| "Helper add karo" / "Helpers dikhao" / "98xxxx12 ko hatao" | Gives a 6-digit code for a helper's phone, lists helpers, removes one (see [Owner and helpers](#-owner-and-helpers)) |
 | "Namaste" (new shop) | Setup, one question at a time: ① the shop's name, ② what to call the owner (can be skipped), ③ a first try entry, which comes back as a small khata card with a list of what else to say |
 
 Every day at 9 pm IST (set by `SUMMARY_TIME`, which the first-entry message also tells the owner) Kaya speaks the day's summary, greeting the owner by name when they gave one. **Play today's summary** in the ⋯ menu runs it now.
@@ -488,12 +489,35 @@ WhatsApp is optional. Set `WHATSAPP_ENABLED=true` and restart. The dashboard the
 
 Once linked:
 
-- The owner sends voice notes (or text) to that number. Each new number is onboarded as its own shop, one question per message, and the first entry's khata card is sent as a monospace block. `WHATSAPP_OWNER_PHONE` points one number at the demo shop.
+- The owner sends voice notes (or text) to that number. Each new number is onboarded as its own shop, one question per message, and the first entry's khata card is sent as a monospace block, unless its first message is a helper code (see below). A number that already belongs to a shop, as owner or helper, goes to that shop. `WHATSAPP_OWNER_PHONE` points one number at the demo shop.
 - Kaya replies with the transcript and the answer, plus a voice note when ElevenLabs is set. Voice notes need `GROQ_API_KEY`; without it, send text.
 - The dashboard updates live as messages come in, so the family can follow the khata too.
 - Confirmed orders go to the distributor's WhatsApp, and approved reminders go to customers. Use `DEMO_DISTRIBUTOR_PHONE` and `DEMO_CUSTOMER_PHONE` to try this with real numbers.
 
 The prototype links through WhatsApp's linked-devices protocol. A production rollout would move to the WhatsApp Business Platform; the gateway is the only part that changes.
+
+## 👥 Owner and helpers
+
+A shop can have helpers: family or counter staff who write entries from their own phone into the owner's khata, on the same Kaya number.
+
+1. The owner says **"Helper add karo"**. Kaya replies with a 6-digit code, good for 10 minutes. Asking again replaces it.
+2. The helper sends that code to Kaya from their phone. A number no shop knows joins as a helper; a number that already belongs to a shop is refused ("ये नंबर पहले से एक दुकान से जुड़ा है"), and the code stays live for the right phone. A wrong, used or expired code makes no shop. After 5 wrong codes in an hour a number is told to try later.
+3. Kaya tells the owner on WhatsApp and in the chat: "98xxxx12 अब आपकी दुकान में हेल्पर है।"
+
+The code is what joins the shop, so a mistyped number never gets the khata.
+
+| A helper can | Only the owner can |
+| --- | --- |
+| Write credit and payments, open a khata for a new customer | Hear today's hisaab and get the 9 pm summary |
+| Ask balances, dues and stock, and record stock in and out | Send reminders and orders (a helper is never offered one) |
+| Undo their own last entry | Undo someone else's entry |
+| | Add, list and remove helpers; pause and resume Kaya; change the language (setup and dashboard) |
+
+A helper asking for an owner action gets "ये सिर्फ़ मालिक कर सकते हैं।" ("Only the owner can do that."). Kaya's open question belongs to whoever she asked, so a helper's "haan" never confirms the owner's order. Trial, due and suspension cover the whole shop: a suspended shop's helpers get the same off line, rate limited with the owner's messages.
+
+"Helpers dikhao" lists them as `98xxxx12`. "98xxxx12 ko hatao" removes one at once; "helper hatao" removes the only helper, or asks which. A removed helper's next message is treated as a new number and starts its own shop; what they wrote stays in the khata with their number on it.
+
+Every entry, action and message records which member it came from, and the dashboard API returns it as `written_by` (entries, actions) and `member` (messages): `member_id`, `role`, the owner's name, and the masked number. `GET /api/shops/{id}/members` lists members with masked numbers, `DELETE /api/shops/{id}/members/{memberId}` removes a helper (never the owner), and `GET /api/shops/{id}/state` includes `members`. The dashboard acts as the owner; like the other routes, these are scoped by shop id until there is a login.
 
 ## 💳 Trial, due and paused shops
 
@@ -562,7 +586,7 @@ Setup notes:
 ## 🗂️ Project layout
 
 ```text
-cmd/dukaan/        wiring, WhatsApp handling, the 9 pm summary job
+cmd/dukaan/        wiring, WhatsApp handling (members and helper codes), the 9 pm summary job
 internal/
   nlu/             Devanagari transliteration, spoken numbers, name matching, built-in parser, LLM parser
   agent/           the conversation, confirmation flows and every reply line (Hinglish, Hindi, English)
@@ -595,13 +619,14 @@ Lint and vulnerability checks, as CI runs them:
 gofmt -l . && go vet ./... && golangci-lint run && govulncheck ./...
 ```
 
-- `internal/store` (with `KD_TEST_DB`): row-level security on every table: a shop sees and changes only its own rows, no shop sees nothing, writes with another shop's id are refused, a shop cannot change its own `is_demo` or `phone`, the system role sees every shop, pooled connections never keep a shop, and only `scope.go` touches the pool.
-- `internal/db`: how role names are cleaned from database names, the Postgres 16 check, and (with `KD_TEST_DB`) migrate twice without remaking policies while repairing changed or extra ones, on a database from before row-level security, as a `CREATEROLE` owner, without the roles, refusing roles that can log in or bypass, revoking connect only as the owner, and two databases on one server that cannot reach each other.
+- `internal/store` (with `KD_TEST_DB`): join codes (wrong, used, expired, replaced, a taken number keeping the code live), removing a helper (never the owner, never across shops, the number freed, their entries still attributed), the app role unable to add or change members, a helper's undo reaching only their own entries, and row-level security on every table: a shop sees and changes only its own rows, no shop sees nothing, writes with another shop's id are refused, a shop cannot change its own `is_demo` or `phone`, the system role sees every shop, pooled connections never keep a shop, and only `scope.go` touches the pool.
+- `internal/db`: how role names are cleaned from database names, the Postgres 16 check, and (with `KD_TEST_DB`) migrate twice without remaking policies while repairing changed or extra ones, on a database from before row-level security, owner rows for shops from before members (as a superuser and as a `CREATEROLE` owner, run twice), as a `CREATEROLE` owner, without the roles, refusing roles that can log in or bypass, revoking connect only as the owner, and two databases on one server that cannot reach each other.
 - `internal/billing`: trial, due and suspended status at fake times, and reading `30d` / `10m` periods.
 - `internal/agent` (with `KD_TEST_DB`): the agent end to end, including due warnings once a day, a suspended shop writing nothing, paying to come back, and the demo shop never being billed.
-- `internal/nlu`: the built-in parser on real shop phrases, spoken numbers in Hindi and English, Devanagari.
+- `internal/nlu`: the built-in parser on real shop phrases, spoken numbers in Hindi and English, Devanagari, helper phrases and join codes, and the LLM never keeping a helper number the owner did not say.
+- `cmd/dukaan` (with `KD_TEST_DB`): helpers over WhatsApp end to end: joining with a code, wrong, expired, used and rate-limited codes making no shop, another shop's number refused, a helper's entry landing in the owner's khata with who wrote it and never seeing another shop, owner-only actions refused, questions answered only by whom they were asked, removal and the removed number starting its own shop, and a suspended shop's helper getting the off line.
 - `internal/wa`: the WhatsApp link lifecycle against a fake session, including a stale QR timeout that must never undo a newer link, expired codes, logouts, reconnects and concurrent refreshes.
-- `internal/web`: live updates (every page gets the WhatsApp status and a hello on connect, slow pages never block others, closed pages are dropped) and the WhatsApp endpoints.
+- `internal/web`: live updates (every page gets the WhatsApp status and a hello on connect, slow pages never block others, closed pages are dropped), the WhatsApp endpoints, and listing and removing members.
 
 The browser tests drive the real dashboard in Chrome against a running app:
 
