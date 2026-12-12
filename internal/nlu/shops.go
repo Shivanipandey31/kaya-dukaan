@@ -148,11 +148,17 @@ func knownShop(name string, shops []Candidate) string {
 }
 
 // dropShopName takes the shop named for this message ("Balaji mein") out of the words, so the
-// shop's name is never read as a customer's.
-func dropShopName(toks, canon []string, shops []Candidate) ([]string, []string) {
+// shop's name is never read as a customer's, and says which shop it was.
+func dropShopName(toks, canon []string, shops []Candidate) ([]string, []string, string) {
 	span := findShop(canon, shops)
 	if !span.at {
-		return toks, canon
+		return toks, canon, ""
 	}
-	return slices.Concat(toks[:span.start], toks[span.end:]), slices.Concat(canon[:span.start], canon[span.end:])
+	name := ""
+	for _, s := range shops {
+		if s.ID == span.id {
+			name = s.Name
+		}
+	}
+	return slices.Concat(toks[:span.start], toks[span.end:]), slices.Concat(canon[:span.start], canon[span.end:]), name
 }

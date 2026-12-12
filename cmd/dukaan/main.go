@@ -207,12 +207,20 @@ func applyDemoPhones(ctx context.Context, st *store.Store, demoID int64, log *sl
 	}
 }
 
-// handleWhatsApp answers one message to the Kaya number. The sender's number finds their shop and
-// whether they are its owner or a helper; a number no shop knows sends a helper code or starts a shop.
+// handleWhatsApp answers one message to the Kaya number. The sender's number finds its shops, and
+// whether it is the owner or a helper in each. A message goes to the number's active shop, unless
+// it is about the shops themselves ("Balaji pe chalo") or names another of them ("Balaji mein
+// Suresh ne 100 diye"). A number no shop knows sends a helper code or starts a shop. Replies to a
+// number with more than one shop start with the shop's name.
 func handleWhatsApp(ctx context.Context, srv *web.Server, ag *agent.Agent, st *store.Store, owner string, in wa.Incoming) (*wa.Outgoing, error) {
-	shop, member, err := st.MemberByPhone(ctx, in.Phone)
+	shops, err := st.PhoneShops(ctx, in.Phone)
 	if err != nil {
 		return nil, err
+	}
+	var shop *store.Shop
+	var member *store.Member
+	if len(shops) > 0 {
+		shop, member = shops[0].Shop, shops[0].Member
 	}
 	if len(in.Audio) == 0 {
 		var from int64
@@ -224,7 +232,19 @@ func handleWhatsApp(ctx context.Context, srv *web.Server, ag *agent.Agent, st *s
 			return nil, err
 		}
 		if handled {
-			return &wa.Outgoing{Text: r.Text}, nil
+			return labelled(ctx, st, in.Phone, &wa.Outgoing{Text: r.Text}, r.Lang)
+		}
+	}
+	if shop != nil && len(in.Audio) == 0 {
+		r, route, err := ag.ShopCommand(ctx, in.Phone, in.Text, -1, shops)
+		if err != nil {
+			return nil, err
+		}
+		if r != nil {
+			return labelled(ctx, st, in.Phone, voiced(ctx, srv, &wa.Outgoing{Text: r.Text}, r.Speak), r.Lang)
+		}
+		if route != nil {
+			shop, member = route.Shop, route.Member
 		}
 	}
 	if shop == nil {
@@ -243,34 +263,21 @@ func handleWhatsApp(ctx context.Context, srv *web.Server, ag *agent.Agent, st *s
 		if err != nil {
 			return nil, err
 		}
-		if shop, member, err = st.MemberByPhone(ctx, in.Phone); err != nil || shop == nil {
+		if shops, err = st.PhoneShops(ctx, in.Phone); err != nil || len(shops) == 0 {
 			return nil, fmt.Errorf("new shop for %s not found: %w", store.MaskPhone(in.Phone), err)
 		}
+		shop, member = shops[0].Shop, shops[0].Member
 	}
 	said := in.Text
 	if len(in.Audio) > 0 {
 		said = "🎙️"
 	}
-	off, suspended, err := ag.SuspendedReply(ctx, shop, agent.Input{Text: said, Source: "whatsapp", Member: member})
-	if errors.Is(err, agent.ErrNotMember) {
-		return nil, nil
+	if off, done, err := suspendedReply(ctx, st, ag, in.Phone, shop, member, said); done || err != nil {
+		return off, err
 	}
-	if err != nil {
-		return nil, err
-	}
-	if suspended {
-		if off == nil {
-			return nil, nil
-		}
-		return &wa.Outgoing{Text: off.Text}, nil
-	}
-	input := agent.Input{Text: in.Text, STTConfidence: -1, Source: "whatsapp", Member: member}
+	input := agent.Input{Text: in.Text, STTConfidence: -1, Source: "whatsapp", Member: member, Shops: shops}
+	heard := ""
 	if len(in.Audio) > 0 {
-		audioID, err := st.SaveAudio(ctx, shop.ID, in.AudioMime, in.Audio)
-		if err != nil {
-			return nil, err
-		}
-		input.AudioID = &audioID
 		if srv.Groq == nil {
 			return &wa.Outgoing{Text: "Voice note sunne ke liye GROQ_API_KEY set nahi hai. Abhi text mein likh kar bhejiye, jaise: Ramesh ne 200 udhaar liya."}, nil
 		}
@@ -283,6 +290,31 @@ func handleWhatsApp(ctx context.Context, srv *web.Server, ag *agent.Agent, st *s
 			return &wa.Outgoing{Text: "Awaaz samajhne mein dikkat aayi, ek baar phir bhejiye."}, nil
 		}
 		input.Text, input.Lang, input.STTConfidence = t.Text, t.Lang, t.Confidence
+		if input.Text != "" {
+			heard = "🎙️ " + input.Text + "\n\n"
+		}
+		r, route, err := ag.ShopCommand(ctx, in.Phone, input.Text, input.STTConfidence, shops)
+		if err != nil {
+			return nil, err
+		}
+		if r != nil {
+			out, err := labelled(ctx, st, in.Phone, voiced(ctx, srv, &wa.Outgoing{Text: r.Text}, r.Speak), r.Lang)
+			if out != nil {
+				out.Text = heard + out.Text
+			}
+			return out, err
+		}
+		if route != nil {
+			shop, member, input.Member = route.Shop, route.Member, route.Member
+			if off, done, err := suspendedReply(ctx, st, ag, in.Phone, shop, member, said); done || err != nil {
+				return off, err
+			}
+		}
+		audioID, err := st.SaveAudio(ctx, shop.ID, in.AudioMime, in.Audio)
+		if err != nil {
+			return nil, err
+		}
+		input.AudioID = &audioID
 	}
 	reply, err := ag.Handle(ctx, shop.ID, input)
 	if errors.Is(err, agent.ErrNotMember) {
@@ -291,18 +323,52 @@ func handleWhatsApp(ctx context.Context, srv *web.Server, ag *agent.Agent, st *s
 	if err != nil {
 		return nil, err
 	}
-	out := &wa.Outgoing{Text: reply.WhatsAppText()}
-	if len(in.Audio) > 0 && input.Text != "" {
-		out.Text = "🎙️ " + input.Text + "\n\n" + out.Text
+	out, err := labelled(ctx, st, in.Phone, voiced(ctx, srv, &wa.Outgoing{Text: reply.WhatsAppText()}, reply.Speak), reply.Lang)
+	if out != nil {
+		out.Text = heard + out.Text
 	}
+	return out, err
+}
+
+// suspendedReply is the off line for a suspended shop, or silence; done is false for a shop that
+// is not suspended.
+func suspendedReply(ctx context.Context, st *store.Store, ag *agent.Agent, phone string, shop *store.Shop, member *store.Member, said string) (*wa.Outgoing, bool, error) {
+	off, suspended, err := ag.SuspendedReply(ctx, shop, agent.Input{Text: said, Source: "whatsapp", Member: member})
+	if errors.Is(err, agent.ErrNotMember) {
+		return nil, true, nil
+	}
+	if err != nil || !suspended {
+		return nil, suspended, err
+	}
+	if off == nil {
+		return nil, true, nil
+	}
+	out, err := labelled(ctx, st, phone, &wa.Outgoing{Text: off.Text}, off.Lang)
+	return out, true, err
+}
+
+// labelled puts the active shop's name before a reply to a number with more than one shop.
+func labelled(ctx context.Context, st *store.Store, phone string, out *wa.Outgoing, lang string) (*wa.Outgoing, error) {
+	shops, err := st.PhoneShops(ctx, phone)
+	if err != nil {
+		return nil, err
+	}
+	if len(shops) > 1 {
+		out.Text = agent.Label(shops[0].Shop, lang) + " " + out.Text
+	}
+	return out, nil
+}
+
+// voiced adds Kaya's spoken reply as a voice note, when ElevenLabs and ffmpeg are there.
+func voiced(ctx context.Context, srv *web.Server, out *wa.Outgoing, speak string) *wa.Outgoing {
 	if srv.TTS != nil && voice.FFmpegAvailable() {
-		if mp3, err := srv.TTS.Speak(ctx, reply.Speak); err == nil {
+		if mp3, err := srv.TTS.Speak(ctx, speak); err == nil {
 			if ogg, secs, err := voice.ToVoiceNote(ctx, mp3); err == nil {
 				out.Voice, out.Seconds = ogg, secs
 			}
 		}
 	}
-	return out, nil
+	return out
 }
 
 // dailySummaries speaks each shop's day at SUMMARY_TIME (IST): on the dashboard, and on WhatsApp

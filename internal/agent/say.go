@@ -115,6 +115,17 @@ var (
 	lWhichHelper   = line{"Kise hataun? %s", "किसे हटाऊँ? %s", "Which helper should I remove? %s"}
 	lJoinDropped   = line{"Judne se pehle boli %d entry nahi likhi gayi, unhe phir se boliye.", "जुड़ने से पहले बोली %d एंट्री नहीं लिखी गई, उन्हें फिर से बोलिए।", "The %d entries you said before joining were not written. Please say them again."}
 	lNoSuchHelper  = line{"%s wala koi helper nahi mila. Aapke helper: %s.", "%s वाला कोई हेल्पर नहीं मिला। आपके हेल्पर: %s।", "No helper matches %s. Your helpers: %s."}
+	lNewShopName   = line{"Nayi dukaan ka naam boliye.", "नई दुकान का नाम बोलिए।", "Tell me the new shop's name."}
+	lSetupPending  = line{"Ek nayi dukaan ka setup baaki hai. Uska naam boliye.", "एक नई दुकान का सेटअप बाकी है। उसका नाम बोलिए।", "A new shop is still being set up. Tell me its name."}
+	lTooManyShops  = line{"Ek number par %d dukaan tak ho sakti hain.", "एक नंबर पर %d दुकानें तक हो सकती हैं।", "One number can have up to %d shops."}
+	lSwitched      = line{"Ab %s ka khata khula hai.", "अब %s का खाता खुला है।", "%s's khata is open now."}
+	lAlreadyIn     = line{"Aap abhi %s mein hi hain.", "आप अभी %s में ही हैं।", "You're already in %s."}
+	lOnlyOneShop   = line{"Aapki ek hi dukaan hai. Nayi jodne ke liye boliye: nayi dukaan jodo.", "आपकी एक ही दुकान है। नई जोड़ने के लिए बोलिए: नई दुकान जोड़ो।", "You have just one shop. To add another, say: add a new shop."}
+	lWhichShop     = line{"Kaun si dukaan? %s", "कौन सी दुकान? %s", "Which shop? %s"}
+	lShopsList     = line{"Aapki dukaanein: %s. Abhi %s khuli hai.", "आपकी दुकानें: %s। अभी %s खुली है।", "Your shops: %s. %s is open now."}
+	lOtherShop     = line{"Ye %s ke liye hai? Pehle boliye: %s pe chalo, phir dobara boliye.", "ये %s के लिए है? पहले बोलिए: %s पे चलो, फिर दोबारा बोलिए।", "Is this for %s? First say: switch to %s, then say it again."}
+	lShopsOnPhone  = line{"Dukaan badalne ke liye upar se dukaan chuniye. Nayi dukaan WhatsApp par jodiye.", "दुकान बदलने के लिए ऊपर से दुकान चुनिए। नई दुकान व्हाट्सऐप पर जोड़िए।", "Pick a shop at the top to switch. Add a new shop on WhatsApp."}
+	lUnnamedShop   = line{"nayi dukaan", "नई दुकान", "new shop"}
 )
 
 // speakable drops what a voice cannot say from a chat reply (emojis, circled numbers, card and

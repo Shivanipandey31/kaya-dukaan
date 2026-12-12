@@ -129,7 +129,7 @@ func (Rules) Parse(ctx context.Context, text, langHint string, c Context) (Inten
 		}
 		return in, nil
 	}
-	if toks, canon = dropShopName(toks, canon, c.Shops); len(toks) == 0 {
+	if toks, canon, in.Shop = dropShopName(toks, canon, c.Shops); len(toks) == 0 {
 		return in, nil
 	}
 

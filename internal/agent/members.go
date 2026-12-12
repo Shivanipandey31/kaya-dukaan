@@ -388,7 +388,11 @@ func (a *Agent) helperJoined(ctx context.Context, shop *store.Shop, m *store.Mem
 		a.Log.Warn("helper joined", "shop", shop.ID, "err", err)
 	}
 	if owner != nil && !strings.HasPrefix(owner.Phone, "web-") && a.Sender != nil && a.Sender.Connected() {
-		if err := a.Sender.SendText(ctx, owner.Phone, r.Text); err != nil {
+		text, err := a.Labelled(ctx, owner.Phone, shop, r.Text, r.Lang)
+		if err == nil {
+			err = a.Sender.SendText(ctx, owner.Phone, text)
+		}
+		if err != nil {
 			a.Log.Warn("helper joined", "shop", shop.ID, "err", err)
 		}
 	}
