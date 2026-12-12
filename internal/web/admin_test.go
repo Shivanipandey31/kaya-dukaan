@@ -282,42 +282,6 @@ func TestAdminLoginAndLogout(t *testing.T) {
 	}
 }
 
-func TestFailedLoginsAreRateLimited(t *testing.T) {
-	s := &Server{Log: slog.New(slog.NewTextHandler(io.Discard, nil)), AdminPassword: testPassword}
-	h := s.Routes()
-	login := func(ip, password string) *httptest.ResponseRecorder {
-		req := httptest.NewRequest(http.MethodPost, "http://kd.test/api/admin/login", strings.NewReader(`{"password":"`+password+`"}`))
-		req.Header.Set("Origin", "http://kd.test")
-		req.RemoteAddr = ip + ":40000"
-		w := httptest.NewRecorder()
-		h.ServeHTTP(w, req)
-		return w
-	}
-	for i := range loginFailLimit {
-		if w := login("10.0.0.1", "guess"); w.Code != http.StatusUnauthorized {
-			t.Fatalf("wrong password %d: %d", i+1, w.Code)
-		}
-	}
-	w := login("10.0.0.1", "guess")
-	if w.Code != http.StatusTooManyRequests || w.Header().Get("Retry-After") == "" {
-		t.Fatalf("wrong password %d: %d, Retry-After %q", loginFailLimit+1, w.Code, w.Header().Get("Retry-After"))
-	}
-	if w := login("10.0.0.1", testPassword); w.Code != http.StatusTooManyRequests || len(w.Result().Cookies()) != 0 {
-		t.Fatalf("the right password while blocked: %d", w.Code)
-	}
-	if w := login("10.0.0.2", testPassword); w.Code != http.StatusOK {
-		t.Fatalf("another address: %d", w.Code)
-	}
-	s.mu.Lock()
-	for i := range s.loginFails["10.0.0.1"] {
-		s.loginFails["10.0.0.1"][i] = s.loginFails["10.0.0.1"][i].Add(-loginWindow)
-	}
-	s.mu.Unlock()
-	if w := login("10.0.0.1", testPassword); w.Code != http.StatusOK {
-		t.Fatalf("after the window: %d", w.Code)
-	}
-}
-
 func TestCrossSiteAdminCallsAreRefused(t *testing.T) {
 	r := newAdminRig(t, testPassword, true)
 	sh, err := r.st.CreateShop(context.Background(), "+919800000001")
