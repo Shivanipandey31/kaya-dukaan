@@ -14,6 +14,7 @@ import com.kayadukaan.app.data.session.DataStoreSessionStore
 import com.kayadukaan.app.data.session.HttpSessionRepository
 import com.kayadukaan.app.data.session.KeystoreCipher
 import com.kayadukaan.app.data.session.MockSessionRepository
+import com.kayadukaan.app.data.session.Session
 import com.kayadukaan.app.data.session.SessionRepository
 import com.kayadukaan.app.data.session.SettingsStore
 import com.kayadukaan.app.data.shop.ShopRepository
@@ -49,10 +50,12 @@ class AppContainer(context: Context) {
 
     private val _loggedOut = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
-    /** Fires when the server answers 401 to a logged-in call. */
+    /** Fires when the server answers 401 to a call made with the current session. */
     val loggedOut: SharedFlow<Unit> = _loggedOut
 
-    private val http = baseClient(AuthInterceptor(token = { token }, onLoggedOut = { _loggedOut.tryEmit(Unit) }))
+    private val http = baseClient(
+        AuthInterceptor(token = { token }, onLoggedOut = { sent -> if (sent == token) _loggedOut.tryEmit(Unit) }),
+    )
 
     private var cached: Pair<String, KayaApi>? = null
 
@@ -74,13 +77,16 @@ class AppContainer(context: Context) {
     val events = EventsClient(http) { serverUrl }
 
     init {
-        scope.launch { sessionStore.session.collect { token = it?.token } }
+        scope.launch { sessionStore.session.collect { token = it.bearer() } }
         if (BuildConfig.DEBUG) scope.launch { settings.serverUrl.collect { serverUrl = it } }
     }
 
     /** Waits until the saved server and session are loaded, so the first call uses them. */
     suspend fun ready() {
         if (BuildConfig.DEBUG) serverUrl = settings.serverUrl.first()
-        token = sessionStore.session.first()?.token
+        token = sessionStore.session.first().bearer()
     }
+
+    // A mock session's token is made up on the phone; a real server would only answer it with 401.
+    private fun Session?.bearer(): String? = this?.takeUnless { it.mock }?.token
 }

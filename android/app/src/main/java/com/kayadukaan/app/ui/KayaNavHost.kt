@@ -58,6 +58,7 @@ fun KayaNavHost(container: AppContainer) {
 
     LaunchedEffect(container) {
         container.loggedOut.collect {
+            if (container.sessions.session.first() == null) return@collect
             container.sessions.forget()
             Toast.makeText(context, R.string.error_logged_out, Toast.LENGTH_LONG).show()
             nav.startOver(Routes.LOGIN)

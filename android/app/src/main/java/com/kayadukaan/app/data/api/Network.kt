@@ -8,10 +8,10 @@ import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import java.util.concurrent.TimeUnit
 
-/** Adds the session as a Bearer token and reports a 401 from a logged-in call. */
+/** Adds the session as a Bearer token and reports a 401 from a logged-in call, with the token it carried. */
 class AuthInterceptor(
     private val token: () -> String?,
-    private val onLoggedOut: () -> Unit,
+    private val onLoggedOut: (String) -> Unit,
 ) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): okhttp3.Response {
         val t = token()
@@ -20,7 +20,7 @@ class AuthInterceptor(
         }
         val res = chain.proceed(req)
         if (res.code == 401 && !t.isNullOrEmpty() && !req.url.encodedPath.startsWith("/api/auth/whatsapp/")) {
-            onLoggedOut()
+            onLoggedOut(t)
         }
         return res
     }
