@@ -168,3 +168,12 @@ ALTER TABLE pending ADD COLUMN IF NOT EXISTS member_id BIGINT REFERENCES shop_me
 CREATE INDEX IF NOT EXISTS entries_member ON entries (member_id);
 CREATE INDEX IF NOT EXISTS actions_member ON actions (member_id);
 CREATE INDEX IF NOT EXISTS messages_member ON messages (member_id);
+
+CREATE TABLE IF NOT EXISTS admin_audit (
+    id          BIGSERIAL PRIMARY KEY,
+    at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+    action      TEXT NOT NULL,
+    shop_id     BIGINT,
+    detail      JSONB NOT NULL DEFAULT '{}',
+    actor       TEXT NOT NULL DEFAULT ''
+);
