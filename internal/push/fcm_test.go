@@ -46,7 +46,7 @@ func fakeFCM(t *testing.T, status int, body string) (*httptest.Server, *[]sent) 
 func TestSendPostsAHTTPv1Message(t *testing.T) {
 	srv, got := fakeFCM(t, 200, `{"name":"projects/kaya-test/messages/1"}`)
 	f := newFCM(srv.URL+"/v1/projects/kaya-test/messages:send", srv.Client())
-	err := f.Send(context.Background(), message(Summary, "hi", "phone-token"))
+	err := f.Send(context.Background(), message(Summary, 7, "hi", "phone-token"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +57,7 @@ func TestSendPostsAHTTPv1Message(t *testing.T) {
 	want := map[string]any{
 		"token":        "phone-token",
 		"notification": map[string]any{"title": "📒 आज का हिसाब", "body": "आज का हिसाब तैयार है। देखने के लिए खोलिए।"},
-		"data":         map[string]any{"screen": "home", "kind": "summary"},
+		"data":         map[string]any{"screen": "home", "kind": "summary", "shop_id": "7"},
 		"android": map[string]any{"priority": "high", "collapse_key": "summary",
 			"notification": map[string]any{"channel_id": "summary", "tag": "summary"}},
 	}
@@ -87,7 +87,7 @@ func TestSendTellsAGoneTokenFromOtherErrors(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			srv, _ := fakeFCM(t, c.status, c.body)
-			err := newFCM(srv.URL, srv.Client()).Send(context.Background(), message(HelperEntry, "en", "x"))
+			err := newFCM(srv.URL, srv.Client()).Send(context.Background(), message(HelperEntry, 7, "en", "x"))
 			if err == nil || errors.Is(err, ErrGone) != c.gone {
 				t.Fatalf("err %v, gone want %v", err, c.gone)
 			}
@@ -102,7 +102,7 @@ func TestSendGivesUpWhenFirebaseIsSlow(t *testing.T) {
 	defer close(block)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if err := newFCM(srv.URL, srv.Client()).Send(ctx, message(Summary, "en", "x")); err == nil {
+	if err := newFCM(srv.URL, srv.Client()).Send(ctx, message(Summary, 7, "en", "x")); err == nil {
 		t.Fatal("a send with its time up did not fail")
 	}
 }
@@ -159,7 +159,7 @@ func TestNewFCMSignsInWithTheServiceAccount(t *testing.T) {
 	srv, got := fakeFCM(t, 200, `{}`)
 	f.url = srv.URL + "/send"
 	for range 2 {
-		if err := f.Send(context.Background(), message(Summary, "en", "x")); err != nil {
+		if err := f.Send(context.Background(), message(Summary, 7, "en", "x")); err != nil {
 			t.Fatal(err)
 		}
 	}

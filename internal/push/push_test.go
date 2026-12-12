@@ -234,8 +234,8 @@ func TestNotificationsNameNoCustomerOrAmount(t *testing.T) {
 				t.Errorf("kind %d %s carries an amount or a blank to fill: %q", kind, lang, w.body)
 			}
 		}
-		m := message(kind, "en", "t")
-		if len(m.Data) != 2 || m.Data["screen"] == "" || m.Data["kind"] == "" {
+		m := message(kind, 7, "en", "t")
+		if len(m.Data) != 3 || m.Data["screen"] == "" || m.Data["kind"] == "" || m.Data["shop_id"] != "7" {
 			t.Errorf("kind %d data %v", kind, m.Data)
 		}
 	}
