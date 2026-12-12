@@ -102,17 +102,18 @@ function plural(n, word) {
 
 function billingText(s) {
   const b = s.billing;
+  const plan = `${b.plan} plan`;
   if (s.is_demo) return ["active", "ok", "demo shop, never billed"];
-  if (b.admin_paused) return ["paused", "bad", "paused by admin"];
+  if (b.admin_paused) return ["paused", "bad", `${plan} · paused by admin`];
   switch (b.status) {
     case "trial":
       return ["trial", "", b.paid_until ? `${plural(b.days_left, "day")} left · till ${day(b.paid_until)}` : "starts after setup"];
     case "active":
       return ["active", "ok", `paid · ${plural(b.days_left, "day")} left · till ${day(b.paid_until)}`];
     case "due":
-      return ["due", "warn", `suspends ${day(b.suspends_at)} · ${plural(b.days_left, "day")} left`];
+      return ["due", "warn", `${plan} ended · suspends ${day(b.suspends_at)} · ${plural(b.days_left, "day")} left`];
     default:
-      return ["suspended", "bad", b.suspends_at ? `since ${day(b.suspends_at)}` : ""];
+      return ["suspended", "bad", `${plan}` + (b.suspends_at ? ` · since ${day(b.suspends_at)}` : "")];
   }
 }
 
@@ -217,7 +218,7 @@ function row(s) {
     h("td", { class: "when", "data-label": "Last active" }, ago(s.last_active)),
     h("td", { class: "num", "data-label": "Entries 7d" }, h("span", { class: "entries" + (s.entries_week ? "" : " zero") }, s.entries_week)),
     h("td", { class: "billing", "data-label": "Billing" },
-      h("span", { class: "tag " + tone }, status), " ", h("span", { class: "plan muted small" }, s.billing.plan),
+      h("span", { class: "tag " + tone }, status),
       h("div", { class: "sub" }, sub)),
     actionsCell(s));
 }
