@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -17,6 +18,10 @@ import (
 type Store struct {
 	pool    *pgxpool.Pool
 	Periods billing.Periods
+
+	mu         sync.Mutex
+	appRole    string
+	systemRole string
 }
 
 func New(pool *pgxpool.Pool) *Store { return &Store{pool: pool, Periods: billing.Defaults()} }

@@ -6,27 +6,51 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/dhananjay6561/kaya-dukaan/internal/db"
 )
 
-// inShop runs fn in a transaction as kaya_app with app.shop_id set, so Postgres row-level security
-// only lets it read and write this shop's rows. Both settings end with the transaction, so a pooled
-// connection never carries a shop into the next request.
+// roles looks up the database's two row-level security roles once.
+func (s *Store) roles(ctx context.Context) (app, system string, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.appRole == "" {
+		var database string
+		if err := s.pool.QueryRow(ctx, `SELECT current_database()`).Scan(&database); err != nil {
+			return "", "", err
+		}
+		s.appRole, s.systemRole = db.Roles(database)
+	}
+	return s.appRole, s.systemRole, nil
+}
+
+// inShop runs fn in a transaction as the app role with app.shop_id set, so Postgres row-level
+// security only lets it read and write this shop's rows. Both settings end with the transaction, so a
+// pooled connection never carries a shop into the next request.
 func (s *Store) inShop(ctx context.Context, shopID int64, fn func(pgx.Tx) error) error {
+	app, _, err := s.roles(ctx)
+	if err != nil {
+		return err
+	}
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `SELECT set_config('role', 'kaya_app', true), set_config('app.shop_id', $1, true)`,
-			strconv.FormatInt(shopID, 10)); err != nil {
+		if _, err := tx.Exec(ctx, `SELECT set_config('role', $1, true), set_config('app.shop_id', $2, true)`,
+			app, strconv.FormatInt(shopID, 10)); err != nil {
 			return err
 		}
 		return fn(tx)
 	})
 }
 
-// inSystem runs fn as kaya_system, which bypasses row-level security. Only the few calls that must
-// work across shops use it: finding a shop by phone, listing shops, creating shops, the demo shop,
-// the reminder queue and billing trials.
+// inSystem runs fn as the system role, which sees every shop. Only the few calls that must work
+// across shops use it: finding a shop by phone, listing shops, creating shops, the demo shop, the
+// reminder queue and billing trials.
 func (s *Store) inSystem(ctx context.Context, fn func(pgx.Tx) error) error {
+	_, system, err := s.roles(ctx)
+	if err != nil {
+		return err
+	}
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `SET LOCAL ROLE kaya_system`); err != nil {
+		if _, err := tx.Exec(ctx, `SELECT set_config('role', $1, true)`, system); err != nil {
 			return err
 		}
 		return fn(tx)

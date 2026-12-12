@@ -47,6 +47,8 @@ func Empty(t *testing.T) *pgxpool.Pool {
 	t.Cleanup(func() {
 		pool.Close()
 		_, _ = adminPool.Exec(context.Background(), "DROP DATABASE IF EXISTS "+name+" WITH (FORCE)")
+		app, system := db.Roles(name)
+		_, _ = adminPool.Exec(context.Background(), "DROP ROLE IF EXISTS "+app+", "+system)
 		adminPool.Close()
 	})
 	return pool

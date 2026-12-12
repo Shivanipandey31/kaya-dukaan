@@ -90,6 +90,7 @@ func TestMigrateAsOwnerNotSuperuser(t *testing.T) {
 		t.Skip("KD_TEST_DB is not a superuser")
 	}
 	owner := fmt.Sprintf("kd_owner_%d", rand.Int63())
+	app, system := db.Roles(owner)
 	for _, q := range []string{
 		`CREATE ROLE ` + owner + ` LOGIN CREATEROLE PASSWORD 'owner'`,
 		`CREATE DATABASE ` + owner + ` OWNER ` + owner,
@@ -114,6 +115,7 @@ func TestMigrateAsOwnerNotSuperuser(t *testing.T) {
 			`DROP DATABASE IF EXISTS ` + owner + ` WITH (FORCE)`,
 			`DROP OWNED BY ` + owner,
 			`DROP ROLE IF EXISTS ` + owner,
+			`DROP ROLE IF EXISTS ` + app + `, ` + system,
 		} {
 			if _, err := adminPool.Exec(context.Background(), q); err != nil {
 				t.Log(q, err)
@@ -121,12 +123,15 @@ func TestMigrateAsOwnerNotSuperuser(t *testing.T) {
 		}
 	})
 
+	if _, err := adminPool.Exec(ctx, `CREATE ROLE `+app+` NOLOGIN; CREATE ROLE `+system+` NOLOGIN BYPASSRLS`); err != nil {
+		t.Fatal(err)
+	}
 	err = db.Migrate(ctx, pool)
-	if err == nil || !strings.Contains(err.Error(), "kaya_app and kaya_system") {
+	if err == nil || !strings.Contains(err.Error(), app+" and "+system) {
 		t.Fatalf("migrate as a non-member owner: %v", err)
 	}
 	t.Log(err)
-	if _, err := adminPool.Exec(ctx, `GRANT kaya_app, kaya_system TO `+owner); err != nil {
+	if _, err := adminPool.Exec(ctx, `GRANT `+app+`, `+system+` TO `+owner); err != nil {
 		t.Fatal(err)
 	}
 	for range 2 {

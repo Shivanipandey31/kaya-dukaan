@@ -60,6 +60,15 @@ func twoShops(t *testing.T) (*Store, *pgxpool.Pool, int64, int64) {
 	return st, pool, fill(t, st, pool, "+911111111111"), fill(t, st, pool, "+912222222222")
 }
 
+func roles(t *testing.T, st *Store) (string, string) {
+	t.Helper()
+	app, system, err := st.roles(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return app, system
+}
+
 func shopIDs(ctx context.Context, sc scope, table string) ([]int64, error) {
 	col := "shop_id"
 	if table == "shops" {
@@ -69,13 +78,14 @@ func shopIDs(ctx context.Context, sc scope, table string) ([]int64, error) {
 }
 
 func TestEveryShopTableHasAPolicy(t *testing.T) {
-	_, pool, _, _ := twoShops(t)
+	st, pool, _, _ := twoShops(t)
 	ctx := context.Background()
+	app, _ := roles(t, st)
 	rows, err := pool.Query(ctx, `
 SELECT c.relname, c.relrowsecurity, c.relforcerowsecurity,
-       EXISTS (SELECT 1 FROM pg_policies p WHERE p.tablename = c.relname AND p.policyname = 'shop_isolation' AND p.roles = '{kaya_app}')
+       EXISTS (SELECT 1 FROM pg_policies p WHERE p.tablename = c.relname AND p.policyname = 'shop_isolation' AND p.roles = ARRAY[$1]::name[])
 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-WHERE n.nspname = current_schema() AND c.relkind = 'r' ORDER BY 1`)
+WHERE n.nspname = current_schema() AND c.relkind = 'r' ORDER BY 1`, app)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +136,7 @@ func TestInSystemSeesEveryShop(t *testing.T) {
 			t.Fatal(table, err)
 		}
 		if !slices.Contains(ids, a) || !slices.Contains(ids, b) {
-			t.Errorf("kaya_system sees %v in %s, want both %d and %d", ids, table, a, b)
+			t.Errorf("the system role sees %v in %s, want both %d and %d", ids, table, a, b)
 		}
 	}
 }
@@ -143,6 +153,7 @@ func TestNoShopSeesNothing(t *testing.T) {
 		}
 	}
 
+	app, _ := roles(t, st)
 	conn, err := pool.Acquire(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -154,13 +165,13 @@ func TestNoShopSeesNothing(t *testing.T) {
 	for _, table := range append([]string{"shops"}, shopTables...) {
 		var n int
 		err := pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
-			if _, err := tx.Exec(ctx, `SET LOCAL ROLE kaya_app`); err != nil {
+			if _, err := tx.Exec(ctx, "SET LOCAL ROLE "+pgx.Identifier{app}.Sanitize()); err != nil {
 				return err
 			}
 			return tx.QueryRow(ctx, `SELECT count(*) FROM `+table).Scan(&n)
 		})
 		if err != nil || n != 0 {
-			t.Errorf("kaya_app with no shop set sees %d rows in %s (err %v)", n, table, err)
+			t.Errorf("the app role with no shop set sees %d rows in %s (err %v)", n, table, err)
 		}
 	}
 }
@@ -196,10 +207,10 @@ func TestWritesIntoAnotherShopAreRefused(t *testing.T) {
 		t.Errorf("shop %d renamed shop %d: %d rows, err %v", a, b, tag.RowsAffected(), err)
 	}
 	if _, err := st.shop(a).exec(ctx, `INSERT INTO shops (phone) VALUES ('+913333333333')`); !rlsDenied(err) {
-		t.Errorf("kaya_app created a shop: %v", err)
+		t.Errorf("the app role created a shop: %v", err)
 	}
 	if _, err := st.shop(a).exec(ctx, `DELETE FROM shops WHERE id = $1`, a); !rlsDenied(err) {
-		t.Errorf("kaya_app deleted its shop: %v", err)
+		t.Errorf("the app role deleted its shop: %v", err)
 	}
 	if err := st.SetLang(ctx, b, "en"); err != nil {
 		t.Fatal(err)
@@ -212,24 +223,25 @@ func TestWritesIntoAnotherShopAreRefused(t *testing.T) {
 func TestRoles(t *testing.T) {
 	st, pool, a, _ := twoShops(t)
 	ctx := context.Background()
+	app, system := roles(t, st)
 	var appSuper, appBypass, appLogin, sysBypass, sysLogin bool
 	if err := pool.QueryRow(ctx, `
 SELECT a.rolsuper, a.rolbypassrls, a.rolcanlogin, s.rolbypassrls, s.rolcanlogin
-FROM pg_roles a, pg_roles s WHERE a.rolname = 'kaya_app' AND s.rolname = 'kaya_system'`).
+FROM pg_roles a, pg_roles s WHERE a.rolname = $1 AND s.rolname = $2`, app, system).
 		Scan(&appSuper, &appBypass, &appLogin, &sysBypass, &sysLogin); err != nil {
 		t.Fatal(err)
 	}
 	if appSuper || appBypass || appLogin || !sysBypass || sysLogin {
-		t.Fatalf("kaya_app super %v bypassrls %v login %v, kaya_system bypassrls %v login %v", appSuper, appBypass, appLogin, sysBypass, sysLogin)
+		t.Fatalf("app role super %v bypassrls %v login %v, system role bypassrls %v login %v", appSuper, appBypass, appLogin, sysBypass, sysLogin)
 	}
 	var user, super, shop string
 	if err := st.shop(a).row(ctx, `SELECT current_user, current_setting('is_superuser'), current_setting('app.shop_id')`).Scan(&user, &super, &shop); err != nil {
 		t.Fatal(err)
 	}
-	if user != "kaya_app" || super != "off" || shop != fmt.Sprint(a) {
+	if user != app || super != "off" || shop != fmt.Sprint(a) {
 		t.Errorf("inShop runs as %s (superuser %s) in shop %s", user, super, shop)
 	}
-	if err := st.system().row(ctx, `SELECT current_user`).Scan(&user); err != nil || user != "kaya_system" {
+	if err := st.system().row(ctx, `SELECT current_user`).Scan(&user); err != nil || user != system {
 		t.Errorf("inSystem runs as %s (err %v)", user, err)
 	}
 }
