@@ -40,6 +40,7 @@ type Agent struct {
 	hits  map[int64][]time.Time
 	offAt map[[2]int64]time.Time
 	tries map[string][]time.Time
+	su    signups
 
 	lmu   sync.Mutex
 	locks map[int64]*sync.Mutex

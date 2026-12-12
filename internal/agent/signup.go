@@ -1,0 +1,267 @@
+package agent
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"math/big"
+	"regexp"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/dhananjay6561/kaya-dukaan/internal/nlu"
+	"github.com/dhananjay6561/kaya-dukaan/internal/store"
+)
+
+const (
+	signupFor     = 10 * time.Minute
+	signupKept    = 30 * time.Minute
+	signupStarts  = 3
+	signupStartIn = time.Hour
+	signupMax     = 10000
+)
+
+var (
+	ErrBadPhone     = errors.New("phone must be a mobile number with its country code")
+	ErrTooManyCodes = errors.New("too many sign-up codes for this number, try again later")
+	ErrBusy         = errors.New("too many sign-ups waiting, try again later")
+)
+
+// SignupStart is what the app or website shows: the code to send from WhatsApp, and the token it
+// asks about until the code arrives. Only the person who started has the token.
+type SignupStart struct {
+	Token   string    `json:"token"`
+	Code    string    `json:"code"`
+	Phone   string    `json:"phone"`
+	Expires time.Time `json:"expires_at"`
+}
+
+// SignupState is how a sign-up stands: waiting for the code on WhatsApp, verified (with the shop
+// it signed in to, and whether that shop was just made), or expired.
+type SignupState struct {
+	Status string `json:"status"`
+	ShopID int64  `json:"shop_id,omitempty"`
+	New    bool   `json:"new,omitempty"`
+}
+
+type signup struct {
+	phone    string
+	codeHash string
+	expires  time.Time
+	shopID   int64
+	isNew    bool
+	doneAt   time.Time
+}
+
+// signups is kept in memory: a code lives ten minutes, so a restart costs at most one more tap,
+// and a number that never sends its code leaves nothing in the database.
+type signups struct {
+	mu      sync.Mutex
+	byToken map[string]*signup
+	byPhone map[string]string
+	starts  map[string][]time.Time
+}
+
+func hashOf(s string) string {
+	sum := sha256.Sum256([]byte("kaya-signup:" + s))
+	return hex.EncodeToString(sum[:])
+}
+
+// SignupPhone turns what was typed into the number WhatsApp reports: digits with the country code.
+// A 10-digit Indian mobile gets 91 in front.
+func SignupPhone(s string) (string, bool) {
+	var b strings.Builder
+	for _, r := range nlu.Translit(s) {
+		if r >= '0' && r <= '9' {
+			b.WriteRune(r)
+		}
+	}
+	p := strings.TrimLeft(b.String(), "0")
+	if len(p) == 10 && p[0] >= '6' {
+		p = "91" + p
+	}
+	if len(p) < 11 || len(p) > 15 || (strings.HasPrefix(p, "91") && (len(p) != 12 || p[2] < '6')) {
+		return "", false
+	}
+	return p, true
+}
+
+func (s *signups) init() {
+	if s.byToken == nil {
+		s.byToken, s.byPhone, s.starts = map[string]*signup{}, map[string]string{}, map[string][]time.Time{}
+	}
+}
+
+func (s *signups) sweep(now time.Time) {
+	for k, su := range s.byToken {
+		if (su.doneAt.IsZero() && now.After(su.expires)) || (!su.doneAt.IsZero() && now.Sub(su.doneAt) > signupKept) {
+			delete(s.byToken, k)
+			if s.byPhone[su.phone] == k {
+				delete(s.byPhone, su.phone)
+			}
+		}
+	}
+	for p, ts := range s.starts {
+		kept := ts[:0]
+		for _, t := range ts {
+			if now.Sub(t) < signupStartIn {
+				kept = append(kept, t)
+			}
+		}
+		if len(kept) == 0 {
+			delete(s.starts, p)
+		} else {
+			s.starts[p] = kept
+		}
+	}
+}
+
+// StartSignup makes a 6-digit code for phone. Sending it to Kaya from that number on WhatsApp signs
+// in, or signs up a new shop. A new code replaces the number's last one.
+func (a *Agent) StartSignup(phone string, now time.Time) (*SignupStart, error) {
+	p, ok := SignupPhone(phone)
+	if !ok {
+		return nil, ErrBadPhone
+	}
+	n, err := rand.Int(rand.Reader, big.NewInt(1_000_000))
+	if err != nil {
+		return nil, err
+	}
+	code := fmt.Sprintf("%06d", n.Int64())
+	raw := make([]byte, 24)
+	if _, err := rand.Read(raw); err != nil {
+		return nil, err
+	}
+	token := base64.RawURLEncoding.EncodeToString(raw)
+
+	s := &a.su
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.init()
+	s.sweep(now)
+	if len(s.starts[p]) >= signupStarts {
+		return nil, ErrTooManyCodes
+	}
+	if len(s.byToken) >= signupMax {
+		return nil, ErrBusy
+	}
+	if old, ok := s.byPhone[p]; ok {
+		delete(s.byToken, old)
+	}
+	s.starts[p] = append(s.starts[p], now)
+	su := &signup{phone: p, codeHash: hashOf(code), expires: now.Add(signupFor)}
+	s.byToken[hashOf(token)] = su
+	s.byPhone[p] = hashOf(token)
+	return &SignupStart{Token: token, Code: code, Phone: p, Expires: su.expires}, nil
+}
+
+// SignupStatus says how the sign-up with this token stands.
+func (a *Agent) SignupStatus(token string, now time.Time) SignupState {
+	s := &a.su
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.init()
+	s.sweep(now)
+	su, ok := s.byToken[hashOf(token)]
+	switch {
+	case !ok:
+		return SignupState{Status: "expired"}
+	case su.doneAt.IsZero():
+		return SignupState{Status: "waiting"}
+	}
+	return SignupState{Status: "verified", ShopID: su.shopID, New: su.isNew}
+}
+
+var kayaWord = regexp.MustCompile(`(?i)^\s*kaa?yaa?\b[\s:,.-]*`)
+
+// signupCode reads "KAYA 482913", or the code alone, as the wa.me link fills it in.
+func signupCode(text string) string {
+	return nlu.JoinCode(kayaWord.ReplaceAllString(nlu.Translit(text), ""))
+}
+
+// waiting is the live sign-up for phone, if it has one.
+func (s *signups) waiting(phone string, now time.Time) (string, *signup) {
+	s.init()
+	s.sweep(now)
+	k, ok := s.byPhone[phone]
+	if !ok {
+		return "", nil
+	}
+	return k, s.byToken[k]
+}
+
+// VerifySignup answers a sign-up code sent from WhatsApp. The code must come from the number it was
+// made for, so typing someone else's number never signs in to their shop. A number with no shop
+// gets a new one and starts setup here; a number that has one is signed in to it. handled is false
+// when phone has no sign-up waiting or the message holds no code, so it goes on as usual.
+func (a *Agent) VerifySignup(ctx context.Context, phone, text string, shop *store.Shop) (r *Reply, handled bool, err error) {
+	code := signupCode(text)
+	if code == "" {
+		return nil, false, nil
+	}
+	now := time.Now()
+	s := &a.su
+	s.mu.Lock()
+	key, su := s.waiting(phone, now)
+	s.mu.Unlock()
+	if su == nil {
+		return nil, false, nil
+	}
+	lang := "hi"
+	if nlu.DetectLang(text) == "en" {
+		lang = "en"
+	}
+	if !a.codeTriesLeft(phone, now) {
+		return say(lCodeWait, lang).with("signup", nil), true, nil
+	}
+	if subtle.ConstantTimeCompare([]byte(hashOf(code)), []byte(su.codeHash)) != 1 {
+		a.codeTried(phone, now)
+		return say(lSignupBadCode, lang).with("signup", nil), true, nil
+	}
+
+	s.mu.Lock()
+	claimed := s.byPhone[phone] == key
+	if claimed {
+		delete(s.byPhone, phone)
+	}
+	s.mu.Unlock()
+	if !claimed {
+		return nil, false, nil
+	}
+	isNew := shop == nil
+	if isNew {
+		if shop, err = a.Store.CreateShop(ctx, phone); err != nil {
+			s.mu.Lock()
+			if _, taken := s.byPhone[phone]; !taken {
+				s.byPhone[phone] = key
+			}
+			s.mu.Unlock()
+			return nil, false, err
+		}
+	}
+	s.mu.Lock()
+	su.shopID, su.isNew, su.doneAt = shop.ID, isNew, now
+	s.mu.Unlock()
+
+	if !isNew {
+		if shop.Lang == "en" {
+			lang = "en"
+		}
+		r = say(lSignedIn, lang).with("signed_in", nil)
+		a.finish(ctx, r)
+		return r, true, nil
+	}
+	r = sayRich(rSignedUp.then(rIntro).then(rPitch).then(rAskShop), lang).with("welcome", nil)
+	a.finish(ctx, r)
+	if _, err := a.Store.AddMessage(ctx, shop.ID, store.Message{Role: "kaya", Text: r.Text, Speak: r.Speak, Lang: r.Lang, Source: "whatsapp"}); err != nil {
+		return nil, false, err
+	}
+	a.changed(shop.ID)
+	return r, true, nil
+}

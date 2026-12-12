@@ -106,6 +106,8 @@ var (
 	lBadCode       = line{"Ye code sahi nahi hai ya purana ho gaya. Malik se naya code mangiye.", "ये कोड सही नहीं है या पुराना हो गया। मालिक से नया कोड माँगिए।", "That code is wrong or has expired. Please ask the owner for a new one."}
 	lCodeTaken     = line{"Ye number pehle se ek dukaan se juda hai, isliye helper nahi ban sakta.", "ये नंबर पहले से एक दुकान से जुड़ा है, इसलिए हेल्पर नहीं बन सकता।", "This number already belongs to a shop, so it can't join as a helper."}
 	lCodeWait      = line{"Bahut galat code aaye. Thodi der baad koshish kijiye.", "बहुत गलत कोड आए। थोड़ी देर बाद कोशिश कीजिए।", "Too many wrong codes. Please try again later."}
+	lSignupBadCode = line{"Ye code app mein dikhe code se match nahi karta. App wala code hi bhejiye.", "ये कोड ऐप में दिखे कोड से मैच नहीं करता। ऐप वाला कोड ही भेजिए।", "That code doesn't match the one in the app. Please send the code shown there."}
+	lSignedIn      = line{"Number verify ho gaya, aap login ho gaye. App mein wapas jaiye.", "नंबर वेरिफ़ाई हो गया, आप लॉगिन हो गए। ऐप में वापस जाइए।", "Your number is verified and you're signed in. Go back to the app."}
 	lNoHelpers     = line{"Abhi koi helper nahi hai. Jodne ke liye 'Helper add karo' boliye.", "अभी कोई हेल्पर नहीं है। जोड़ने के लिए 'हेल्पर ऐड करो' बोलिए।", "You have no helpers yet. Say 'add a helper' to add one."}
 	lHelpers       = line{"Aapke helper: %s.", "आपके हेल्पर: %s।", "Your helpers: %s."}
 	lHelperJoined  = line{"%s ab aapki dukaan mein helper hai.", "%s अब आपकी दुकान में हेल्पर है।", "%s is now a helper in your shop."}
@@ -164,6 +166,10 @@ func sayRich(r rich, lang string) *Reply {
 }
 
 var (
+	rSignedUp = rich{
+		line{"Number verify ho gaya ✅", "नंबर वेरिफ़ाई हो गया ✅", "Your number is verified ✅"},
+		line{"Number verify ho gaya.", "नंबर वेरिफ़ाई हो गया।", "Your number is verified."},
+	}
 	rIntro = rich{
 		line{"Namaste 🙏 Main Kaya hoon, aapki dukaan ki munim.", "नमस्ते 🙏 मैं काया हूँ, आपकी दुकान की मुनीम।", "Namaste 🙏 I'm Kaya, your shop's munim."},
 		line{"Namaste, main Kaya hoon, aapki dukaan ki munim.", "नमस्ते, मैं काया हूँ, आपकी दुकान की मुनीम।", "Namaste, I'm Kaya, your shop's munim."},
