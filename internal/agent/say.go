@@ -151,6 +151,23 @@ var (
 		line{"Koi baat nahi 🙂", "कोई बात नहीं 🙂", "No problem 🙂"},
 		line{"Koi baat nahi.", "कोई बात नहीं।", "No problem."},
 	}
+	rShopHint = rich{
+		line{"① Bas dukaan ka naam boliye, jaise: Shree Ganesh Kirana", "① बस दुकान का नाम बोलिए, जैसे: श्री गणेश किराना", "① Just tell me the shop's name, like: Shree Ganesh Kirana"},
+		line{"Bas dukaan ka naam boliye, jaise, Shree Ganesh Kirana.", "बस दुकान का नाम बोलिए, जैसे, श्री गणेश किराना।", "Just tell me the shop's name, like Shree Ganesh Kirana."},
+	}
+	rOwnerHint = rich{
+		line{"② Bas itna bataiye ki aapko kya bulaaun, jaise: Sharma ji. Ya 'skip' boliye.", "② बस इतना बताइए कि आपको क्या बुलाऊँ, जैसे: शर्मा जी। या 'skip' बोलिए।", "② Just tell me what to call you, like: Sharma ji. Or say 'skip'."},
+		line{"Bas itna bataiye ki aapko kya bulaaun, jaise Sharma ji. Ya skip boliye.", "बस इतना बताइए कि आपको क्या बुलाऊँ, जैसे शर्मा जी। या स्किप बोलिए।", "Just tell me what to call you, like Sharma ji. Or say skip."},
+	}
+	rAway = rich{
+		line{"Chaliye, phir se shuru karte hain 🙂", "चलिए, फिर से शुरू करते हैं 🙂", "Let's start again 🙂"},
+		line{"Chaliye, phir se shuru karte hain.", "चलिए, फिर से शुरू करते हैं।", "Let's start again."},
+	}
+	rShopAgain = rich{
+		line{"Theek hai, phir se bataiye 🙂", "ठीक है, फिर से बताइए 🙂", "Okay, tell me again 🙂"},
+		line{"Theek hai, phir se bataiye.", "ठीक है, फिर से बताइए।", "Okay, tell me again."},
+	}
+	rDropHeld = plain(line{"Theek hai, wo nahi likhungi.", "ठीक है, वो नहीं लिखूँगी।", "Okay, I won't write that."})
 	rSwitched = rich{
 		line{"Theek hai 🙂", "ठीक है 🙂", "Sure 🙂"},
 		line{"Theek hai.", "ठीक है।", "Sure."},

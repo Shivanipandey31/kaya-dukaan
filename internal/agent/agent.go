@@ -19,6 +19,7 @@ const (
 	minHeard   = 0.35 // speech-to-text clarity below this is treated as noise
 	minSure    = 0.7  // intent confidence below this never writes to the khata
 	undoWindow = 10 * time.Minute
+	setupPause = 15 * time.Minute
 )
 
 // Sender delivers messages to other people (distributors, customers) over WhatsApp.
@@ -72,16 +73,18 @@ type Reply struct {
 	Saved   bool        `json:"saved"`
 	Free    bool        `json:"-"`
 	Ledger  string      `json:"-"` // a small khata card for chat apps, kept out of the dashboard text
+	cardAt  int         // the line of Text the card goes under
 }
 
 // WhatsAppText is the reply as sent on WhatsApp, with the khata card in a monospace block under the
-// first line.
+// line it belongs to.
 func (r *Reply) WhatsAppText() string {
 	if r.Ledger == "" {
 		return r.Text
 	}
-	head, rest, _ := strings.Cut(r.Text, "\n")
-	return strings.TrimSpace(head + "\n```" + r.Ledger + "```\n" + rest)
+	lines := strings.Split(r.Text, "\n")
+	at := min(r.cardAt, len(lines))
+	return strings.TrimSpace(strings.Join(lines[:at], "\n") + "\n```" + r.Ledger + "```\n" + strings.Join(lines[at:], "\n"))
 }
 
 type shopData struct {
@@ -210,7 +213,26 @@ func say(l line, lang string) *Reply {
 func (r *Reply) under(head *Reply) *Reply {
 	r.Text = head.Text + "\n" + r.Text
 	r.Speak = head.Speak + " " + r.Speak
+	r.cardAt += strings.Count(head.Text, "\n") + 1
 	return r
+}
+
+// stack joins replies into one message. The first-entry reply, with its khata card and tips, goes
+// last so the tips end the message.
+func stack(rs []*Reply) *Reply {
+	last := len(rs) - 1
+	for i, r := range rs {
+		if r.Ledger != "" {
+			last = i
+		}
+	}
+	out := rs[last]
+	for i := len(rs) - 1; i >= 0; i-- {
+		if i != last {
+			out = out.under(rs[i])
+		}
+	}
+	return out
 }
 
 func (r *Reply) with(card string, data any, options ...string) *Reply {
@@ -287,7 +309,7 @@ func (a *Agent) respond(ctx context.Context, shop *store.Shop, in Input) (*Reply
 
 	var setup setupState
 	if !shop.Onboarded {
-		if setup, err = readSetup(pending); err != nil {
+		if setup, err = a.readSetup(ctx, shop.ID, pending); err != nil {
 			return nil, err
 		}
 	}
@@ -298,10 +320,7 @@ func (a *Agent) respond(ctx context.Context, shop *store.Shop, in Input) (*Reply
 	}
 	pc := nlu.Context{Customers: data.customerCands(), Asking: askingFor(pending)}
 	if !shop.Onboarded {
-		pc.Onboarding = nlu.SetupShop
-		if setup.Step == nlu.SetupOwner {
-			pc.Onboarding = nlu.SetupOwner
-		}
+		pc.Onboarding = setup.question(shop)
 	}
 	for _, p := range data.products {
 		pc.Products = append(pc.Products, nlu.Candidate{ID: p.ID, Name: p.Name, Aliases: p.Aliases})
@@ -691,7 +710,7 @@ func (t *turn) saveEntry(ctx context.Context, customerID int64, call, kind strin
 func (t *turn) firstKhata(entry *Reply, cust *store.Customer, kind string, amount int64, call string) *Reply {
 	r := sayRich(rSaved.then(rFirstKhata.fl(line{call, call, call}, summaryClock(t.a.SummaryAt))), t.lang)
 	r.Speak = entry.Speak + " " + r.Speak
-	r.Ledger = ledgerCard(cust, kind, amount, t.lang)
+	r.Ledger, r.cardAt = ledgerCard(cust, kind, amount, t.lang), 1
 	return r
 }
 
@@ -1231,102 +1250,209 @@ func (t *turn) status(ctx context.Context) (*Reply, error) {
 	return t.say(lStatus.f(strings.Join(parts, "; "))).with("status", acts), nil
 }
 
-// setupState is where a new shop is in setup, kept in the pending question between messages.
-// Held is an entry said before setup was done, written once it is.
+// setupState is where a new shop is in setup. The step comes from the shop row: no name yet, or a
+// name and no owner answer. Entries said before setup is done wait in the pending question.
 type setupState struct {
-	Step string     `json:"step,omitempty"`
-	Shop string     `json:"shop,omitempty"`
-	Held *heldEntry `json:"held,omitempty"`
+	Held    []heldEntry `json:"held,omitempty"`
+	greeted bool
+	away    bool
 }
 
+// heldEntry is an entry said before setup was done. Kaya reads it back ("phir Ramesh ke ₹200 likh
+// dungi") and writes it once setup is done.
 type heldEntry struct {
 	Intent  nlu.Intent `json:"intent"`
 	Said    string     `json:"said"`
 	AudioID *int64     `json:"audio_id,omitempty"`
 }
 
-func readSetup(p *store.Pending) (setupState, error) {
+func (a *Agent) readSetup(ctx context.Context, shopID int64, p *store.Pending) (setupState, error) {
 	var s setupState
-	if p == nil || p.Kind != "onboard" {
-		return s, nil
+	if p != nil && p.Kind == "onboard" {
+		if err := json.Unmarshal(p.Payload, &s); err != nil {
+			return s, err
+		}
 	}
-	err := json.Unmarshal(p.Payload, &s)
-	return s, err
+	last, err := a.Store.LastKayaAt(ctx, shopID)
+	if err != nil {
+		return s, err
+	}
+	s.greeted = last != nil
+	s.away = last != nil && time.Since(*last) > setupPause
+	return s, nil
+}
+
+func (s setupState) question(shop *store.Shop) string {
+	switch {
+	case shop.Name != "":
+		return nlu.SetupOwner
+	case s.greeted:
+		return nlu.SetupShop
+	}
+	return nlu.SetupStart
 }
 
 func isEntry(in *nlu.Intent) bool {
-	return (in.Type == nlu.AddCredit || in.Type == nlu.Payment) && in.Amount > 0 && in.Customer != ""
+	return (in.Type == nlu.AddCredit || in.Type == nlu.Payment) && in.Amount > 0 && in.Customer != "" && plausibleName(cleanName(in.Customer))
+}
+
+func (t *turn) heldNow() heldEntry {
+	return heldEntry{Intent: *t.intent, Said: t.text, AudioID: t.in.AudioID}
 }
 
 // onboard sets up a new shop one question at a time: the shop's name, then what to call the owner.
 func (t *turn) onboard(ctx context.Context, s setupState) (*Reply, error) {
-	first := s.Step == ""
-	switched, err := t.setupLang(ctx, first)
+	q := s.question(t.shop)
+	switched, err := t.setupLang(ctx, q == nlu.SetupStart)
 	if err != nil {
 		return nil, err
 	}
+	switch {
+	case isEntry(t.intent) && q == nlu.SetupOwner:
+		return t.entryAtOwner(ctx, s)
+	case isEntry(t.intent):
+		return t.hold(ctx, s, q)
+	case q == nlu.SetupOwner:
+		return t.askedOwner(ctx, s, switched)
+	}
+	return t.askedShop(ctx, s, q, switched)
+}
+
+func (t *turn) hold(ctx context.Context, s setupState, q string) (*Reply, error) {
 	in := t.intent
-	if isEntry(in) && s.Step == nlu.SetupOwner {
-		if err := t.finishSetup(ctx, s.Shop, ""); err != nil {
-			return nil, err
-		}
-		return t.write(ctx, in.Type, in.Amount, in.Items)
+	s.Held = append(s.Held, t.heldNow())
+	if err := t.a.Store.SetPending(ctx, t.shop.ID, "onboard", s); err != nil {
+		return nil, err
 	}
-	if isEntry(in) {
-		s.Step, s.Held = nlu.SetupShop, &heldEntry{Intent: *in, Said: t.text, AudioID: t.in.AudioID}
-		if err := t.a.Store.SetPending(ctx, t.shop.ID, "onboard", s); err != nil {
-			return nil, err
-		}
-		hold := rHoldCredit
-		if in.Type == nlu.Payment {
-			hold = rHoldPaid
-		}
-		r := hold.f(cleanName(in.Customer), rupees(in.Amount)).then(rAskShop)
-		if first {
-			r = rIntro.then(r)
-		}
-		return sayRich(r, t.lang).with("ask", nil), nil
+	hold := rHoldCredit
+	if in.Type == nlu.Payment {
+		hold = rHoldPaid
 	}
-	switch s.Step {
-	case "":
-		if err := t.a.Store.SetPending(ctx, t.shop.ID, "onboard", setupState{Step: nlu.SetupShop}); err != nil {
+	r := hold.f(cleanName(in.Customer), rupees(in.Amount)).then(rAskShop)
+	if q == nlu.SetupStart {
+		r = rIntro.then(r)
+	}
+	return sayRich(r, t.lang).with("ask", nil), nil
+}
+
+func (t *turn) askedShop(ctx context.Context, s setupState, q string, switched bool) (*Reply, error) {
+	in := t.intent
+	name := strings.TrimSpace(in.ShopName)
+	switch {
+	case in.Type == nlu.No && len(s.Held) > 0:
+		if err := t.a.Store.ClearPending(ctx, t.shop.ID); err != nil {
 			return nil, err
 		}
+		return sayRich(rDropHeld.then(rAskShop), t.lang).with("cancelled", nil), nil
+	case in.Type == nlu.Onboard && name != "":
+	case q == nlu.SetupStart:
 		return sayRich(rIntro.then(rPitch).then(rAskShop), t.lang).with("welcome", nil), nil
-	case nlu.SetupShop:
-		name := strings.TrimSpace(in.ShopName)
-		if name == "" {
-			return t.askAgain(rAskShop, switched), nil
-		}
-		s.Step, s.Shop = nlu.SetupOwner, name
-		if err := t.a.Store.SetPending(ctx, t.shop.ID, "onboard", s); err != nil {
+	default:
+		return t.askAgain(rShopHint, rAskShop, switched, s.away), nil
+	}
+	if err := t.a.Store.SetShopName(ctx, t.shop.ID, name); err != nil {
+		return nil, err
+	}
+	t.shop.Name = name
+	r := rNiceName.f(name)
+	if q == nlu.SetupStart {
+		r = rIntro.then(rPitch).then(r)
+	}
+	if owner := titleCase(strings.TrimSpace(in.OwnerName)); plausibleName(owner) {
+		return t.finishWith(ctx, s, owner, r)
+	}
+	return sayRich(r.then(rAskOwner), t.lang).with("ask", nil), nil
+}
+
+func (t *turn) askedOwner(ctx context.Context, s setupState, switched bool) (*Reply, error) {
+	in := t.intent
+	owner := titleCase(strings.TrimSpace(in.OwnerName))
+	switch {
+	case in.Type == nlu.Undo:
+		if err := t.a.Store.SetShopName(ctx, t.shop.ID, ""); err != nil {
 			return nil, err
 		}
-		return sayRich(rNiceName.f(name).then(rAskOwner), t.lang).with("ask", nil), nil
-	}
-	owner := titleCase(strings.TrimSpace(in.OwnerName))
-	if in.Type == nlu.No {
+		return sayRich(rShopAgain.then(rAskShop), t.lang).with("ask", nil), nil
+	case in.Type == nlu.No:
 		owner = ""
-	} else if !plausibleName(owner) {
-		return t.askAgain(rAskOwner, switched), nil
+	case in.Type != nlu.Onboard || !plausibleName(owner):
+		return t.askAgain(rOwnerHint, rAskOwner, switched, false), nil
 	}
-	if err := t.finishSetup(ctx, s.Shop, owner); err != nil {
+	return t.finishWith(ctx, s, owner, rich{})
+}
+
+// entryAtOwner takes an entry said instead of the owner's name: setup ends without one, the held
+// entries are written, then this one, through the usual checks.
+func (t *turn) entryAtOwner(ctx context.Context, s setupState) (*Reply, error) {
+	now := t.heldNow()
+	if err := t.finishSetup(ctx, ""); err != nil {
+		return nil, err
+	}
+	var out []*Reply
+	if len(s.Held) > 0 {
+		r, err := t.writeHeld(ctx, s.Held)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	t.intent, t.text, t.in.AudioID = &now.Intent, now.Said, now.AudioID
+	r, err := t.write(ctx, now.Intent.Type, now.Intent.Amount, now.Intent.Items)
+	if err != nil {
+		return nil, err
+	}
+	return stack(append(out, r)), nil
+}
+
+// finishWith ends setup with the owner's name (or none), then writes the entries held during setup
+// or asks for a first one.
+func (t *turn) finishWith(ctx context.Context, s setupState, owner string, lead rich) (*Reply, error) {
+	if err := t.finishSetup(ctx, owner); err != nil {
 		return nil, err
 	}
 	head := rOwnerSkip
 	if owner != "" {
 		head = rOwnerOK.f(owner)
 	}
-	if h := s.Held; h != nil {
-		t.intent, t.text, t.in.AudioID = &h.Intent, h.Said, h.AudioID
-		r, err := t.write(ctx, h.Intent.Type, h.Intent.Amount, h.Intent.Items)
+	head = lead.then(head)
+	if len(s.Held) > 0 {
+		r, err := t.writeHeld(ctx, s.Held)
 		if err != nil {
 			return nil, err
 		}
 		return r.under(sayRich(head, t.lang)), nil
 	}
-	data := map[string]any{"name": s.Shop, "owner": owner, "lang": t.lang}
+	data := map[string]any{"name": t.shop.Name, "owner": owner, "lang": t.lang}
 	return sayRich(head.then(rTryEntry), t.lang).with("onboarded", data), nil
+}
+
+// writeHeld writes the entries held during setup, in the order they were said. Kaya read each one
+// back when she held it, so a new name gets its khata without asking again.
+func (t *turn) writeHeld(ctx context.Context, held []heldEntry) (*Reply, error) {
+	var out []*Reply
+	for _, h := range held {
+		t.intent, t.text, t.in.AudioID = &h.Intent, h.Said, h.AudioID
+		in := h.Intent
+		cust, call, ties, newName := t.findCustomer(in.Customer)
+		var r *Reply
+		var err error
+		switch {
+		case cust != nil:
+			r, err = t.saveEntry(ctx, cust.ID, call, in.Type, in.Amount, in.Items, h.Said, h.AudioID)
+		case len(ties) > 1:
+			r, err = t.write(ctx, in.Type, in.Amount, in.Items)
+		default:
+			var id int64
+			if id, err = t.openKhata(ctx, newName); err == nil {
+				r, err = t.saveEntry(ctx, id, newName, in.Type, in.Amount, in.Items, h.Said, h.AudioID)
+			}
+		}
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return stack(out), nil
 }
 
 // setupLang picks the reply language during setup: the first message's, then the shop's, unless the
@@ -1352,18 +1478,24 @@ func (t *turn) setupLang(ctx context.Context, first bool) (bool, error) {
 	return true, nil
 }
 
-func (t *turn) askAgain(question rich, switched bool) *Reply {
-	if switched {
-		question = rSwitched.then(question)
+// askAgain repeats a setup question after an answer that was not one: with a hint, or plainly after
+// a language switch or a long pause.
+func (t *turn) askAgain(hint, question rich, switched, away bool) *Reply {
+	r := hint
+	switch {
+	case switched:
+		r = rSwitched.then(question)
+	case away:
+		r = rAway.then(question)
 	}
-	return sayRich(question, t.lang).with("ask", nil)
+	return sayRich(r, t.lang).with("ask", nil)
 }
 
-func (t *turn) finishSetup(ctx context.Context, name, owner string) error {
-	if err := t.a.Store.FinishOnboarding(ctx, t.shop.ID, name, owner, t.lang); err != nil {
+func (t *turn) finishSetup(ctx context.Context, owner string) error {
+	if err := t.a.Store.FinishOnboarding(ctx, t.shop.ID, t.shop.Name, owner, t.lang); err != nil {
 		return err
 	}
-	t.shop.Name, t.shop.OwnerName, t.shop.Onboarded = name, owner, true
+	t.shop.OwnerName, t.shop.Onboarded = owner, true
 	return t.a.Store.ClearPending(ctx, t.shop.ID)
 }
 
