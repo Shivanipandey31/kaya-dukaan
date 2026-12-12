@@ -13,12 +13,15 @@ class SettingsStore(private val store: DataStore<Preferences>, private val defau
     private val langChosen = booleanPreferencesKey("lang_chosen")
     private val introSeen = booleanPreferencesKey("intro_seen")
     private val server = stringPreferencesKey("server_url")
+    private val notifyAsked = booleanPreferencesKey("notify_asked")
 
     val languageChosen: Flow<Boolean> = store.data.map { it[langChosen] ?: false }
     val introPlayed: Flow<Boolean> = store.data.map { it[introSeen] ?: false }
     val serverUrl: Flow<String> = store.data.map { it[server] ?: defaultServer }
+    val notificationsAsked: Flow<Boolean> = store.data.map { it[notifyAsked] ?: false }
 
     suspend fun setLanguageChosen() = store.edit { it[langChosen] = true }
     suspend fun setIntroPlayed() = store.edit { it[introSeen] = true }
     suspend fun setServerUrl(url: String) = store.edit { it[server] = url }
+    suspend fun setNotificationsAsked() = store.edit { it[notifyAsked] = true }
 }

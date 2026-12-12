@@ -25,6 +25,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.kayadukaan.app.AppContainer
 import com.kayadukaan.app.R
+import com.kayadukaan.app.push.NotificationPrompt
 import com.kayadukaan.app.ui.home.HomeScreen
 import com.kayadukaan.app.ui.home.HomeViewModel
 import com.kayadukaan.app.ui.language.LanguageScreen
@@ -128,6 +129,7 @@ fun KayaNavHost(container: AppContainer) {
                 initializer { HomeViewModel(container.shop, container.sessions, container.events) }
             })
             HomeScreen(vm, onSettings = { nav.navigate(Routes.SETTINGS) { launchSingleTop = true } })
+            if (container.pushOn) NotificationPrompt(container.sessions, container.settings)
         }
         composable(Routes.SETTINGS) {
             val vm: SettingsViewModel = viewModel(factory = viewModelFactory {

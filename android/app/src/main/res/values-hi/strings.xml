@@ -128,4 +128,8 @@
     <string name="channel_summary_desc">रात 9 बजे दिन का हिसाब तैयार होने पर</string>
     <string name="channel_entries">हेल्पर की एंट्री</string>
     <string name="channel_entries_desc">जब कोई हेल्पर खाते में लिखे</string>
+    <string name="notify_ask_title">काया की सूचनाएँ चालू करें?</string>
+    <string name="notify_ask_body">रात 9 बजे का हिसाब तैयार होने पर और हेल्पर के एंट्री लिखने पर काया आपको बताएगी। लॉक स्क्रीन पर नाम या रकम कभी नहीं दिखेंगे।</string>
+    <string name="notify_ask_yes">चालू करें</string>
+    <string name="notify_ask_no">अभी नहीं</string>
 </resources>
