@@ -315,8 +315,11 @@ func (s *Store) CreateOrder(ctx context.Context, shopID, distributorID int64, pr
 	var id int64
 	err := s.pool.QueryRow(ctx, `
 INSERT INTO orders (shop_id, distributor_id, product_id, qty, unit, message)
-VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`, shopID, distributorID, productID, qty, unit, message).Scan(&id)
-	return id, err
+SELECT $1, d.id, p.id, $4::int, $5, $6
+FROM distributors d LEFT JOIN products p ON p.id = $3 AND p.shop_id = $1
+WHERE d.id = $2 AND d.shop_id = $1 AND ($3::bigint IS NULL OR p.id IS NOT NULL)
+RETURNING id`, shopID, distributorID, productID, qty, unit, message).Scan(&id)
+	return id, found(err)
 }
 
 func (s *Store) SetOrderStatus(ctx context.Context, shopID, id int64, status string) error {
