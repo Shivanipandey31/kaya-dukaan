@@ -299,3 +299,34 @@ func TestTrustProxyRefusesWholePrivateNetworks(t *testing.T) {
 		}
 	}
 }
+
+func TestAGoodLoginClearsTheOverflowBucket(t *testing.T) {
+	s, h := limiterServer("")
+	now := time.Now()
+	for i := range maxLoginKeys {
+		s.logins.take("filler-"+strconv.Itoa(i), now)
+	}
+	for i := range freeLoginFails {
+		if w := tryLogin(h, fmt.Sprintf("198.51.100.%d:1", i+1), "", "guess"); w.Code != http.StatusUnauthorized {
+			t.Fatalf("wrong password %d past the cap: %d", i+1, w.Code)
+		}
+	}
+	if w := tryLogin(h, "198.51.100.99:1", "", testPassword); w.Code != http.StatusTooManyRequests {
+		t.Fatalf("past the cap a new client should share the slowed-down bucket: %d", w.Code)
+	}
+	s.logins.mu.Lock()
+	s.logins.keys["overflow"].last = time.Now().Add(-maxLoginDelay)
+	s.logins.mu.Unlock()
+	if w := tryLogin(h, "198.51.100.99:1", "", testPassword); w.Code != http.StatusOK {
+		t.Fatalf("the right password after the wait: %d", w.Code)
+	}
+	s.logins.mu.Lock()
+	_, kept := s.logins.keys["overflow"]
+	s.logins.mu.Unlock()
+	if kept {
+		t.Fatal("the overflow bucket kept its failures after a good login from it")
+	}
+	if w := tryLogin(h, "198.51.100.150:1", "", "guess"); w.Code != http.StatusUnauthorized {
+		t.Fatalf("after the good login the overflow bucket starts over: %d", w.Code)
+	}
+}
