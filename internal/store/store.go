@@ -163,8 +163,8 @@ func (s *Store) Shops(ctx context.Context) ([]Shop, error) {
 	})
 }
 
-func (s *Store) FinishOnboarding(ctx context.Context, shopID int64, name, lang string) error {
-	_, err := s.pool.Exec(ctx, `UPDATE shops SET name = $2, lang = $3, onboarded = TRUE WHERE id = $1`, shopID, name, lang)
+func (s *Store) FinishOnboarding(ctx context.Context, shopID int64, name, owner, lang string) error {
+	_, err := s.pool.Exec(ctx, `UPDATE shops SET name = $2, owner_name = $3, lang = $4, onboarded = TRUE WHERE id = $1`, shopID, name, owner, lang)
 	return err
 }
 

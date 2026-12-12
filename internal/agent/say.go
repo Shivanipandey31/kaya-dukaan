@@ -79,10 +79,69 @@ var (
 	lUnknown       = line{"Maaf kijiye, samajh nahi aaya. Aise boliye: 'Sharma ji ne 500 diye'.", "माफ़ कीजिए, समझ नहीं आया। ऐसे बोलिए: शर्मा जी ने पाँच सौ दिए।", "Sorry, I didn't get that. Try: 'Sharma paid 500'."}
 	lCancelled     = line{"Theek hai, cancel kar diya.", "ठीक है, कैंसल कर दिया।", "Okay, cancelled."}
 	lWhatFor       = line{"Kis baat ke liye? Boliye kya likhna hai.", "किस बात के लिए? बोलिए क्या लिखना है।", "For what? Tell me what to write."}
-	lWelcome       = line{"Namaste, main Kaya hoon. Apni dukaan ka naam aur apni bhasha boliye.", "नमस्ते, मैं काया हूँ। अपनी दुकान का नाम और अपनी भाषा बोलिए।", "Hello, I'm Kaya. Tell me your shop's name and your language."}
-	lOnboarded     = line{"Badhiya! %s ka khata taiyaar hai. Ab boliye, jaise: 'Ramesh ne 200 udhaar liya'.", "बढ़िया! %s का खाता तैयार है। अब बोलिए, जैसे: रमेश ने दो सौ उधार लिया।", "Great! %s's khata is ready. Now just speak, like 'Ramesh took 200 on credit'."}
-	lAskShopName   = line{"Dukaan ka naam kya hai?", "दुकान का नाम क्या है?", "What's the shop's name?"}
 	lSummaryTitle  = line{"Aaj ka hisaab", "आज का हिसाब", "Today's summary"}
+)
+
+// rich is a reply laid out for a chat screen (emojis, numbered steps, one thought per line) with a
+// plain form for the voice.
+type rich struct {
+	show, voice line
+}
+
+func plain(l line) rich { return rich{l, l} }
+
+func (r rich) f(args ...any) rich { return rich{r.show.f(args...), r.voice.f(args...)} }
+
+func (r rich) then(o rich) rich {
+	nl := func(a, b string) string { return strings.TrimSpace(a + "\n" + b) }
+	return rich{line{nl(r.show.hi, o.show.hi), nl(r.show.hiSpeak, o.show.hiSpeak), nl(r.show.en, o.show.en)}, r.voice.join(o.voice)}
+}
+
+func sayRich(r rich, lang string) *Reply {
+	text, _ := r.show.in(lang)
+	_, speak := r.voice.in(lang)
+	return &Reply{Text: text, Speak: speak, Lang: lang}
+}
+
+var (
+	rIntro = rich{
+		line{"Namaste 🙏 Main Kaya hoon, aapki dukaan ki munim.", "नमस्ते 🙏 मैं काया हूँ, आपकी दुकान की मुनीम।", "Namaste 🙏 I'm Kaya, your shop's munim."},
+		line{"Namaste, main Kaya hoon, aapki dukaan ki munim.", "नमस्ते, मैं काया हूँ, आपकी दुकान की मुनीम।", "Namaste, I'm Kaya, your shop's munim."},
+	}
+	rPitch = rich{
+		line{"Udhaar, payment, stock: bas bolke likhwaiye, main likh lungi.\nSetup mein bas 30 second ⏱️", "उधार, पेमेंट, स्टॉक: बस बोलकर लिखवाइए, मैं लिख लूँगी।\nसेटअप में बस 30 सेकंड ⏱️", "Credit, payments, stock: just say it and I'll write it down.\nSetup takes just 30 seconds ⏱️"},
+		line{"Udhaar, payment, stock, bas bolke likhwaiye, main likh lungi. Setup mein bas 30 second lagenge.", "उधार, पेमेंट, स्टॉक, बस बोलकर लिखवाइए, मैं लिख लूँगी। सेटअप में बस 30 सेकंड लगेंगे।", "Credit, payments, stock: just say it and I'll write it down. Setup takes just 30 seconds."},
+	}
+	rAskShop = rich{
+		line{"① Aapki dukaan ka naam kya hai?", "① आपकी दुकान का नाम क्या है?", "① What's your shop called?"},
+		line{"Aapki dukaan ka naam kya hai?", "आपकी दुकान का नाम क्या है?", "What's your shop called?"},
+	}
+	rHoldCredit = plain(line{"Pehle dukaan ka naam bata dijiye, phir %s ka %s likh dungi.", "पहले दुकान का नाम बता दीजिए, फिर %s का %s रुपये लिख दूँगी।", "First tell me your shop's name, then I'll write %s's %s."})
+	rHoldPaid   = plain(line{"Pehle dukaan ka naam bata dijiye, phir %s ke %s jama kar lungi.", "पहले दुकान का नाम बता दीजिए, फिर %s के %s रुपये जमा कर लूँगी।", "First tell me your shop's name, then I'll record %[2]s paid by %[1]s."})
+	rNiceName   = rich{
+		line{"%s ✨ bahut pyaara naam hai!", "%s ✨ बहुत प्यारा नाम है!", "%s ✨ what a lovely name!"},
+		line{"%s, bahut pyaara naam hai!", "%s, बहुत प्यारा नाम है!", "%s, what a lovely name!"},
+	}
+	rAskOwner = rich{
+		line{"② Aapko kya bulaaun? (jaise Sharma ji)", "② आपको क्या बुलाऊँ? (जैसे शर्मा जी)", "② What should I call you? (like Sharma ji)"},
+		line{"Aapko kya bulaaun? Jaise Sharma ji.", "आपको क्या बुलाऊँ? जैसे शर्मा जी।", "What should I call you? Like Sharma ji."},
+	}
+	rOwnerOK = rich{
+		line{"Theek hai %s 🙂", "ठीक है %s 🙂", "Okay %s 🙂"},
+		line{"Theek hai %s.", "ठीक है %s।", "Okay %s."},
+	}
+	rOwnerSkip = rich{
+		line{"Koi baat nahi 🙂", "कोई बात नहीं 🙂", "No problem 🙂"},
+		line{"Koi baat nahi.", "कोई बात नहीं।", "No problem."},
+	}
+	rSwitched = rich{
+		line{"Theek hai 🙂", "ठीक है 🙂", "Sure 🙂"},
+		line{"Theek hai.", "ठीक है।", "Sure."},
+	}
+	rTryEntry = rich{
+		line{"③ Ab ek baar try kijiye. Koi bhi udhaar bolke bhejiye,\njaise: \"Ramesh ne 200 ka udhaar liya\"", "③ अब एक बार ट्राई कीजिए। कोई भी उधार बोलकर भेजिए,\nजैसे: \"रमेश ने 200 का उधार लिया\"", "③ Now give it a try. Send any credit by voice,\nlike: \"Ramesh took 200 on credit\""},
+		line{"Ab ek baar try kijiye. Koi bhi udhaar bolke bhejiye, jaise, Ramesh ne 200 ka udhaar liya.", "अब एक बार ट्राई कीजिए। कोई भी उधार बोलकर भेजिए, जैसे, रमेश ने 200 का उधार लिया।", "Now give it a try. Send any credit by voice, like: Ramesh took 200 on credit."},
+	}
 )
 
 // in returns the shown and spoken text. Hindi is shown in Devanagari, like it is spoken, with
