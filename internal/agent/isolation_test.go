@@ -213,3 +213,48 @@ func TestAPendingAnswerNamingAnotherShopsRowsWritesNothing(t *testing.T) {
 		t.Fatalf("shop b has %d entries, want only its seeded one", len(es))
 	}
 }
+
+func TestListingsIgnoreRowsLinkedAcrossShops(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	b, bRamesh := r.shopWithRamesh("919800000012", 300)
+	if err := r.st.SetCustomersPhone(ctx, b.shop, "919800000032"); err != nil {
+		t.Fatal(err)
+	}
+	dists, _ := r.st.Distributors(ctx, r.shop)
+	bDist := r.insert(`INSERT INTO distributors (shop_id, name) VALUES ($1, 'B Traders')`, b.shop)
+	bProd := r.insert(`INSERT INTO products (shop_id, name, distributor_id) VALUES ($1, 'B Maal', $2)`, b.shop, bDist)
+	r.insert(`INSERT INTO entries (shop_id, customer_id, kind, amount) VALUES ($1, $2, 'credit', 999)`, r.shop, bRamesh)
+	r.insert(`INSERT INTO reminders (shop_id, customer_id, amount, message) VALUES ($1, $2, 999, 'galat')`, r.shop, bRamesh)
+	foreignDist := r.insert(`INSERT INTO orders (shop_id, distributor_id, qty, message) VALUES ($1, $2, 1, 'galat')`, r.shop, bDist)
+	foreignProd := r.insert(`INSERT INTO orders (shop_id, distributor_id, product_id, qty, message) VALUES ($1, $2, $3, 1, 'sahi')`, r.shop, dists[0].ID, bProd)
+	r.insert(`INSERT INTO products (shop_id, name, distributor_id) VALUES ($1, 'A Maal', $2)`, r.shop, bDist)
+
+	if c, _ := r.st.Customer(ctx, b.shop, bRamesh); c.Balance != 300 {
+		t.Fatalf("shop b's Ramesh owes %d, want 300", c.Balance)
+	}
+	if es, _ := r.st.Entries(ctx, r.shop, 100); len(es) > 0 && es[0].Amount == 999 {
+		t.Fatalf("demo shop lists an entry for another shop's customer: %+v", es[0])
+	}
+	if rs := r.reminders(); len(rs) != 0 {
+		t.Fatalf("demo shop lists reminders for another shop's customer: %+v", rs)
+	}
+	if q, _ := r.st.QueuedReminders(ctx, 50); len(q) != 0 {
+		t.Fatalf("queued a reminder to another shop's customer: %+v", q)
+	}
+	ords := r.orders()
+	if len(ords) != 1 || ords[0].Message != "sahi" || ords[0].ProductName != "" {
+		t.Fatalf("demo shop orders show another shop's distributor or product: %+v", ords)
+	}
+	_, err := r.st.OrderInfo(ctx, r.shop, foreignDist)
+	notFound(t, "order info with a distributor", err)
+	if o, err := r.st.OrderInfo(ctx, r.shop, foreignProd); err != nil || o.Product != "" {
+		t.Fatalf("order info shows another shop's product %q (%v)", o.Product, err)
+	}
+	ps, _ := r.st.Products(ctx, r.shop)
+	for _, p := range ps {
+		if p.Name == "A Maal" && p.DistributorName != "" {
+			t.Fatalf("demo shop product shows another shop's distributor %q", p.DistributorName)
+		}
+	}
+}
