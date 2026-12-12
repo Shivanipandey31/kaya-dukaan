@@ -139,7 +139,7 @@ func TestAnotherShopsIDsCannotBeWritten(t *testing.T) {
 	bDist := r.insert(`INSERT INTO distributors (shop_id, name) VALUES ($1, 'B Traders')`, b.shop)
 	_, err = r.st.CreateOrder(ctx, b.shop, bDist, &prods[0].ID, 1, "bori", "order")
 	notFound(t, "order for a product", err)
-	_, _, err = r.st.MoveStock(ctx, b.shop, prods[0].ID, 5, "")
+	_, _, _, err = r.st.MoveStock(ctx, b.shop, prods[0].ID, 5, "")
 	notFound(t, "stock move", err)
 
 	if _, err := r.st.AddEntry(ctx, b.shop, bRamesh, "credit", 10, "", "", &audio, "test", nil); err != nil {
@@ -160,7 +160,7 @@ func TestAnotherShopsIDsCannotBeWritten(t *testing.T) {
 		}
 	}
 	if p, _ := r.st.Products(ctx, r.shop); p[0].Stock != prods[0].Stock {
-		t.Fatalf("%s stock moved from %d to %d", prods[0].Name, prods[0].Stock, p[0].Stock)
+		t.Fatalf("%s stock moved from %v to %v", prods[0].Name, prods[0].Stock, p[0].Stock)
 	}
 	if n := len(r.orders()); n != 0 {
 		t.Fatalf("%d orders landed in the demo shop", n)

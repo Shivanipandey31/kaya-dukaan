@@ -57,7 +57,7 @@ func fill(t *testing.T, st *Store, pool *pgxpool.Pool, phone string) int64 {
 	ok(st.SetPending(ctx, shop, "confirm", map[string]int{"n": 1}, &helper.ID))
 	_, err = st.AddMessage(ctx, shop, Message{Role: "owner", Text: "hi", Source: "web", MemberID: &helper.ID})
 	ok(err)
-	_, _, err = st.MoveStock(ctx, shop, prod, 3, "")
+	_, _, _, err = st.MoveStock(ctx, shop, prod, 3, "")
 	ok(err)
 	return shop
 }
