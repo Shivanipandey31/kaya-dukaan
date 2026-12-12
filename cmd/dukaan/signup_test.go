@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -56,7 +57,7 @@ func TestASignUpCodeOnlyWorksFromItsOwnNumber(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.expect(stranger, "KAYA "+st.Code, "काया ऐप से साइन अप कीजिए")
+	h.expect(stranger, "KAYA "+st.Code, "ये कोड नहीं चला")
 	if n := h.shops(); n != 0 {
 		t.Fatalf("a code sent from another number made %d shops", n)
 	}
@@ -77,7 +78,7 @@ func TestAWrongSignUpCodeIsRefusedUntilTriesRunOut(t *testing.T) {
 		wrong = "111111"
 	}
 	for range 5 {
-		h.expect(ownerA, "KAYA "+wrong, "ऐप वाला कोड ही भेजिए")
+		h.expect(ownerA, "KAYA "+wrong, "ऐप में नया कोड लेकर फिर भेजिए")
 	}
 	h.expect(ownerA, "KAYA "+st.Code, "थोड़ी देर बाद")
 	if n := h.shops(); n != 0 {
@@ -136,4 +137,67 @@ func TestTheOwnerPhoneStillOpensTheDemoShop(t *testing.T) {
 	if shop, _ := h.whoIs(ownerB); shop == nil || shop.ID != demo.ID {
 		t.Fatalf("the owner phone finds %+v, want the demo shop", shop)
 	}
+}
+
+func TestAHelperCodeStillWorksWhileASignUpWaits(t *testing.T) {
+	h := newHub(t)
+	shopA := h.openShop(ownerA, "Shree Ganesh Kirana")
+	if _, err := h.ag.StartSignup(helperA, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	h.expect(helperA, h.code(ownerA), "Shree Ganesh Kirana में हेल्पर हैं")
+	if shop, m := h.whoIs(helperA); shop == nil || shop.ID != shopA || !m.IsHelper() {
+		t.Fatalf("the helper finds %+v as %+v", shop, m)
+	}
+}
+
+func TestAnOwnersOwnMessageIsNotTakenForASignUpCode(t *testing.T) {
+	h := newHub(t)
+	h.openShop(ownerA, "Shree Ganesh Kirana")
+	if _, err := h.ag.StartSignup(ownerA, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	for range 6 {
+		if got := h.send(ownerA, "code 100000"); strings.Contains(got, "ऐप में नया कोड") || strings.Contains(got, "थोड़ी देर बाद") {
+			t.Fatalf("an owner's 6-digit message was taken for a sign-up code: %q", got)
+		}
+	}
+	h.expect(ownerA, "Ramesh ne 200 udhaar liya", "₹200")
+}
+
+func TestAnExpiredSignUpCodeIsToldToGetANewOne(t *testing.T) {
+	h := newHub(t)
+	h.expect(stranger, "hi", "काया ऐप से साइन अप कीजिए")
+	st, err := h.ag.StartSignup(stranger, time.Now().Add(-11*time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.expect(stranger, "KAYA "+st.Code, "ऐप में नया कोड लेकर फिर भेजिए")
+	shopA := h.openShop(ownerA, "Shree Ganesh Kirana")
+	h.expect(ownerA, "KAYA 123456", "ऐप में नया कोड लेकर फिर भेजिए")
+	msgs, err := h.st.Messages(context.Background(), shopA, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range msgs {
+		if strings.Contains(m.Text, "123456") {
+			t.Fatalf("a stale code was kept in the chat: %q", m.Text)
+		}
+	}
+	if n := h.shops(); n != 1 {
+		t.Fatalf("%d shops after an expired code", n)
+	}
+}
+
+func TestAnEnglishShopSignsInInEnglish(t *testing.T) {
+	h := newHub(t)
+	shopA := h.openShop(ownerA, "Shree Ganesh Kirana")
+	if err := h.st.SetLang(context.Background(), shopA, "en"); err != nil {
+		t.Fatal(err)
+	}
+	st, err := h.ag.StartSignup(ownerA, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.expect(ownerA, "KAYA "+st.Code, "you're signed in")
 }

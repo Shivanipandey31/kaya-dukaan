@@ -41,8 +41,16 @@ func TestSignupCode(t *testing.T) {
 		"Ramesh ne 200": "",
 		"KAYA 4829131":  "",
 	} {
-		if got := signupCode(in); got != want {
+		if got, _ := signupCode(in); got != want {
 			t.Errorf("signupCode(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestSignupCodeNamed(t *testing.T) {
+	for in, want := range map[string]bool{"KAYA 482913": true, "काया ४८२९१३": true, "482913": false, "code 482913": false} {
+		if _, named := signupCode(in); named != want {
+			t.Errorf("signupCode(%q) named %v, want %v", in, named, want)
 		}
 	}
 }
