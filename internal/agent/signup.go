@@ -77,8 +77,8 @@ func hashOf(s string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// SignupPhone turns what was typed into the number WhatsApp reports: digits with the country code.
-// A 10-digit Indian mobile gets 91 in front.
+// SignupPhone turns what was typed into the number WhatsApp reports, 91 and ten digits. Only Indian
+// mobiles sign up, which also leaves little room for made-up numbers.
 func SignupPhone(s string) (string, bool) {
 	var b strings.Builder
 	for _, r := range nlu.Translit(s) {
@@ -87,10 +87,10 @@ func SignupPhone(s string) (string, bool) {
 		}
 	}
 	p := strings.TrimLeft(b.String(), "0")
-	if len(p) == 10 && p[0] >= '6' {
+	if len(p) == 10 {
 		p = "91" + p
 	}
-	if len(p) < 11 || len(p) > 15 || (strings.HasPrefix(p, "91") && (len(p) != 12 || p[2] < '6')) {
+	if len(p) != 12 || !strings.HasPrefix(p, "91") || p[2] < '6' {
 		return "", false
 	}
 	return p, true
