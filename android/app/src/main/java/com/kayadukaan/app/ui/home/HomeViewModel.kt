@@ -59,6 +59,9 @@ class HomeViewModel(
             shopId = sessions.session.first()?.shopId ?: return@launch
             load()
         }
+        // With WEB_LOGIN=open the shop routes answer without a session, so ask /api/me to learn
+        // whether this one was signed out elsewhere; a 401 there signs the app out.
+        viewModelScope.launch { sessions.me() }
         viewModelScope.launch {
             when (val c = shop.config()) {
                 is Outcome.Ok -> _ui.update { it.copy(serverVoice = c.value.keys.groq) }
