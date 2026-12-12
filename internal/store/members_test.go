@@ -11,11 +11,12 @@ import (
 
 func TestMaskPhone(t *testing.T) {
 	for in, want := range map[string]string{
-		"919812345612":    "98xxxx12",
-		"9812345612":      "98xxxx12",
-		"+91 98123 45612": "98xxxx12",
-		"12345":           "",
-		"web-abc123":      "",
+		"919812345612":     "98xxxx12",
+		"9812345612":       "98xxxx12",
+		"+91 98123 45612":  "98xxxx12",
+		"12345":            "",
+		"web-abc123":       "",
+		"web-1a2b3c4d5e6f": "",
 	} {
 		if got := MaskPhone(in); got != want {
 			t.Errorf("MaskPhone(%q) = %q, want %q", in, got, want)
@@ -42,6 +43,9 @@ func TestAJoinCodeAddsOneHelper(t *testing.T) {
 	st := New(dbtest.New(t))
 	shop, owner := newShop(t, st, "919800000001")
 	other, _ := newShop(t, st, "919800000002")
+	if err := st.FinishOnboarding(ctx, other.ID, "Balaji Stores", "", "hi"); err != nil {
+		t.Fatal(err)
+	}
 
 	code, err := st.NewJoinCode(ctx, shop.ID, &owner.ID, 10*time.Minute)
 	if err != nil || len(code) != 6 {
