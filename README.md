@@ -445,7 +445,7 @@ Index `messages_shop` on `(shop_id, id DESC)`.
 Known follow-ups:
 
 - **Composite foreign keys** on `(shop_id, id)`, so Postgres itself refuses a link between rows of different shops.
-- **`shop_id` indexes** on `customers`, `audio`, `distributors`, `products`, `orders`, `stock_moves`, `reminders` and `actions`. Today only `entries` and `messages` have one.
+- **`shop_id` indexes** on `customers`, `audio`, `distributors`, `products`, `orders`, `stock_moves`, `reminders` and `actions`. Today only `entries` and `messages` have one, and `pending` through its primary key.
 
 ## 🔑 Works with no keys, gets better with keys
 
