@@ -39,10 +39,11 @@ type Server struct {
 	TTS    *voice.TTS   // nil without ELEVENLABS_API_KEY
 	WA     WhatsApp     // nil when WhatsApp is off
 	Mail   mail.Sender  // nil without SMTP_HOST: email sign-in is off
-	// MailPerDay caps the code emails sent in a day, to stay inside the mail plan; 0 is no cap.
-	MailPerDay int
 	Log    *slog.Logger
 	WAWant bool
+
+	// MailPerDay caps the code emails sent in a day, to stay inside the mail plan; 0 is no cap.
+	MailPerDay int
 
 	// AdminPassword turns on /admin; AdminKey signs its session cookie (random per start when empty).
 	AdminPassword string
