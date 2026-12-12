@@ -74,8 +74,11 @@ func TestHeldEntryIsWrittenWhenAnotherEntryComesAtTheOwnerQuestion(t *testing.T)
 	if b, ok := r.balanceOf("Ramesh"); !ok || b != 200 {
 		t.Fatalf("the held entry was dropped: Ramesh %d %v", b, ok)
 	}
-	if !strings.Contains(rep.Text, "🎉") || len(rep.Options) != 2 {
-		t.Fatalf("reply should celebrate Ramesh's entry and still ask about Suresh: %q %v", rep.Text, rep.Options)
+	if !strings.HasPrefix(rep.Text, "✅ लिख दिया!\n🎉") || !strings.HasSuffix(rep.Text, "Suresh नया ग्राहक है। नया खाता खोलूँ?") || len(rep.Options) != 2 {
+		t.Fatalf("reply should celebrate Ramesh's entry, then end with the question about Suresh: %q %v", rep.Text, rep.Options)
+	}
+	if wa := rep.WhatsAppText(); !strings.HasPrefix(wa, "✅ लिख दिया!\n```📒 Ramesh") {
+		t.Fatalf("whatsapp card: %q", wa)
 	}
 	r.expect("haan", "Suresh के खाते में ₹100")
 	if b, _ := r.balanceOf("Suresh"); b != 100 {
