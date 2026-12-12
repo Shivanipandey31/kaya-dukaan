@@ -84,6 +84,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kayadukaan.app.R
@@ -129,6 +131,12 @@ fun HomeScreen(vm: HomeViewModel, onSettings: () -> Unit) {
         }
     }
     DisposableEffect(Unit) { onDispose { recorder.stop()?.delete() } }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        if (recording) {
+            recording = false
+            recorder.stop()?.delete()
+        }
+    }
     LifecycleStartEffect(vm) {
         vm.startLive()
         onStopOrDispose { vm.stopLive() }
