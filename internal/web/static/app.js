@@ -255,8 +255,11 @@ function applyLogin() {
   }
 }
 
+let devicesSeq = 0;
 async function showDevices() {
+  const seq = ++devicesSeq;
   const list = await api("/api/auth/sessions");
+  if (seq !== devicesSeq) return;
   const pop = $("#devicesPop");
   pop.innerHTML = `<h2>${esc(t("mDevices"))}</h2>` + (list.length ? "" : `<div class="device"><div class="sub">${esc(t("devNone"))}</div></div>`) + list.map((d) => `
     <div class="device">
