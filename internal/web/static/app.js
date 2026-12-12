@@ -146,6 +146,9 @@ function applyLogin() {
   $("#signinItem").hidden = !!S.me;
   $("#devicesItem").hidden = !S.me;
   $("#logoutItem").hidden = !S.me;
+  // Only the owner adds an email, and only when the server can send one.
+  $("#emailItem").hidden = !S.me || S.me.role !== "owner" || !S.cfg.email;
+  if (S.me?.email) $("#emailItem").textContent = "Change email";
   for (const id of ["#newItem", "#resetItem"]) if (required) $(id).hidden = true;
   // A helper's session can't hear the daily summary, as on WhatsApp.
   $('[data-act="summary"]').hidden = !!S.me && S.me.role !== "owner";
@@ -165,6 +168,46 @@ async function showDevices() {
       ${d.current ? "" : `<button data-end="${d.id}">Sign out</button>`}
     </div>`).join("") + `<button class="close" data-close>Close</button>`;
   pop.hidden = false;
+}
+
+// showEmail asks for the email, then for the code sent to it, and saves it on the owner.
+function showEmail(step, msg = "") {
+  const pop = $("#emailPop");
+  const err = `<p class="msg" ${msg ? "" : "hidden"}>${esc(msg)}</p>`;
+  pop.innerHTML = step === "code"
+    ? `<h2>Enter the code</h2><p class="sub">We sent a 6-digit code to <b>${esc(S.addEmail)}</b>. Can't find it? Check the Spam folder too.</p>
+      <form data-step="code"><input id="addEmailCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code" aria-label="Code"><button type="submit">Save</button></form>${err}
+      <button class="close" data-close>Close</button>`
+    : `<h2>${S.me.email ? "Change email" : "Add email"}</h2><p class="sub">${S.me.email ? `You sign in with <b>${esc(S.me.email)}</b>. ` : ""}Sign in with an email too, on a laptop or if you lose your phone. We'll send it a code.</p>
+      <form data-step="email"><input id="addEmail" type="email" autocomplete="email" placeholder="ramesh@example.com" aria-label="Email" value="${esc(S.addEmail || "")}"><button type="submit">Send code</button></form>${err}
+      <button class="close" data-close>Close</button>`;
+  pop.hidden = false;
+  pop.querySelector("input").focus();
+}
+
+async function emailStep(form) {
+  const post = (path, body) => api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const btn = form.querySelector("button");
+  btn.disabled = true;
+  try {
+    if (form.dataset.step === "email") {
+      S.addEmail = $("#addEmail").value.trim();
+      await post("/api/auth/email/add", { email: S.addEmail });
+      showEmail("code");
+      return;
+    }
+    const res = await post("/api/auth/email/add/verify", { email: S.addEmail, code: $("#addEmailCode").value.replace(/\D/g, "") });
+    S.me.email = res.email;
+    S.addEmail = "";
+    $("#emailPop").hidden = true;
+    applyLogin();
+    toast(`Email saved. You can sign in with ${res.email} now.`);
+  } catch (err) {
+    const msg = err.code === "bad_code" ? "That code is wrong." : err.code === "expired" || err.code === "locked" ? "This code no longer works. Close and ask for a new one." : err.message;
+    showEmail(form.dataset.step, msg);
+  } finally {
+    btn.disabled = false;
+  }
 }
 
 function measureMic() {
@@ -1094,6 +1137,8 @@ function bindUI() {
         location.href = "/login.html";
       } else if (act === "devices") {
         await showDevices();
+      } else if (act === "email") {
+        showEmail("email");
       } else if (act === "logout") {
         if (!confirm(t("logoutAsk"))) return;
         await api("/api/auth/logout", { method: "POST" });
@@ -1124,6 +1169,8 @@ function bindUI() {
       renderWhatsApp();
     } catch (err) { toast(err.message); }
   });
+  $("#emailPop").addEventListener("click", (e) => { if (e.target.closest("[data-close]")) $("#emailPop").hidden = true; });
+  $("#emailPop").addEventListener("submit", (e) => { e.preventDefault(); emailStep(e.target); });
   $("#devicesPop").addEventListener("click", async (e) => {
     if (e.target.closest("[data-close]")) {
       $("#devicesPop").hidden = true;
