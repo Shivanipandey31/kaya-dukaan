@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -72,5 +73,45 @@ func TestAShopMadeByEmailIsWelcomedLikeOneFromWhatsApp(t *testing.T) {
 			t.Errorf("%s: the spoken welcome keeps line breaks: %q", lang, m.Speak)
 		}
 		checkSpeakable(t, &Reply{Text: m.Text, Speak: m.Speak})
+	}
+}
+
+func TestTheOwnerHearsWhenAnEmailIsAdded(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	r.sender.setConnected(true)
+	shop, err := r.st.CreateShop(ctx, "919812345641")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.a.EmailAdded(ctx, shop.ID, "ramesh@example.com")
+	msgs, err := r.st.Messages(ctx, shop.ID, 5)
+	if err != nil || len(msgs) != 1 {
+		t.Fatalf("the notice is not in the chat: %d (err %v)", len(msgs), err)
+	}
+	m := msgs[0]
+	if !strings.Contains(m.Text, "r*****@example.com") || !strings.Contains(m.Text, "📧") || !strings.Contains(m.Text, "\n🔒") || strings.Contains(m.Text, "ramesh@") {
+		t.Fatalf("the shown notice: %q", m.Text)
+	}
+	if strings.Contains(m.Speak, "@") || strings.Contains(m.Speak, "\n") {
+		t.Fatalf("the spoken notice: %q", m.Speak)
+	}
+	checkSpeakable(t, &Reply{Text: m.Text, Speak: m.Speak})
+	r.sender.mu.Lock()
+	sent := slices.Clone(r.sender.sent)
+	r.sender.mu.Unlock()
+	if len(sent) != 1 || !strings.HasPrefix(sent[0], "919812345641|") || !strings.Contains(sent[0], "r*****@example.com") {
+		t.Fatalf("whatsapp: %q", sent)
+	}
+
+	web, _, err := r.st.CreateEmailShop(ctx, "suresh@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.a.EmailAdded(ctx, web.ID, "suresh.new@example.com")
+	r.sender.mu.Lock()
+	defer r.sender.mu.Unlock()
+	if len(r.sender.sent) != 1 {
+		t.Fatalf("a shop with no whatsapp got a message: %q", r.sender.sent)
 	}
 }

@@ -451,6 +451,9 @@ func TestChangingTheEmailTellsTheOldOne(t *testing.T) {
 		}
 	}
 	add("ramesh@example.com")
+	if msgs, err := st.Messages(context.Background(), x.a.ID, 5); err != nil || len(msgs) == 0 || !strings.Contains(msgs[len(msgs)-1].Text, "r*****@example.com") {
+		t.Fatalf("the first email is not told in the shop's chat: %v (err %v)", msgs, err)
+	}
 	before := fm.count()
 	add("suresh@example.com")
 	fm.mu.Lock()

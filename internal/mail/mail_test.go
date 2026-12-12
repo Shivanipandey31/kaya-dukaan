@@ -296,3 +296,14 @@ func TestSMTPRefusesABadAddress(t *testing.T) {
 		t.Fatal("sent to an address with a line break")
 	}
 }
+
+func TestTheChangeNoticeFitsAShopWithNoWhatsApp(t *testing.T) {
+	m := EmailChanged("ramesh@example.com", "suresh@example.com", true)
+	if m.To != "ramesh@example.com" || !strings.Contains(m.Text, "s*****@example.com") || strings.Contains(m.Text, "suresh@") || !strings.Contains(m.Text, "sign in with WhatsApp") {
+		t.Fatalf("the notice: %s", m.Text)
+	}
+	web := EmailChanged("ramesh@example.com", "suresh@example.com", false)
+	if strings.Contains(web.Text, "WhatsApp") || !strings.Contains(web.Text, "no longer signs in") {
+		t.Fatalf("the notice for a shop with no whatsapp: %s", web.Text)
+	}
+}
