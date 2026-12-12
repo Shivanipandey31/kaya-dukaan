@@ -24,7 +24,7 @@ var (
 	strongCredit  = set("udhar udhaar credit took khate khata add")
 	weakPay       = set("diye die diya de mile mila mil gave given")
 	weakCredit    = set("likh likho likhdo liya li le gaye gaya gayi lekar le gaya")
-	unitWords     = set("kilo kg kgs kilogram gram gm grams litre liter ltr litres packet packets pack bori bag bags peti dibba dabba box boxes carton dozen darjan piece pieces pc bottle botal quintal katta kattha thaili")
+	unitWords     = set("kilo kg kgs kilogram gram gm gms grams litre liter ltr litres ml packet packets pack bori bora bag bags peti dibba dabba box boxes carton dozen darjan piece pieces pc pcs bottle botal quintal katta kattha thaili paav pav")
 	moneyAfter    = set("rupaye rupay rupees rupee rs ₹ ka ki ke udhar udhaar likh likho jama diye de mile total ruppe rupye")
 	particles     = set("ne ko ka ke ki se took paid gave has owes owe gives")
 	langNames     = map[string]string{"hindi": "hi", "english": "en", "angrezi": "en", "inglish": "en", "kannada": "kn", "kannad": "kn", "tamil": "ta", "telugu": "te", "marathi": "mr", "bangla": "bn", "bengali": "bn", "gujarati": "gu", "punjabi": "pa", "malayalam": "ml"}

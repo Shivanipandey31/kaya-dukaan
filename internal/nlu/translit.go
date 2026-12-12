@@ -208,13 +208,15 @@ func Tokens(text string) []string {
 	for i, r := range runes {
 		switch {
 		case r == ',' && cur.Len() > 0 && isDigitStr(cur.String()) && i+1 < len(runes) && unicode.IsDigit(runes[i+1]):
+		case r == '.' && cur.Len() > 0 && isDigitStr(cur.String()) && i+1 < len(runes) && unicode.IsDigit(runes[i+1]):
+			cur.WriteRune(r)
 		case unicode.IsDigit(r):
-			if cur.Len() > 0 && !isDigitStr(cur.String()) {
+			if cur.Len() > 0 && !isNumStr(cur.String()) {
 				flush()
 			}
 			cur.WriteRune(r)
 		case unicode.IsLetter(r) || unicode.Is(unicode.Mn, r) || unicode.Is(unicode.Mc, r):
-			if cur.Len() > 0 && isDigitStr(cur.String()) {
+			if cur.Len() > 0 && isNumStr(cur.String()) {
 				flush()
 			}
 			cur.WriteRune(r)
@@ -227,6 +229,13 @@ func Tokens(text string) []string {
 	}
 	flush()
 	return toks
+}
+
+// isNumStr is digits with at most one decimal point, like "1.5". Tokens never end in the point:
+// Tokens only keeps one that has a digit after it.
+func isNumStr(s string) bool {
+	whole, frac, _ := strings.Cut(s, ".")
+	return isDigitStr(whole) && (frac == "" || isDigitStr(frac))
 }
 
 func isDigitStr(s string) bool {
