@@ -333,7 +333,7 @@ Index `entries_shop_customer` on `(shop_id, customer_id, created_at DESC)`.
 | `customer_id` | `BIGINT` | not null, FK `customers`, cascade | Who is reminded. |
 | `amount` | `BIGINT` | not null | The balance due when the reminder was made, in rupees. |
 | `message` | `TEXT` | not null | The reminder text. |
-| `status` | `TEXT` | not null, default `'approved'` | `approved` (owner said yes, waiting for WhatsApp), `sent`, or `no_phone`. |
+| `status` | `TEXT` | not null, default `'approved'` | `approved` (owner said yes, waiting for WhatsApp, and held while the shop is suspended), `sent`, `no_phone`, or `expired` (held reminders dropped when the shop pays or the admin lifts the pause). |
 | `created_at` | `TIMESTAMPTZ` | not null, default `now()` | |
 
 </details>
