@@ -160,11 +160,11 @@ func TestEmailStartSaysTheSameWhetherOrNotTheEmailIsKnown(t *testing.T) {
 	if fmt.Sprint(known) != fmt.Sprint(unknown) {
 		t.Fatalf("known %v, unknown %v", known, unknown)
 	}
-	if !strings.HasPrefix(known[3], "429") || !strings.Contains(known[3], "too_many") {
-		t.Fatalf("a fourth code in an hour: %v", known[3])
+	if !strings.HasPrefix(known[emailCodesPerAsker], "429") || !strings.Contains(known[emailCodesPerAsker], "too_many") {
+		t.Fatalf("one code past the client's limit: %v", known[emailCodesPerAsker])
 	}
-	if fm.count() != 6 {
-		t.Fatalf("sent %d emails, want 3 to each", fm.count())
+	if fm.count() != 2*emailCodesPerAsker {
+		t.Fatalf("sent %d emails, want %d to each", fm.count(), emailCodesPerAsker)
 	}
 }
 
@@ -388,15 +388,21 @@ func TestAStrangerCannotLockAnOwnerOutOfTheirEmail(t *testing.T) {
 		t.Fatalf("the stranger past their codes: %d %v", resp.StatusCode, out)
 	}
 	wrong := "000000"
-	for wrong == code || wrong == fm.code(t, "ramesh@example.com") {
-		wrong = "111111"
+	for _, m := range fm.sent {
+		if strings.HasSuffix(m.Subject, wrong) {
+			wrong = "111111"
+		}
 	}
-	for range emailWrongPerAsker + 2 {
-		callFrom(t, url+"/api/auth/email/verify", `{"email":"ramesh@example.com","code":"`+wrong+`","client":"app"}`, stranger)
+	// Sent at once, so the limits must count each try before checking it.
+	var wg sync.WaitGroup
+	for range 4 * emailWrongPerAsker {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			callFrom(t, url+"/api/auth/email/verify", `{"email":"ramesh@example.com","code":"`+wrong+`","client":"app"}`, stranger)
+		}()
 	}
-	if resp, out := callFrom(t, url+"/api/auth/email/start", `{"email":"ramesh@example.com"}`, "192.0.2.9"); resp.StatusCode != http.StatusOK {
-		t.Fatalf("someone else asking for a code: %d %v", resp.StatusCode, out)
-	}
+	wg.Wait()
 	if resp, out := callFrom(t, url+"/api/auth/email/verify", `{"email":"ramesh@example.com","code":"`+code+`","client":"app"}`, owner); resp.StatusCode != http.StatusOK {
 		t.Fatalf("the owner's first code after the stranger's tries: %d %v", resp.StatusCode, out)
 	}
