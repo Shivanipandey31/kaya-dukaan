@@ -39,6 +39,13 @@ func (s *Store) MarkPaid(ctx context.Context, shopID int64, d time.Duration) err
 	}
 	grace := s.Periods.Grace.Seconds()
 	return s.inShop(ctx, shopID, func(tx pgx.Tx) error {
+		var demo bool
+		if err := tx.QueryRow(ctx, `SELECT is_demo FROM shops WHERE id = $1`, shopID).Scan(&demo); err != nil {
+			return found(err)
+		}
+		if demo {
+			return ErrDemoShop
+		}
 		if _, err := tx.Exec(ctx, `
 UPDATE reminders SET status = 'expired' WHERE shop_id = $1 AND status = 'approved'
   AND EXISTS (SELECT 1 FROM shops WHERE id = $1 AND paid_until + make_interval(secs => $2) <= now())`, shopID, grace); err != nil {

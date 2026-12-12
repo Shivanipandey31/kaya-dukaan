@@ -367,6 +367,7 @@ func TestTheDemoShopIsNeverBilled(t *testing.T) {
 		"MakeSuspended":  r.st.MakeSuspended(ctx, r.shop),
 		"MakeOverdue":    r.st.MakeOverdue(ctx, r.shop),
 		"SetAdminPaused": r.st.SetAdminPaused(ctx, r.shop, true),
+		"MarkPaid":       r.st.MarkPaid(ctx, r.shop, 30*24*time.Hour),
 	} {
 		if !errors.Is(err, store.ErrDemoShop) {
 			t.Errorf("%s on the demo shop: %v, want ErrDemoShop", name, err)
