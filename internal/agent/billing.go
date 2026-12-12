@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/dhananjay6561/kaya-dukaan/internal/billing"
 	"github.com/dhananjay6561/kaya-dukaan/internal/store"
@@ -13,20 +14,56 @@ import (
 // ErrSuspended is returned for work Kaya does on her own, like the daily summary, for a suspended shop.
 var ErrSuspended = errors.New("shop is suspended")
 
-// SuspendedReply is the off line, ready to send and kept in the chat, when the shop is suspended,
-// and nil otherwise. Voice paths call it first so a suspended shop costs no speech to text.
-func (a *Agent) SuspendedReply(ctx context.Context, shop *store.Shop, lang, source string) (*Reply, error) {
+// offLineEvery is how often a suspended shop's messages get the off line; in between Kaya is silent.
+const offLineEvery = 5 * time.Minute
+
+// SuspendedReply answers a suspended shop with no speech to text or model, and reports whether the
+// shop was suspended. An owner message (in.Text, "🎙️" for a voice note, never the audio) is kept
+// and rate limited, and gets the off line at most once every offLineEvery; otherwise the reply is
+// nil. With no owner text, as for the summary button, the off line is always given.
+func (a *Agent) SuspendedReply(ctx context.Context, shop *store.Shop, in Input) (*Reply, bool, error) {
 	if shop.Billing.Status != billing.Suspended {
-		return nil, nil
+		return nil, false, nil
+	}
+	defer a.lockShop(shop.ID)()
+	lang := in.Lang
+	if lang == "" || lang == "auto" {
+		lang = shop.Lang
+	}
+	if in.Text != "" {
+		now := time.Now()
+		if !a.allow(shop.ID, now) {
+			return nil, true, nil
+		}
+		if _, err := a.Store.AddMessage(ctx, shop.ID, store.Message{Role: "owner", Text: in.Text, Lang: lang, Source: in.Source}); err != nil {
+			return nil, true, err
+		}
+		if !a.offLineDue(shop.ID, now) {
+			a.changed(shop.ID)
+			return nil, true, nil
+		}
 	}
 	r := suspendedLine(lang)
 	a.finish(ctx, r)
 	meta, _ := json.Marshal(map[string]any{"card": r.Card})
-	if _, err := a.Store.AddMessage(ctx, shop.ID, store.Message{Role: "kaya", Text: r.Text, Speak: r.Speak, Lang: r.Lang, Source: source, Meta: meta}); err != nil {
-		return nil, err
+	if _, err := a.Store.AddMessage(ctx, shop.ID, store.Message{Role: "kaya", Text: r.Text, Lang: r.Lang, Source: in.Source, Meta: meta}); err != nil {
+		return nil, true, err
 	}
 	a.changed(shop.ID)
-	return r, nil
+	return r, true, nil
+}
+
+func (a *Agent) offLineDue(shopID int64, now time.Time) bool {
+	a.rmu.Lock()
+	defer a.rmu.Unlock()
+	if a.offAt == nil {
+		a.offAt = map[int64]time.Time{}
+	}
+	if last, ok := a.offAt[shopID]; ok && now.Sub(last) < offLineEvery {
+		return false
+	}
+	a.offAt[shopID] = now
+	return true
 }
 
 // suspendedLine is only ever Hindi or English, so it never costs a translation.

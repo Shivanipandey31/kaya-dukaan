@@ -201,11 +201,18 @@ func handleWhatsApp(ctx context.Context, srv *web.Server, ag *agent.Agent, st *s
 	if err != nil {
 		return nil, err
 	}
-	off, err := ag.SuspendedReply(ctx, shop, shop.Lang, "whatsapp")
+	said := in.Text
+	if len(in.Audio) > 0 {
+		said = "🎙️"
+	}
+	off, suspended, err := ag.SuspendedReply(ctx, shop, agent.Input{Text: said, Source: "whatsapp"})
 	if err != nil {
 		return nil, err
 	}
-	if off != nil {
+	if suspended {
+		if off == nil {
+			return nil, nil
+		}
 		return &wa.Outgoing{Text: off.Text}, nil
 	}
 	input := agent.Input{Text: in.Text, STTConfidence: -1, Source: "whatsapp"}

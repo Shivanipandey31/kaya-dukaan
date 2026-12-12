@@ -277,7 +277,7 @@ func (s *Server) voice(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	lang := r.FormValue("lang")
-	if s.offLine(ctx, w, id, sttLang(lang)) {
+	if s.offLine(ctx, w, id, agent.Input{Text: "🎙️", Lang: sttLang(lang), Source: "web"}) {
 		return
 	}
 	data, mime, name, err := readAudio(r)
@@ -304,9 +304,9 @@ func (s *Server) voice(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"transcript": t.Text, "stt_confidence": t.Confidence, "lang": t.Lang, "engine": "groq-whisper", "reply": reply})
 }
 
-// offLine answers a suspended shop with the off line, before any speech to text, and reports
-// whether the request was answered. An empty lang means the shop's own.
-func (s *Server) offLine(ctx context.Context, w http.ResponseWriter, id int64, lang string) bool {
+// offLine answers a suspended shop before any speech to text and reports whether it did. The
+// reply is null while Kaya stays silent.
+func (s *Server) offLine(ctx context.Context, w http.ResponseWriter, id int64, in agent.Input) bool {
 	shop, err := s.Store.Shop(ctx, id)
 	if err != nil {
 		fail(w, http.StatusInternalServerError, "db", err.Error())
@@ -316,19 +316,15 @@ func (s *Server) offLine(ctx context.Context, w http.ResponseWriter, id int64, l
 		fail(w, http.StatusNotFound, "no_shop", "shop not found")
 		return true
 	}
-	if lang == "" {
-		lang = shop.Lang
-	}
-	reply, err := s.Agent.SuspendedReply(ctx, shop, lang, "web")
+	reply, suspended, err := s.Agent.SuspendedReply(ctx, shop, in)
 	if err != nil {
 		fail(w, http.StatusInternalServerError, "agent", err.Error())
 		return true
 	}
-	if reply == nil {
-		return false
+	if suspended {
+		writeJSON(w, http.StatusOK, map[string]any{"reply": reply})
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"reply": reply})
-	return true
+	return suspended
 }
 
 func sttLang(uiLang string) string {
@@ -403,7 +399,7 @@ func (s *Server) summary(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if s.offLine(r.Context(), w, id, "") {
+	if s.offLine(r.Context(), w, id, agent.Input{Source: "web"}) {
 		return
 	}
 	reply, err := s.Agent.DailySummary(r.Context(), id, "scheduled")
