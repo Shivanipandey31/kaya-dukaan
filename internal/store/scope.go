@@ -32,13 +32,8 @@ func (s *Store) inShop(ctx context.Context, shopID int64, fn func(pgx.Tx) error)
 	if err != nil {
 		return err
 	}
-	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `SELECT set_config('role', $1, true), set_config('app.shop_id', $2, true)`,
-			app, strconv.FormatInt(shopID, 10)); err != nil {
-			return err
-		}
-		return fn(tx)
-	})
+	return pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{BeginQuery: "BEGIN; SET LOCAL ROLE " + pgx.Identifier{app}.Sanitize() +
+		"; SELECT set_config('app.shop_id', '" + strconv.FormatInt(shopID, 10) + "', true)"}, fn)
 }
 
 // inSystem runs fn as the system role, which sees every shop. Only the few calls that must work
@@ -49,12 +44,7 @@ func (s *Store) inSystem(ctx context.Context, fn func(pgx.Tx) error) error {
 	if err != nil {
 		return err
 	}
-	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `SELECT set_config('role', $1, true)`, system); err != nil {
-			return err
-		}
-		return fn(tx)
-	})
+	return pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{BeginQuery: "BEGIN; SET LOCAL ROLE " + pgx.Identifier{system}.Sanitize()}, fn)
 }
 
 type scope func(ctx context.Context, fn func(pgx.Tx) error) error
