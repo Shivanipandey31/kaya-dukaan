@@ -3,6 +3,9 @@ package agent
 import (
 	"context"
 	"testing"
+
+	"github.com/dhananjay6561/kaya-dukaan/internal/store"
+	"github.com/dhananjay6561/kaya-dukaan/internal/units"
 )
 
 func (r *rig) stockOf(name string) (float64, map[string]float64) {
@@ -97,5 +100,14 @@ func TestAPackSizeCanBeToldWithoutBeingAsked(t *testing.T) {
 	r.expect("sabun ka 1 peti 10 bottle ka hota hai", "Sabun का स्टॉक piece में गिनते हैं।")
 	if _, packs := r.stockOf("Sabun"); len(packs) != 1 {
 		t.Fatalf("an unrelated pack was saved: %v", packs)
+	}
+}
+
+func TestTheModelIsToldHowEachProductIsCounted(t *testing.T) {
+	if got := productDetail(store.Product{Unit: "kilo", Packs: units.Packs{"quintal": 100, "bori": 50}}); got != "kilo; 1 bori = 50 kilo; 1 quintal = 100 kilo" {
+		t.Fatalf("detail %q", got)
+	}
+	if got := productDetail(store.Product{Unit: "piece"}); got != "piece" {
+		t.Fatalf("detail with no packs %q", got)
 	}
 }
