@@ -275,9 +275,40 @@ func (t *turn) dropHelper(ctx context.Context, h store.Member) (*Reply, error) {
 	if err := t.record(ctx, "helper", "Helper hataya: "+m, "shop_members", h.ID); err != nil {
 		return nil, err
 	}
+	t.a.toldRemoved(ctx, h.Phone, t.shop)
 	r := sayRich(numbers(lHelperRemoved, []string{m}), t.lang)
 	r.Saved = true
 	return r.with("helper_removed", map[string]any{"member_id": h.ID, "phone": m}), nil
+}
+
+// toldRemoved tells a removed helper that is still in another shop where their messages go now,
+// on WhatsApp and in that shop's chat, so they do not write into it thinking they are still in
+// the shop they left. The helper is removed already, so a failure here is only logged.
+func (a *Agent) toldRemoved(ctx context.Context, phone string, from *store.Shop) {
+	shops, err := a.Store.PhoneShops(ctx, phone)
+	if err != nil || len(shops) == 0 {
+		if err != nil {
+			a.Log.Warn("removed helper", "shop", from.ID, "err", err)
+		}
+		return
+	}
+	now := shops[0]
+	r := say(lRemovedGoTo.fl(shopName(from), shopName(now.Shop)), replyLang(now.Shop.Lang, ""))
+	a.finish(ctx, r)
+	if _, err := a.Store.AddMessage(ctx, now.Shop.ID, store.Message{Role: "kaya", Text: r.Text, Speak: r.Speak, Lang: r.Lang, Source: "whatsapp", MemberID: memberID(now.Member)}); err != nil {
+		a.Log.Warn("removed helper", "shop", now.Shop.ID, "err", err)
+	}
+	a.changed(now.Shop.ID)
+	if strings.HasPrefix(phone, "web-") || a.Sender == nil || !a.Sender.Connected() {
+		return
+	}
+	text, err := a.Labelled(ctx, phone, now.Shop, r.Text, r.Lang)
+	if err == nil {
+		err = a.Sender.SendText(ctx, phone, text)
+	}
+	if err != nil {
+		a.Log.Warn("removed helper", "shop", from.ID, "err", err)
+	}
 }
 
 // Join answers a 6-digit helper code sent to Kaya from phone, whose active shop is fromShop (0 for a
@@ -359,16 +390,21 @@ func (a *Agent) startedBeforeJoining(ctx context.Context, shops []store.Membersh
 	if len(shops) != 1 || !shops[0].Member.IsOwner() || shops[0].Shop.Onboarded {
 		return 0, 0, nil
 	}
-	shop := shops[0].Shop
-	p, err := a.Store.GetPending(ctx, shop.ID)
+	held, err = a.heldInSetup(ctx, shops[0].Shop.ID)
+	return shops[0].Shop.ID, held, err
+}
+
+// heldInSetup is how many entries said during a shop's setup are waiting for it to finish.
+func (a *Agent) heldInSetup(ctx context.Context, shopID int64) (int, error) {
+	p, err := a.Store.GetPending(ctx, shopID)
 	if err != nil || p == nil || p.Kind != "onboard" {
-		return shop.ID, 0, err
+		return 0, err
 	}
 	var s setupState
 	if err := json.Unmarshal(p.Payload, &s); err != nil {
-		return shop.ID, 0, err
+		return 0, err
 	}
-	return shop.ID, len(s.Held), nil
+	return len(s.Held), nil
 }
 
 // helperJoined tells the owner, on WhatsApp and in the shop's chat. The helper has joined already,

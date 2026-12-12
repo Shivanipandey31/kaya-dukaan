@@ -390,7 +390,9 @@ func (a *Agent) respond(ctx context.Context, shop *store.Shop, in Input) (*Reply
 	for _, d := range data.distributors {
 		pc.Distributors = append(pc.Distributors, d.Name)
 	}
-	pc.Shops, pc.ShopID = shopCands(in.Shops), shop.ID
+	if len(in.Shops) > 1 {
+		pc.Shops, pc.ShopID = shopCands(in.Shops), shop.ID
+	}
 	if last, err := a.Store.LastTurn(ctx, shop.ID, 10*time.Minute, memberID(in.Member)); err == nil && last != nil {
 		pc.PrevIntent, pc.PrevProduct, pc.PrevCustomer, pc.PrevReply = last.Intent, last.Product, last.Customer, last.Reply
 	}
@@ -1544,6 +1546,11 @@ func (t *turn) askedShop(ctx context.Context, s setupState, q string, switched b
 		return sayRich(rIntro.then(rPitch).then(rAskShop), t.lang).with("welcome", nil), nil
 	default:
 		return t.askAgain(rShopHint, rAskShop, switched, s, true), nil
+	}
+	for _, m := range t.in.Shops {
+		if m.Shop.ID != t.shop.ID && strings.EqualFold(strings.Join(strings.Fields(m.Shop.Name), " "), strings.Join(strings.Fields(name), " ")) {
+			return t.say(lShopNameTaken.fl(same(m.Shop.Name))).with("ask", nil), nil
+		}
 	}
 	if err := t.a.Store.SetShopName(ctx, t.shop.ID, name); err != nil {
 		return nil, err
