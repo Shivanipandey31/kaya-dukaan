@@ -130,3 +130,12 @@ ALTER TABLE shops ADD COLUMN IF NOT EXISTS paid_until TIMESTAMPTZ;
 ALTER TABLE shops ADD COLUMN IF NOT EXISTS plan TEXT NOT NULL DEFAULT 'trial';
 ALTER TABLE shops ADD COLUMN IF NOT EXISTS admin_paused BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE shops ADD COLUMN IF NOT EXISTS due_warned_at TIMESTAMPTZ;
+
+CREATE INDEX IF NOT EXISTS customers_shop ON customers (shop_id);
+CREATE INDEX IF NOT EXISTS products_shop ON products (shop_id);
+CREATE INDEX IF NOT EXISTS distributors_shop ON distributors (shop_id);
+CREATE INDEX IF NOT EXISTS orders_shop ON orders (shop_id);
+CREATE INDEX IF NOT EXISTS reminders_shop ON reminders (shop_id);
+CREATE INDEX IF NOT EXISTS actions_shop ON actions (shop_id);
+CREATE INDEX IF NOT EXISTS audio_shop ON audio (shop_id);
+CREATE INDEX IF NOT EXISTS stock_moves_shop ON stock_moves (shop_id);
