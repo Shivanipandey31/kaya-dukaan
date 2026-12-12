@@ -80,7 +80,7 @@ Every day at 9 pm IST (set by `SUMMARY_TIME`, which the first-entry message also
 - **Nothing goes to another person without a spoken yes.** Orders and payment reminders always wait for "haan".
 - **Every entry keeps its source.** The transcript and the original voice note are stored with the entry and can be played back from the ledger, so a "kitna baaki hai" dispute can be settled.
 - **Undo, pause and status by voice.** "Galat hai, hata do" removes the last entry or order within 10 minutes. "Ruk jao" pauses Kaya until "Chalu karo".
-- **Onboarding by voice in about 30 seconds.** Kaya asks one thing at a time: the shop's name, then what to call the owner ("Sharma ji", or "skip"). The language comes from the first message, and "English mein baat karo" switches it. The first entry gets a ✅, a small khata card and a short list of what else to say. If the very first message is already an entry ("Ramesh ne 200 liya"), Kaya keeps it, asks the shop's name first, and writes it once setup is done. No sign-up form.
+- **Onboarding by voice in about 30 seconds.** Kaya asks one thing at a time: the shop's name, then what to call the owner ("Sharma ji", or "skip"); both can come in one message ("Shree Ganesh Kirana, main Sharma"). A question or a "haan" is never taken as a name, and "naam galat hai" goes back a step. The language comes from the first message, and only an explicit "English mein baat karo" switches it, so "Punjabi Dhaba" stays a name. The first entry opens the first customer's khata straight away and gets a ✅, a small khata card and a short list of what else to say. Entries said before setup is done ("Ramesh ne 200 liya") are kept, read back, and written once it is. Progress is saved on the shop, so a long pause does not restart setup. No sign-up form.
 
 ## 🧭 How it works
 
@@ -213,7 +213,7 @@ All optional. See [.env.example](.env.example).
 | `WHATSAPP_OWNER_PHONE` | not set | Owner number that maps to the demo shop |
 | `DEMO_DISTRIBUTOR_PHONE` | not set | Real number that receives Gupta Traders' orders |
 | `DEMO_CUSTOMER_PHONE` | not set | Real number that receives payment reminders |
-| `SUMMARY_TIME` | `21:00` | Daily spoken summary, IST. The first-entry message tells the owner this time |
+| `SUMMARY_TIME` | `21:00` | Daily spoken summary, IST (`9:00` works too). The first-entry message tells the owner this time |
 
 ## 🗂️ Project layout
 
