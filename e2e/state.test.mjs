@@ -112,7 +112,7 @@ test("an older khata load that answers last never replaces the shop on screen", 
   await page.evaluate((id) => switchShop(id), other);
   await sleep(2000);
   assert.equal(await page.evaluate(() => S.data.shop.id), other);
-  assert.equal(await page.$eval("#shopName", (e) => e.textContent), "New shop");
+  assert.equal(await page.$eval("#shopName", (e) => e.textContent), "नई दुकान");
   await page.close();
 });
 

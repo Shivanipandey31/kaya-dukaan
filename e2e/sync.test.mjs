@@ -171,10 +171,10 @@ test("the WhatsApp tab matches the server's link status", async () => {
   await page.click('[data-tab="whatsapp"]');
   const st = cfg.whatsapp.status?.state;
   if (!cfg.whatsapp.enabled) {
-    await page.waitForFunction(() => document.querySelector("#waCard").textContent.includes("WhatsApp is off"), { timeout: WAIT });
+    await page.waitForFunction(() => document.querySelector("#waCard").textContent.includes("अभी WhatsApp बंद है"), { timeout: WAIT });
     assert.equal(await page.$eval("#waBanner", (b) => b.hidden), true);
   } else if (st === "connected") {
-    await page.waitForFunction(() => document.querySelector("#waCard").textContent.includes("Linked to"), { timeout: WAIT });
+    await page.waitForFunction(() => document.querySelector("#waCard").textContent.includes("जुड़ा है: +"), { timeout: WAIT });
     assert.equal(await page.$eval("#waBanner", (b) => b.hidden), true);
   } else {
     await page.waitForFunction(() => document.querySelector("#waCard img[alt*='QR'], #waRepair"), { timeout: WAIT });
@@ -670,7 +670,7 @@ for (const [w, h] of [[390, 844], [1440, 900]]) {
     assert.equal(seen.borderColor, seen.control);
     assert.equal(seen.color, seen.ink);
     assert.notEqual(seen.background, seen.kayaBackground, "the contact's bubble looks like Kaya's");
-    assert.match(seen.meta, /Ramesh Yadav \(customer\)/);
+    assert.match(seen.meta, /Ramesh Yadav \(ग्राहक\)/);
     assert.equal(seen.speak, 0, "a contact's message has no 'hear it again' button");
     await page.close();
   });
