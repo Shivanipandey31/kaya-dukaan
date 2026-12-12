@@ -206,6 +206,21 @@ func TestAdminPageIsServedWithStrictHeaders(t *testing.T) {
 	}
 }
 
+func TestEscapedAdminPathsAreNotServedByTheShopFileServer(t *testing.T) {
+	for _, password := range []string{"", testPassword} {
+		r := newAdminRig(t, password, false)
+		for _, path := range []string{"/admin%2Fadmin.js", "/admin%2Fadmin.html", "/admin%2F", "/admin%2fadmin.css", "/admin/"} {
+			got := r.do("GET", path, "", nil)
+			if path == "/admin/" && password != "" {
+				continue
+			}
+			if got.status == http.StatusOK || strings.Contains(got.raw, "EventSource") || strings.Contains(got.raw, "admin.js") || strings.Contains(got.raw, "admin.css") {
+				t.Errorf("password %q: GET %s = %d %.80q", password, path, got.status, got.raw)
+			}
+		}
+	}
+}
+
 func TestAdminLoginAndLogout(t *testing.T) {
 	r := newAdminRig(t, testPassword, true)
 	bad := r.do("POST", "/api/admin/login", `{"password":"guess"}`, nil)
