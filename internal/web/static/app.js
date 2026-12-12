@@ -926,7 +926,7 @@ function bindUI() {
     const say = e.target.closest("[data-say]");
     if (say) return sendText(say.dataset.say, "tap");
     const au = e.target.closest("[data-audio]");
-    if (au) return playURL(`/api/audio/${au.dataset.audio}`);
+    if (au) return playURL(`/api/shops/${S.shopId}/audio/${au.dataset.audio}`);
     const sp = e.target.closest("[data-speak]");
     if (sp) {
       const m = S.data.messages.find((x) => String(x.id) === sp.dataset.speak);

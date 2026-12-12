@@ -158,6 +158,9 @@ func (a *Agent) Handle(ctx context.Context, shopID int64, in Input) (*Reply, err
 		}
 	}
 	r, err := a.respond(ctx, shop, in)
+	if errors.Is(err, store.ErrNotFound) {
+		r, err = say(lNotSure, replyLang(shop.Lang, in.Text)).with("unsure", nil), nil
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -705,7 +708,7 @@ func (t *turn) saveEntry(ctx context.Context, customerID int64, call, kind strin
 	r.Saved = true
 	return r.with("entry", map[string]any{
 		"entry_id": id, "customer": cust.Name, "call": call, "kind": kind, "amount": amount,
-		"balance": cust.Balance, "items": items, "said": said, "audio_id": audioID,
+		"balance": cust.Balance, "items": items, "said": said,
 	}, "Galat hai, hata do"), nil
 }
 
@@ -1006,6 +1009,9 @@ func (t *turn) placeOrders(ctx context.Context, orders []pendingOrder) (*Reply, 
 	byDist := map[int64][]pendingOrder{}
 	var distOrder []int64
 	for _, o := range orders {
+		if t.data.distributor(&o.DistributorID) == nil || t.product(o.ProductID) == nil {
+			return nil, store.ErrNotFound
+		}
 		if _, ok := byDist[o.DistributorID]; !ok {
 			distOrder = append(distOrder, o.DistributorID)
 		}
@@ -1036,7 +1042,7 @@ func (t *turn) placeOrders(ctx context.Context, orders []pendingOrder) (*Reply, 
 				return nil, err
 			}
 			if sent {
-				_ = t.a.Store.SetOrderStatus(ctx, id, "sent")
+				_ = t.a.Store.SetOrderStatus(ctx, t.shop.ID, id, "sent")
 			}
 			summary := fmt.Sprintf("Order: %d %s %s → %s", o.Qty, o.Unit, o.Product, dist.Name)
 			if err := t.a.Store.RecordAction(ctx, t.shop.ID, "order", summary, "orders", id); err != nil {
@@ -1129,6 +1135,9 @@ func (t *turn) remind(ctx context.Context) (*Reply, error) {
 }
 
 func (t *turn) askRemind(ctx context.Context, cust *store.Customer, call string) (*Reply, error) {
+	if cust == nil {
+		return nil, store.ErrNotFound
+	}
 	if cust.Balance <= 0 {
 		return t.say(lBalanceClear.f(call)).with("balance", nil), nil
 	}
@@ -1197,7 +1206,7 @@ func (t *turn) undo(ctx context.Context) (*Reply, error) {
 	l := lUndone.f(act.Summary)
 	// An order that already reached the distributor needs a cancel message, not just a khata change.
 	if act.RefTable == "orders" {
-		if o, err := t.a.Store.OrderInfo(ctx, act.RefID); err == nil && o.Status == "sent" {
+		if o, err := t.a.Store.OrderInfo(ctx, t.shop.ID, act.RefID); err == nil && o.Status == "sent" {
 			msg := fmt.Sprintf("Namaste %s ji, %s ka pichla order cancel hai: %s, %d %s. Kripya na bhejein. Dhanyavaad!", o.Distributor, t.shop.Name, o.Product, o.Qty, o.Unit)
 			if t.a.Sender != nil && t.a.Sender.Connected() && o.Phone != "" && t.a.Sender.SendText(ctx, o.Phone, msg) == nil {
 				l = l.join(lCancelSent.f(o.Distributor))
@@ -1227,7 +1236,11 @@ func (a *Agent) FlushReminders(ctx context.Context) (int, error) {
 			a.Log.Warn("queued reminder failed", "err", err)
 			continue
 		}
-		if err := a.Store.SetReminderStatus(ctx, q.ID, "sent"); err != nil {
+		err := a.Store.SetReminderStatus(ctx, q.ShopID, q.ID, "sent")
+		if errors.Is(err, store.ErrNotFound) {
+			continue
+		}
+		if err != nil {
 			return sent, err
 		}
 		sent++

@@ -29,7 +29,7 @@ func (r *rig) pause() {
 		`UPDATE messages SET created_at = created_at - interval '20 minutes' WHERE shop_id = $1`,
 		`UPDATE pending SET created_at = created_at - interval '20 minutes' WHERE shop_id = $1`,
 	} {
-		if _, err := r.db.Exec(ctx, q, r.shop); err != nil {
+		if _, err := r.pool.Exec(ctx, q, r.shop); err != nil {
 			r.t.Fatal(err)
 		}
 	}
