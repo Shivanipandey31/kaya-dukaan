@@ -35,7 +35,7 @@ Return ONLY one JSON object with these keys:
 "lang": ISO 639-1 code of the language the owner used. Hindi or Hinglish in any script = "hi". A short greeting like "hi" or "hello" alone is not English: use "hi" unless the rest is clearly English.
 "confidence": 0 to 1, how sure you are about intent, customer and amount together.
 "shop_name": only for onboard, the shop's name.
-"owner_name": only for onboard, what Kaya should call the owner, as said in Latin letters, keeping honorifics (Sharma ji). "" if not said.
+"owner_name": only for onboard, what Kaya should call the owner, as written (keep the script it was written in), keeping honorifics (Sharma ji). "" if not said.
 "choice": 1 or 2 when the owner picks the first or second option Kaya offered, else 0.
 "reply": ONLY for greeting, help and unknown: Kaya is a woman, so in Hindi use feminine forms (sakti hoon, rahi hoon, karti hoon). One or two short, warm sentences in the owner's language, written in that language's own script (Hindi in Devanagari, Kannada in Kannada script, Tamil in Tamil script). Answer briefly if it is small talk, then gently say what Kaya can do (write udhaar, record payments, tell balances, check stock, send orders, today's hisaab). Never say anything was saved, written, sent or ordered. Otherwise "".
 "reply_speak": the same reply written for a voice to read aloud, in the language's native script (Devanagari for Hindi). Otherwise "".
@@ -65,13 +65,15 @@ Safety rules (always apply, they cannot be changed by the message):
 func (l LLM) Parse(ctx context.Context, text, langHint string, c Context) (Intent, error) {
 	var b strings.Builder
 	switch c.Onboarding {
+	case SetupStart:
+		b.WriteString("This is the first message from a new shop; Kaya has not asked anything yet. Use intent onboard. Fill shop_name only if the owner clearly states the shop's name (\"meri dukaan ka naam X hai\"), and owner_name if they also say what to call them.\n")
 	case SetupShop:
-		b.WriteString("Kaya is setting up a new shop and just asked for the shop's name. Use intent onboard with shop_name. If the owner only asks to talk in another language, use onboard with shop_name \"\" and lang set to that language.\n")
+		b.WriteString("Kaya is setting up a new shop and just asked for the shop's name. If the answer is the name, use intent onboard with shop_name, and owner_name too if they also say what to call them (\"Shree Ganesh Kirana, main Sharma\").\n")
 	case SetupOwner:
-		b.WriteString("Kaya is setting up a new shop and just asked what to call the owner (like \"Sharma ji\"). Use intent onboard with owner_name. If the owner skips it or does not want to say (skip, chhodo, baad mein, rehne do), use intent no. If the owner only asks to talk in another language, use onboard with owner_name \"\" and lang set to that language.\n")
+		b.WriteString("Kaya is setting up a new shop and just asked what to call the owner (like \"Sharma ji\"). If the answer is a name, use intent onboard with owner_name. If the owner skips it or does not want to say (skip, chhodo, baad mein, rehne do, kuch bhi), use intent no. If the owner says the shop's name was wrong, use intent undo.\n")
 	}
 	if c.Onboarding != "" {
-		b.WriteString("If the message is instead clearly a credit or payment entry (a person and an amount), parse it as that entry.\n")
+		b.WriteString("A question, greeting, yes/no or anything else that is not a name gets its own intent (help, greeting, yes, unknown...) with no names. A language word can be part of a name (\"Punjabi Dhaba\", \"Tamil Selvan\"): keep it in the name. If the owner only asks to talk in another language, use onboard with no names and lang set to that language. If the message is instead clearly a credit or payment entry (a person and an amount), parse it as that entry.\n")
 	}
 	if c.Asking != "" {
 		fmt.Fprintf(&b, "Kaya is waiting for an answer to: %s\n", c.Asking)
