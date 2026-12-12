@@ -52,13 +52,15 @@ function toast(msg, ms = 3800) {
   toast.t = setTimeout(() => (t.hidden = true), ms);
 }
 
+// Older browsers (iOS before 14) have no Intl.RelativeTimeFormat, so those get plain lines from T.
+const relFmt = {};
 function ago(ts) {
   const d = (Date.now() - new Date(ts).getTime()) / 1000;
   if (d < 60) return t("justNow");
-  const rel = new Intl.RelativeTimeFormat(S.lang, { numeric: "auto" });
-  if (d < 3600) return rel.format(-Math.floor(d / 60), "minute");
-  if (d < 86400) return rel.format(-Math.floor(d / 3600), "hour");
-  return rel.format(-Math.floor(d / 86400), "day");
+  const [n, unit] = d < 3600 ? [Math.floor(d / 60), "minute"] : d < 86400 ? [Math.floor(d / 3600), "hour"] : [Math.floor(d / 86400), "day"];
+  if (!window.Intl || !Intl.RelativeTimeFormat) return unit === "day" && n === 1 ? t("yesterday") : t({ minute: "minAgo", hour: "hoursAgo", day: "daysAgo" }[unit], n);
+  if (!relFmt[S.lang]) relFmt[S.lang] = new Intl.RelativeTimeFormat(S.lang, { numeric: "auto" });
+  return relFmt[S.lang].format(-n, unit);
 }
 const shortDate = (ts) => new Date(ts).toLocaleDateString(S.lang, { day: "numeric", month: "short" });
 const clock = (ts) => new Date(ts).toLocaleTimeString(S.lang, { hour: "numeric", minute: "2-digit" });
@@ -76,6 +78,7 @@ const T = {
     more: "और", mSummary: "आज का हिसाब सुनिए", mNew: "नई दुकान (शुरू से सेट करके देखिए)", mReset: "डेमो दुकान पहले जैसी करें", mSignin: "WhatsApp से लॉगिन करें", mDevices: "लॉगिन वाले फ़ोन", mLogout: "लॉग आउट",
     resetAsk: "डेमो दुकान का खाता पहले जैसा कर दें?", newShopMade: "नई दुकान बन गई। सेट करने के लिए “नमस्ते” बोलिए।",
     devApp: "काया ऐप", devBrowser: "ब्राउज़र", devThis: "यही वाला", devHelper: "हेल्पर", devAppKind: "ऐप", devWeb: "वेबसाइट", lastUsed: "आखिरी बार {n}", devSignOut: "लॉग आउट", devNone: "कोई फ़ोन लॉगिन नहीं है।", devEnded: "उस फ़ोन से लॉग आउट हो गया।", close: "बंद करें", justNow: "अभी",
+    minAgo: "{n} मिनट पहले", hoursAgo: "{n} घंटे पहले", yesterday: "कल", daysAgo: "{n} दिन पहले",
     shop: "दुकान", demo: "डेमो", newShop: "नई दुकान", shopUnset: "नई दुकान (सेट नहीं हुई)", notSetUp: "अभी सेट नहीं हुई। शुरू करने के लिए “नमस्ते” बोलिए।", paused: "रुकी हुई है। फिर चलाने के लिए “चालू करो” बोलिए।",
     fullVoice: "पूरी आवाज़", noKey: "बिना key के", waLinked: "WhatsApp जुड़ा है", waNotLinked: "WhatsApp नहीं जुड़ा", lSpeech: "सुनना", lUnderstand: "समझना", lVoice: "जवाब की आवाज़",
     vBrowserSpeech: "ब्राउज़र से", vChecks: "Groq LLM + जाँच", vParser: "काया का अपना", vBrowserVoice: "ब्राउज़र की आवाज़", vOff: "बंद", vLinked: "जुड़ा है", vWaiting: "जोड़ने का इंतज़ार", vConnecting: "जुड़ रहा है",
@@ -105,6 +108,7 @@ const T = {
     more: "More", mSummary: "Play today's summary", mNew: "New shop (try onboarding)", mReset: "Reset demo shop", mSignin: "Sign in with WhatsApp", mDevices: "Signed-in devices", mLogout: "Log out",
     resetAsk: "Reset the demo shop to its starting khata?", newShopMade: "New shop created. Say “namaste” to set it up.",
     devApp: "Kaya app", devBrowser: "Browser", devThis: "this one", devHelper: "Helper", devAppKind: "App", devWeb: "Website", lastUsed: "last used {n}", devSignOut: "Sign out", devNone: "No devices signed in.", devEnded: "Signed out of that device.", close: "Close", justNow: "just now",
+    minAgo: "{n} min ago", hoursAgo: "{n} h ago", yesterday: "yesterday", daysAgo: "{n} days ago",
     shop: "Shop", demo: "demo", newShop: "New shop", shopUnset: "New shop (not set up)", notSetUp: "Not set up yet. Say “namaste” to begin.", paused: "Paused. Say “chalu karo” to resume.",
     fullVoice: "Full voice", noKey: "No-key mode", waLinked: "WhatsApp linked", waNotLinked: "WhatsApp not linked", lSpeech: "Speech", lUnderstand: "Understanding", lVoice: "Reply voice",
     vBrowserSpeech: "Browser speech", vChecks: "Groq LLM + checks", vParser: "Built-in parser", vBrowserVoice: "Browser voice", vOff: "Off", vLinked: "Linked", vWaiting: "Waiting to link", vConnecting: "Connecting",
@@ -134,6 +138,7 @@ const T = {
     more: "ಇನ್ನಷ್ಟು", mSummary: "ಇವತ್ತಿನ ಲೆಕ್ಕ ಕೇಳಿ", mNew: "ಹೊಸ ಅಂಗಡಿ (ಮೊದಲಿಂದ ಹೊಂದಿಸಿ ನೋಡಿ)", mReset: "ಡೆಮೊ ಅಂಗಡಿಯನ್ನು ಮೊದಲಿನಂತೆ ಮಾಡಿ", mSignin: "WhatsApp ಮೂಲಕ ಲಾಗಿನ್ ಆಗಿ", mDevices: "ಲಾಗಿನ್ ಆಗಿರುವ ಫೋನ್\u200cಗಳು", mLogout: "ಲಾಗ್ ಔಟ್",
     resetAsk: "ಡೆಮೊ ಅಂಗಡಿಯ ಖಾತೆಯನ್ನು ಮೊದಲಿನಂತೆ ಮಾಡಬೇಕೆ?", newShopMade: "ಹೊಸ ಅಂಗಡಿ ಆಯಿತು. ಹೊಂದಿಸಲು “ನಮಸ್ತೆ” ಹೇಳಿ.",
     devApp: "ಕಾಯಾ ಆ್ಯಪ್", devBrowser: "ಬ್ರೌಸರ್", devThis: "ಇದೇ", devHelper: "ಸಹಾಯಕ", devAppKind: "ಆ್ಯಪ್", devWeb: "ವೆಬ್\u200cಸೈಟ್", lastUsed: "ಕೊನೆಯ ಬಳಕೆ {n}", devSignOut: "ಲಾಗ್ ಔಟ್", devNone: "ಯಾವ ಫೋನ್ ಕೂಡ ಲಾಗಿನ್ ಆಗಿಲ್ಲ.", devEnded: "ಆ ಫೋನ್\u200cನಿಂದ ಲಾಗ್ ಔಟ್ ಆಯಿತು.", close: "ಮುಚ್ಚಿ", justNow: "ಈಗಷ್ಟೇ",
+    minAgo: "{n} ನಿಮಿಷಗಳ ಹಿಂದೆ", hoursAgo: "{n} ಗಂಟೆಗಳ ಹಿಂದೆ", yesterday: "ನಿನ್ನೆ", daysAgo: "{n} ದಿನಗಳ ಹಿಂದೆ",
     shop: "ಅಂಗಡಿ", demo: "ಡೆಮೊ", newShop: "ಹೊಸ ಅಂಗಡಿ", shopUnset: "ಹೊಸ ಅಂಗಡಿ (ಹೊಂದಿಸಿಲ್ಲ)", notSetUp: "ಇನ್ನೂ ಹೊಂದಿಸಿಲ್ಲ. ಶುರು ಮಾಡಲು “ನಮಸ್ತೆ” ಹೇಳಿ.", paused: "ನಿಲ್ಲಿಸಲಾಗಿದೆ. ಮತ್ತೆ ಶುರು ಮಾಡಲು “chalu karo” ಹೇಳಿ.",
     fullVoice: "ಪೂರ್ಣ ಧ್ವನಿ", noKey: "ಕೀ ಇಲ್ಲದೆ", waLinked: "WhatsApp ಜೋಡಣೆ ಆಗಿದೆ", waNotLinked: "WhatsApp ಜೋಡಣೆ ಆಗಿಲ್ಲ", lSpeech: "ಕೇಳುವುದು", lUnderstand: "ಅರ್ಥ ಮಾಡುವುದು", lVoice: "ಉತ್ತರದ ಧ್ವನಿ",
     vBrowserSpeech: "ಬ್ರೌಸರ್\u200cನಿಂದ", vChecks: "Groq LLM + ಪರಿಶೀಲನೆ", vParser: "ಕಾಯಾದ ಸ್ವಂತ", vBrowserVoice: "ಬ್ರೌಸರ್ ಧ್ವನಿ", vOff: "ಆಫ್", vLinked: "ಜೋಡಣೆ ಆಗಿದೆ", vWaiting: "ಜೋಡಣೆಗೆ ಕಾಯುತ್ತಿದೆ", vConnecting: "ಸಂಪರ್ಕವಾಗುತ್ತಿದೆ",
@@ -164,6 +169,7 @@ const T = {
     more: "மேலும்", mSummary: "இன்றைய கணக்கைக் கேளுங்கள்", mNew: "புதிய கடை (முதலிலிருந்து அமைத்துப் பாருங்கள்)", mReset: "டெமோ கடையை முதல் நிலைக்கு மாற்று", mSignin: "WhatsApp மூலம் உள்நுழையுங்கள்", mDevices: "உள்நுழைந்த போன்கள்", mLogout: "வெளியேறு",
     resetAsk: "டெமோ கடையின் கணக்கை முதல் நிலைக்கு மாற்றவா?", newShopMade: "புதிய கடை தயார். அமைக்க “நமஸ்தே” என்று சொல்லுங்கள்.",
     devApp: "காயா ஆப்", devBrowser: "பிரவுசர்", devThis: "இதுதான்", devHelper: "உதவியாளர்", devAppKind: "ஆப்", devWeb: "வெப்சைட்", lastUsed: "கடைசியாக {n}", devSignOut: "வெளியேற்று", devNone: "எந்த போனும் உள்நுழையவில்லை.", devEnded: "அந்த போனிலிருந்து வெளியேற்றப்பட்டது.", close: "மூடு", justNow: "இப்போதுதான்",
+    minAgo: "{n} நிமிடங்களுக்கு முன்", hoursAgo: "{n} மணிநேரம் முன்", yesterday: "நேற்று", daysAgo: "{n} நாட்களுக்கு முன்",
     shop: "கடை", demo: "டெமோ", newShop: "புதிய கடை", shopUnset: "புதிய கடை (அமைக்கவில்லை)", notSetUp: "இன்னும் அமைக்கவில்லை. தொடங்க “நமஸ்தே” என்று சொல்லுங்கள்.", paused: "நிறுத்தி வைக்கப்பட்டுள்ளது. மீண்டும் தொடங்க “chalu karo” என்று சொல்லுங்கள்.",
     fullVoice: "முழு குரல்", noKey: "கீ இல்லாமல்", waLinked: "WhatsApp இணைந்தது", waNotLinked: "WhatsApp இணைக்கவில்லை", lSpeech: "கேட்பது", lUnderstand: "புரிந்துகொள்வது", lVoice: "பதில் குரல்",
     vBrowserSpeech: "பிரவுசர் மூலம்", vChecks: "Groq LLM + சரிபார்ப்பு", vParser: "காயாவின் சொந்தம்", vBrowserVoice: "பிரவுசர் குரல்", vOff: "ஆஃப்", vLinked: "இணைந்தது", vWaiting: "இணைக்கக் காத்திருக்கிறது", vConnecting: "இணைகிறது",
