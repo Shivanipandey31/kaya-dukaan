@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">Kaya Dukaan</string>
-    <string name="splash_tagline">Say it, it\'s in the khata</string>
+    <string name="splash_tagline">You speak.\nKaya writes.</string>
     <string name="splash_skip">Tap to skip</string>
 
     <string name="lang_title">Choose your language</string>

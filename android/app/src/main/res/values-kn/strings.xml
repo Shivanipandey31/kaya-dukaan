@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="splash_tagline">ನೀವು ಹೇಳಿ, ಕಾಯಾ ಬರೆಯುತ್ತಾಳೆ</string>
+    <string name="splash_tagline">ನೀವು ಹೇಳಿ,\nಕಾಯಾ ಬರೆಯುತ್ತಾಳೆ.</string>
     <string name="splash_skip">ಬಿಡಲು ಒತ್ತಿ</string>
 
     <string name="lang_title">ನಿಮ್ಮ ಭಾಷೆಯನ್ನು ಆರಿಸಿ</string>

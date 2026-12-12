@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="splash_tagline">बोलो, खाते में लिख गया</string>
+    <string name="splash_tagline">आप बोलिए,\nकाया लिखेगी।</string>
     <string name="splash_skip">छोड़ने के लिए टैप करें</string>
 
     <string name="lang_title">अपनी भाषा चुनें</string>

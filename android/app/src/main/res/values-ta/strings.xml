@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="splash_tagline">சொல்லுங்கள், காயா எழுதுவாள்</string>
+    <string name="splash_tagline">சொல்லுங்கள்,\nகாயா எழுதுவாள்.</string>
     <string name="splash_skip">தவிர்க்க அழுத்தவும்</string>
 
     <string name="lang_title">உங்கள் மொழியைத் தேர்ந்தெடுங்கள்</string>
