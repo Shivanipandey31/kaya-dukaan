@@ -2,12 +2,14 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/dhananjay6561/kaya-dukaan/internal/agent"
 	"github.com/dhananjay6561/kaya-dukaan/internal/mail"
@@ -180,8 +182,8 @@ func TestWrongAndUsedEmailCodes(t *testing.T) {
 	if resp, out := verify("12ab56"); resp.StatusCode != http.StatusBadRequest || out["error"] != "bad_code" || out["tries_left"] != nil {
 		t.Fatalf("not 6 digits: %d %v", resp.StatusCode, out)
 	}
-	for i := 1; i < emailCodeTries; i++ {
-		if resp, out := verify(wrong); resp.StatusCode != http.StatusBadRequest || out["error"] != "bad_code" || out["tries_left"] != float64(emailCodeTries-i) {
+	for i := 1; i < emailWrongPerAsker; i++ {
+		if resp, out := verify(wrong); resp.StatusCode != http.StatusBadRequest || out["error"] != "bad_code" || out["tries_left"] != float64(emailWrongPerAsker-i) {
 			t.Fatalf("wrong try %d: %d %v", i, resp.StatusCode, out)
 		}
 	}
@@ -196,8 +198,8 @@ func TestWrongAndUsedEmailCodes(t *testing.T) {
 	if resp, out := verify(code[:3] + " " + code[3:]); resp.StatusCode != http.StatusOK {
 		t.Fatalf("a new code, typed with a space: %d %v", resp.StatusCode, out)
 	}
-	if resp, out := verify(code); resp.StatusCode != http.StatusBadRequest || out["error"] != "expired" {
-		t.Fatalf("a used code: %d %v", resp.StatusCode, out)
+	if resp, out := verify(code); resp.StatusCode == http.StatusOK {
+		t.Fatalf("a used code signed in again: %v", out)
 	}
 	for _, body := range []string{`{"email":"ramesh","code":"123456","client":"app"}`, `{"email":"ramesh@example.com","code":"123456","client":"tv"}`, `not json`} {
 		if resp, _ := call(t, "POST", url+"/api/auth/email/verify", body, "", nil, ""); resp.StatusCode != http.StatusBadRequest {
@@ -216,8 +218,8 @@ func TestEmailCodesPerClientAreLimited(t *testing.T) {
 	if resp, out := call(t, "POST", url+"/api/auth/email/start", `{"email":"one.more@example.com"}`, "", nil, ""); resp.StatusCode != http.StatusTooManyRequests || out["error"] != "too_many" {
 		t.Fatalf("past the client's limit: %d %v", resp.StatusCode, out)
 	}
-	for range emailTriesPerClient {
-		call(t, "POST", url+"/api/auth/email/verify", `{"email":"shop1@example.com","code":"000000","client":"app"}`, "", nil, "")
+	for i := range emailTriesPerClient {
+		call(t, "POST", url+"/api/auth/email/verify", fmt.Sprintf(`{"email":"shop%d@example.com","code":"000000","client":"app"}`, i%emailStartsPerClient), "", nil, "")
 	}
 	if resp, out := call(t, "POST", url+"/api/auth/email/verify", `{"email":"shop2@example.com","code":"000000","client":"app"}`, "", nil, ""); resp.StatusCode != http.StatusTooManyRequests || out["error"] != "too_many" {
 		t.Fatalf("past the client's tries: %d %v", resp.StatusCode, out)
@@ -227,7 +229,7 @@ func TestEmailCodesPerClientAreLimited(t *testing.T) {
 func TestAnUnsentEmailCodeIsForgotten(t *testing.T) {
 	_, url, _, fm := emailServer(t)
 	fm.err = errors.New("535 bad login")
-	for range emailCodesPerHour {
+	for range emailCodesPerAsker {
 		if resp, out := call(t, "POST", url+"/api/auth/email/start", `{"email":"ramesh@example.com"}`, "", nil, ""); resp.StatusCode != http.StatusBadGateway || out["error"] != "mail_failed" || strings.Contains(fmt.Sprint(out), "535") {
 			t.Fatalf("a failed send: %d %v", resp.StatusCode, out)
 		}
@@ -349,5 +351,68 @@ func TestAddingAnEmailByCookieMustComeFromKayasOwnPage(t *testing.T) {
 	}
 	if resp, out := call(t, "POST", url+"/api/auth/email/add", `{"email":"ramesh@example.com"}`, "", cookie, url); resp.StatusCode != http.StatusOK || fm.count() != 1 {
 		t.Fatalf("add from Kaya's own page: %d %v", resp.StatusCode, out)
+	}
+}
+
+// callFrom is call for a client at addr, behind a proxy the server trusts.
+func callFrom(t *testing.T, url, body, addr string) (*http.Response, map[string]any) {
+	t.Helper()
+	req, _ := http.NewRequest("POST", url, strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Forwarded-For", addr)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var out map[string]any
+	_ = json.NewDecoder(resp.Body).Decode(&out)
+	return resp, out
+}
+
+func TestAStrangerCannotLockAnOwnerOutOfTheirEmail(t *testing.T) {
+	s, url, _, fm := emailServer(t)
+	s.TrustProxy, _ = ParseTrustProxy("loopback")
+	const owner, stranger = "198.51.100.7", "203.0.113.5"
+	start := `{"email":"ramesh@example.com"}`
+	if resp, out := callFrom(t, url+"/api/auth/email/start", start, owner); resp.StatusCode != http.StatusOK {
+		t.Fatalf("the owner's code: %d %v", resp.StatusCode, out)
+	}
+	code := fm.code(t, "ramesh@example.com")
+	for i := range emailCodesPerAsker {
+		if resp, out := callFrom(t, url+"/api/auth/email/start", start, stranger); resp.StatusCode != http.StatusOK {
+			t.Fatalf("the stranger's code %d: %d %v", i+1, resp.StatusCode, out)
+		}
+	}
+	if resp, out := callFrom(t, url+"/api/auth/email/start", start, stranger); resp.StatusCode != http.StatusTooManyRequests || out["error"] != "too_many" {
+		t.Fatalf("the stranger past their codes: %d %v", resp.StatusCode, out)
+	}
+	wrong := "000000"
+	for wrong == code || wrong == fm.code(t, "ramesh@example.com") {
+		wrong = "111111"
+	}
+	for range emailWrongPerAsker + 2 {
+		callFrom(t, url+"/api/auth/email/verify", `{"email":"ramesh@example.com","code":"`+wrong+`","client":"app"}`, stranger)
+	}
+	if resp, out := callFrom(t, url+"/api/auth/email/start", `{"email":"ramesh@example.com"}`, "192.0.2.9"); resp.StatusCode != http.StatusOK {
+		t.Fatalf("someone else asking for a code: %d %v", resp.StatusCode, out)
+	}
+	if resp, out := callFrom(t, url+"/api/auth/email/verify", `{"email":"ramesh@example.com","code":"`+code+`","client":"app"}`, owner); resp.StatusCode != http.StatusOK {
+		t.Fatalf("the owner's first code after the stranger's tries: %d %v", resp.StatusCode, out)
+	}
+}
+
+func TestRightEmailCodesDoNotCountAsTries(t *testing.T) {
+	s, url, _, fm := emailServer(t)
+	now := time.Now()
+	for range emailTriesPerClient - 1 {
+		s.emailTries.takeUpTo("loopback", now, emailTriesPerClient)
+	}
+	for i := range 2 {
+		email := fmt.Sprintf("shop%d@example.com", i)
+		call(t, "POST", url+"/api/auth/email/start", `{"email":"`+email+`"}`, "", nil, "")
+		if resp, out := call(t, "POST", url+"/api/auth/email/verify", `{"email":"`+email+`","code":"`+fm.code(t, email)+`","client":"app"}`, "", nil, ""); resp.StatusCode != http.StatusOK {
+			t.Fatalf("right code %d with one failure left: %d %v", i+1, resp.StatusCode, out)
+		}
 	}
 }
