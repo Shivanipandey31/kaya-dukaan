@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"unicode"
@@ -37,4 +38,25 @@ func hasEmoji(s string) bool {
 		}
 	}
 	return false
+}
+
+type promptRecorder struct{ system *string }
+
+func (p promptRecorder) ChatJSON(_ context.Context, system, _ string) (string, error) {
+	*p.system = system
+	return `{"text":"ok"}`, nil
+}
+
+// Kannada and Tamil replies are translated from the chat text, so the translator is told to keep its layout.
+func TestTranslationKeepsTheChatLayout(t *testing.T) {
+	var system string
+	a := &Agent{Translate: promptRecorder{&system}}
+	if _, err := a.translate(context.Background(), "Your number is verified ✅\nYou're signed in 📱", "kn"); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"emoji", "line break", "link"} {
+		if !strings.Contains(system, want) {
+			t.Errorf("the translator is not asked to keep each %s: %q", want, system)
+		}
+	}
 }
