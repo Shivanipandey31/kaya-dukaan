@@ -623,8 +623,8 @@ The website at `/login.html` does all of this: the number, a **Send on WhatsApp*
 
 - **Sessions.** The first `verified` status for a token signs in once: the app gets `"session": "<token>"` to keep and send as `Authorization: Bearer <token>`; the website gets an HttpOnly `kd_session` cookie (`__Host-kd_session` over https, `SameSite=Lax`), and only when the request comes from Kaya's own page. A session lasts 60 days from its last use. Only a hash of the token is stored (see `sessions` above).
 - **Who is signed in.** `GET /api/me` gives `shop_id`, `member_id`, `role`, `session_id`, `shop_name`, `owner_name`, `lang` and `onboarded`, or `401 login`.
-- **Devices.** `GET /api/auth/sessions` lists the member's live sessions, the current one marked; `DELETE /api/auth/sessions/{id}` signs one out and `POST /api/auth/logout` signs out this one. The dashboard's menu has both. A changing request carried by the cookie must come from Kaya's own pages (`403 cross_site` otherwise); the app's bearer token needs no such check.
-- **Helpers.** Entries written from a helper's session say the helper wrote them, only the owner can remove a helper, and a removed helper's sessions stop at once.
+- **Devices.** `GET /api/auth/sessions` lists live sessions, the current one marked: the owner sees every device in the shop, helpers' included (`role` says whose), and a helper sees their own. `DELETE /api/auth/sessions/{id}` signs one out (the owner any in the shop, a helper only their own) and `POST /api/auth/logout` signs out this one. The website's cookie is sent again whenever the session is used, so it too lasts 60 days from the last use. The dashboard's menu has both. A changing request carried by the cookie must come from Kaya's own pages (`403 cross_site` otherwise); the app's bearer token needs no such check.
+- **Helpers.** Entries written from a helper's session say the helper wrote them. As on WhatsApp, only the owner can hear the daily summary (`POST /api/shops/{id}/summary`), list the helpers and remove one (`403 owner_only` for a helper), and a removed helper's sessions stop at once.
 
 With `WEB_LOGIN=required` the website and the app see only the shop they signed in to:
 
@@ -638,6 +638,8 @@ With `WEB_LOGIN=required` the website and the app see only the shop they signed 
 | `/api/whatsapp/qr.png`, `/repair`, `/pair-code` | open | the super admin only (`ADMIN_PASSWORD`), so no shop can link Kaya's number to their own phone |
 
 The dashboard sends a signed-out page to `/login.html`, hides New shop, the demo reset and the WhatsApp link tab, and shows **Signed-in devices** and **Log out** in its menu. For a live demo leave it `open`; for real shops set `WEB_LOGIN=required` together with `WHATSAPP_SIGNUP=code`.
+
+To link or re-link Kaya's own number with `WEB_LOGIN=required`, the super admin signs in at `/admin` and, in the same browser, opens `/api/whatsapp/qr.png`, then scans it from Kaya's phone (WhatsApp → Linked devices). The code changes every few seconds, so reload the image if it doesn't scan; an empty answer means Kaya is already linked. Shops only see whether Kaya's WhatsApp is linked, never its QR code.
 
 ## 👥 Owner and helpers
 
@@ -753,7 +755,7 @@ Setup notes:
 
 ### What this does not cover
 
-- **Who is asking.** The shopkeeper dashboard has no login yet (the [super admin page](#️-super-admin) has its own). The web API takes the shop id from the URL and `GET /api/shops` lists every shop, so anyone who can reach the dashboard can open any shop. Row-level security only stops a query that forgets its shop filter from reading or writing another shop.
+- **Who is asking.** With `WEB_LOGIN=open` (the default, for the demo) the web API takes the shop id from the URL and `GET /api/shops` lists every shop, so anyone who can reach the dashboard can open any shop. With `WEB_LOGIN=required` the website and the app sign in with WhatsApp and see only their own shop (see [Staying signed in](#staying-signed-in)); the [super admin page](#️-super-admin) has its own login. Row-level security only stops a query that forgets its shop filter from reading or writing another shop.
 - **SQL injection.** The app's login can leave the app role with `RESET ROLE`, so row-level security is no defence against injected SQL. Every query is parameterised.
 - **Links between shops.** A row can still point at another shop's customer or product by id. The store checks this on every write, and composite foreign keys will make Postgres check it too (a separate change).
 
