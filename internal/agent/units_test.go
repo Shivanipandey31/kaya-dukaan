@@ -188,6 +188,41 @@ func TestAPackSizeCanBeUndone(t *testing.T) {
 	}
 }
 
+func TestAFixedSizeIsNotNotedAndCannotUndoTheKhata(t *testing.T) {
+	r := newRig(t)
+	r.expect("Ramesh bhaiya ne 200 udhaar liya", "200")
+	before, _ := r.balanceOf("Ramesh Yadav")
+	rep := r.expect("parle ki 1 darjan mein 12 packet hote hain", "1 darjan में हमेशा 12 packet होते हैं, इसे याद रखने की ज़रूरत नहीं।")
+	if strings.Contains(rep.Text, "याद रख लिया") || len(rep.Options) != 0 {
+		t.Fatalf("a fixed size was answered as saved, with options %v: %q", rep.Options, rep.Text)
+	}
+	if _, packs := r.stockOf("Parle-G"); len(packs) != 1 || packs["dibba"] != 24 {
+		t.Fatalf("Parle-G's packs changed: %v", packs)
+	}
+	for _, o := range rep.Options {
+		r.say(o)
+	}
+	if after, _ := r.balanceOf("Ramesh Yadav"); after != before {
+		t.Fatalf("Ramesh's balance went from %d to %d", before, after)
+	}
+}
+
+func TestAPackAnswerAboutTheOtherUnitIsTurnedRound(t *testing.T) {
+	r := newRig(t)
+	r.expect("2 लीटर तेल बिका", "Sarson tel: 1 litre में कितने bottle होते हैं?")
+	r.expect("1 bottle 500 ml ki hoti hai", "याद रख लिया: 1 bottle में 500 ml।\nSarson tel की 2 litre घटा दी।")
+	if got, _ := r.stockOf("Sarson tel"); got != 32 {
+		t.Fatalf("Sarson tel stock %v, want 32 bottle (2 litre is 4 half-litre bottles)", got)
+	}
+}
+
+func TestATellingOfAFixedSizeAsksThePackQuestionAgain(t *testing.T) {
+	r := newRig(t)
+	r.expect("2 लीटर तेल बिका", "1 litre में कितने bottle")
+	r.expect("1 litre mein 1000 ml", "1 litre में हमेशा 1000 ml होते हैं, इसे याद रखने की ज़रूरत नहीं।\nSarson tel: 1 litre में कितने bottle होते हैं?")
+	r.expect("2", "याद रख लिया: 1 litre में 2 bottle।")
+}
+
 func TestAPackCanBeCorrectedBySayingItAgain(t *testing.T) {
 	r := newRig(t)
 	r.expect("cheeni ki 1 bori 25 kilo ki hoti hai", "याद रख लिया: 1 bori में 25 kilo।")

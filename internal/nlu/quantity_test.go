@@ -157,17 +157,26 @@ func TestAPlainPackAnswer(t *testing.T) {
 		"30 kila":            {30, "kilo"},
 		"1 बोरी में 30 किलो": {30, "kilo"},
 	} {
-		n, unit, ok := PackAnswer(text, "bori", dal)
-		if !ok || n != want.n || UnitOf(unit) != UnitOf(want.unit) {
-			t.Errorf("%q: %v %q %v, want %v %q", text, n, unit, ok, want.n, want.unit)
+		n, unit, per, ok := PackAnswer(text, "bori", dal)
+		if !ok || n != want.n || UnitOf(unit) != UnitOf(want.unit) || per != "" {
+			t.Errorf("%q: %v %q %q %v, want %v %q", text, n, unit, per, ok, want.n, want.unit)
 		}
 	}
 	for _, text := range []string{
 		"500 jama", "tel ki 1 peti 15 bottle ki hoti hai", "2 bori 100 kilo", "Ramesh 30", "30 aur 40", "", "haan", "cheeni ki bori 50 kilo",
+		"1 kilo 30", "1 kilo mein 30 kilo",
 	} {
-		if n, _, ok := PackAnswer(text, "bori", dal); ok {
+		if n, _, _, ok := PackAnswer(text, "bori", dal); ok {
 			t.Errorf("%q was taken as a pack answer: %v", text, n)
 		}
+	}
+}
+
+func TestAPackAnswerAboutTheOtherUnit(t *testing.T) {
+	tel := Candidate{Name: "Sarson tel", Aliases: []string{"tel"}}
+	n, unit, per, ok := PackAnswer("1 bottle 500 ml ki hoti hai", "litre", tel)
+	if !ok || n != 500 || UnitOf(unit) != "ml" || UnitOf(per) != "bottle" {
+		t.Errorf("asked about a litre, told 1 bottle is 500 ml: %v %q %q %v, want 500 ml per bottle", n, unit, per, ok)
 	}
 }
 

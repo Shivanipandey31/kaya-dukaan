@@ -1144,18 +1144,25 @@ func (t *turn) waitingMove(pe pendingEntry) (line, line) {
 // packAnswered saves the pack size the owner gave (n of unit in one Pack, PackOf when no unit was
 // said) and makes the stock move that was waiting for it. An answer that does not fit the product
 // asks again.
-func (t *turn) packAnswered(ctx context.Context, pe pendingEntry, n float64, unit, said string) (*Reply, error) {
+func (t *turn) packAnswered(ctx context.Context, pe pendingEntry, n float64, unit, per, said string) (*Reply, error) {
 	prod := t.product(pe.ProductID)
 	if prod == nil {
 		return t.say(lWhichProduct).with("ask", nil), nil
 	}
-	saved, ok, err := t.savePack(ctx, prod, pe.Pack, orUnit(unit, pe.PackOf), n)
+	big, small := pe.Pack, orUnit(unit, pe.PackOf)
+	if per != "" {
+		big = units.Say(per)
+	}
+	saved, ok, err := t.savePack(ctx, prod, big, small, n)
 	if err != nil {
 		return nil, err
 	}
 	if !ok {
 		if err := t.setPending(ctx, "ask_pack", pe); err != nil {
 			return nil, err
+		}
+		if _, fixedPair := units.Ratio(big, small, nil); fixedPair {
+			saved = saved.and(t.say(lAskPack.f(prod.Name, pe.Pack, pe.PackOf)).with("ask", nil))
 		}
 		return saved, nil
 	}
@@ -1168,12 +1175,12 @@ func (t *turn) packAnswered(ctx context.Context, pe pendingEntry, n float64, uni
 	return saved.and(r), nil
 }
 
-// savePack keeps "1 big holds n small" for prod, as an action undo can take back. A size that is
-// fixed anyway, like 1 kilo = 1000 gram, is said back and not saved. ok is false when the two units
-// do not fit the product, and the reply then says how to tell it.
+// savePack keeps "1 big holds n small" for prod, as an action undo can take back. ok is false, and
+// nothing is saved, when the size is fixed anyway (1 darjan = 12 packet, said back as always so) or
+// when the two units do not fit the product (the reply then says how to tell it).
 func (t *turn) savePack(ctx context.Context, prod *store.Product, big, small string, n float64) (r *Reply, ok bool, err error) {
 	if r, ok := units.Ratio(big, small, nil); ok {
-		return t.say(lPackSaved.fl(same(big), amt(r, small, nil))), true, nil
+		return t.say(lPackAlways.fl(same(big), amt(r, small, nil))), false, nil
 	}
 	packs, ok := units.Learn(big, small, n, prod.Unit, prod.Packs)
 	if !ok {
@@ -1203,8 +1210,8 @@ func (t *turn) setPack(ctx context.Context) (*Reply, error) {
 	if in.Pack == "" || in.Unit == "" || in.Qty <= 0 {
 		return t.say(lPackHow.f(prod.Name)).with("ask", nil), nil
 	}
-	r, ok, err := t.savePack(ctx, prod, units.Say(in.Pack), units.Say(in.Unit), in.Qty)
-	if err != nil || !ok {
+	r, saved, err := t.savePack(ctx, prod, units.Say(in.Pack), units.Say(in.Unit), in.Qty)
+	if err != nil || !saved {
 		return r, err
 	}
 	return r.with("stock", stockCard(prod, prod.Stock, 0), "Galat hai, hata do"), nil
@@ -2069,8 +2076,8 @@ func (t *turn) resolvePending(ctx context.Context, p *store.Pending) (*Reply, er
 		if err := clear(); err != nil {
 			return nil, err
 		}
-		if n, unit, ok := nlu.PackAnswer(t.text, pe.Pack, cand); ok {
-			return t.packAnswered(ctx, pe, n, unit, said)
+		if n, unit, per, ok := nlu.PackAnswer(t.text, pe.Pack, cand); ok {
+			return t.packAnswered(ctx, pe, n, unit, per, said)
 		}
 		r, err := t.dispatch(ctx)
 		if err != nil || r == nil {

@@ -571,9 +571,10 @@ var answerWords = set("ki ka ke hoti hota hote hai hain he mein me men main mai 
 
 // PackAnswer reads the answer to "1 <pack> mein kitne <unit>?": "30", "30 kilo", "50 kilo ki hoti
 // hai", "ek bori mein 50 kilo", "pachaas kilo ki ek bori". It returns how many are in one pack, and
-// the unit if one was said. A message with other words in it (another product, "jama", a name) or
-// with more than one amount is not an answer.
-func PackAnswer(text, pack string, product Candidate) (n float64, unit string, ok bool) {
+// the unit if one was said. An answer about one of another unit ("1 bottle 500 ml ki hoti hai",
+// asked about a litre) comes back with that unit as per: 1 per holds n unit. A message with other
+// words in it (another product, "jama", a name) or with more than one amount is not an answer.
+func PackAnswer(text, pack string, product Candidate) (n float64, unit, per string, ok bool) {
 	toks := Tokens(text)
 	names := map[string]bool{}
 	for _, s := range append([]string{product.Name}, product.Aliases...) {
@@ -590,7 +591,7 @@ func PackAnswer(text, pack string, product Candidate) (n float64, unit string, o
 	}
 	for i, w := range toks {
 		if c := Canon(w); !inNum[i] && !isUnit(w) && !answerWords[c] && !names[c] {
-			return 0, "", false
+			return 0, "", "", false
 		}
 	}
 	unitOf := func(x Number) string {
@@ -603,19 +604,23 @@ func PackAnswer(text, pack string, product Candidate) (n float64, unit string, o
 	for _, x := range nums {
 		if u := unitOf(x); u != "" && UnitOf(u) == UnitOf(pack) {
 			if x.Value != 1 {
-				return 0, "", false
+				return 0, "", "", false
 			}
 			continue
 		}
 		left = append(left, x)
 	}
 	if len(left) == 2 && left[0].Value == 1 && unitOf(left[0]) != "" {
-		left = left[1:]
+		per, left = unitOf(left[0]), left[1:]
 	}
 	if len(left) != 1 || left[0].Value <= 0 {
-		return 0, "", false
+		return 0, "", "", false
 	}
-	return left[0].Value, unitOf(left[0]), true
+	unit = unitOf(left[0])
+	if per != "" && (unit == "" || UnitOf(unit) == UnitOf(per)) {
+		return 0, "", "", false
+	}
+	return left[0].Value, unit, per, true
 }
 
 // notAName are answers to a setup question that are something else: a question, a yes or no, or
