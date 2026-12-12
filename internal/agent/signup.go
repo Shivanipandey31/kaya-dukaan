@@ -224,7 +224,8 @@ func (s *signups) waiting(phone, code string, now time.Time) (string, *signup) {
 // made for, so typing someone else's number never signs in to their shop. A number with no shop
 // gets a new one and starts setup here; a number that has one is signed in to it. handled is false
 // when the message is not this number's sign-up code, so a helper code or a 6-digit message from a
-// known owner goes on as usual even while a sign-up waits.
+// known owner goes on as usual even while a sign-up waits. r is nil when there is nothing to say,
+// as for the same code arriving twice.
 func (a *Agent) VerifySignup(ctx context.Context, phone, text string, shop *store.Shop, member *store.Member) (r *Reply, handled bool, err error) {
 	code, named := signupCode(text)
 	if code == "" {
@@ -275,7 +276,7 @@ func (a *Agent) VerifySignup(ctx context.Context, phone, text string, shop *stor
 	}
 	s.mu.Unlock()
 	if !claimed {
-		return nil, false, nil
+		return nil, true, nil
 	}
 	isNew := shop == nil
 	if isNew {

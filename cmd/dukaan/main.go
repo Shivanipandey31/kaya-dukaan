@@ -229,6 +229,9 @@ func handleWhatsApp(ctx context.Context, srv *web.Server, ag *agent.Agent, st *s
 			return nil, err
 		}
 		if handled {
+			if r == nil {
+				return nil, nil
+			}
 			return &wa.Outgoing{Text: r.Text}, nil
 		}
 		var from int64
