@@ -264,7 +264,8 @@ async function run(id, action) {
     const out = await api(`/api/admin/shops/${id}/${action}`, "POST");
     shops.set(out.shop.id, out.shop);
     const [status, , sub] = billingText(out.shop);
-    results.set(id, { kind: "ok", text: `Done: ${status}${sub ? ", " + sub : ""}` });
+    const done = `Done: ${status}${sub ? ", " + sub : ""}`;
+    results.set(id, out.audited ? { kind: "ok", text: done } : { kind: "bad", text: `${done}. Not written to the audit log.` });
   } catch (err) {
     if (err.status === 401) return;
     results.set(id, { kind: "bad", text: err.code === "demo_shop" ? "The demo shop is never billed." : `Not done: ${err.message}` });
