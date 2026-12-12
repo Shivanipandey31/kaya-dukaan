@@ -180,3 +180,29 @@ func TestStrangerIsToldOnceADay(t *testing.T) {
 		t.Fatalf("past the cap a stranger still got %+v", r)
 	}
 }
+
+func TestAVerifiedSignupGivesASessionOnce(t *testing.T) {
+	a := &Agent{}
+	now := time.Now()
+	st, err := a.StartSignup("9812345678", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, first := a.SignupSession(st.Token, now); got.Status != "waiting" || first {
+		t.Fatalf("waiting: %+v %v", got, first)
+	}
+	a.su.mu.Lock()
+	for _, su := range a.su.byToken {
+		su.doneAt, su.shopID, su.memberID, su.role = now, 7, 9, "owner"
+	}
+	a.su.mu.Unlock()
+	if got, first := a.SignupSession(st.Token, now); got.Status != "verified" || got.ShopID != 7 || !first {
+		t.Fatalf("first: %+v %v", got, first)
+	}
+	if got, first := a.SignupSession(st.Token, now); got.Status != "verified" || first {
+		t.Fatalf("second: %+v %v", got, first)
+	}
+	if _, first := a.SignupSession("nope", now); first {
+		t.Fatal("an unknown token gave a session")
+	}
+}
