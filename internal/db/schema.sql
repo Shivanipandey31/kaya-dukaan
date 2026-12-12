@@ -180,6 +180,37 @@ CREATE TABLE IF NOT EXISTS admin_audit (
     actor       TEXT NOT NULL DEFAULT ''
 );
 
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS reminders_off_at TIMESTAMPTZ;
+CREATE INDEX IF NOT EXISTS customers_phone_key ON customers ((ltrim(regexp_replace(phone, '[^0-9]', '', 'g'), '0')));
+CREATE INDEX IF NOT EXISTS distributors_phone_key ON distributors ((ltrim(regexp_replace(phone, '[^0-9]', '', 'g'), '0')));
+
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'messages'::regclass AND conname = 'messages_role_check'
+            AND pg_get_constraintdef(oid) NOT LIKE '%contact%') THEN
+        ALTER TABLE messages DROP CONSTRAINT messages_role_check;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'messages'::regclass AND conname = 'messages_role_check') THEN
+        ALTER TABLE messages ADD CONSTRAINT messages_role_check CHECK (role IN ('owner', 'kaya', 'contact'));
+    END IF;
+END $$;
+
+CREATE TABLE IF NOT EXISTS contact_state (
+    phone       TEXT NOT NULL,
+    key         TEXT NOT NULL,
+    value       JSONB NOT NULL DEFAULT '{}',
+    expires_at  TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (phone, key)
+);
+CREATE INDEX IF NOT EXISTS contact_state_phone_expires ON contact_state (phone, expires_at);
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS replied_at TIMESTAMPTZ;
+
+ALTER TABLE reminders ADD COLUMN IF NOT EXISTS sent_at TIMESTAMPTZ;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS sent_at TIMESTAMPTZ;
+UPDATE reminders SET sent_at = created_at WHERE status = 'sent' AND sent_at IS NULL;
+UPDATE orders SET sent_at = created_at WHERE status = 'sent' AND sent_at IS NULL;
+CREATE INDEX IF NOT EXISTS contact_state_expires ON contact_state (expires_at);
+
 CREATE TABLE IF NOT EXISTS sessions (
     id          BIGSERIAL PRIMARY KEY,
     shop_id     BIGINT NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
