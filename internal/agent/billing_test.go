@@ -275,6 +275,31 @@ func TestAdminPauseSuspendsAPaidShop(t *testing.T) {
 	r.expect("Kamla didi ne 300 ka udhaar liya", "नया खाता खोलूँ")
 }
 
+func TestLiftingAnAdminPauseExpiresTheRemindersItHeld(t *testing.T) {
+	r := newShopRig(t)
+	ctx := context.Background()
+	cust, err := r.st.CreateCustomer(ctx, r.shop, "Kamla Devi", []string{})
+	r.must(err)
+	r.must(r.st.SetCustomersPhone(ctx, r.shop, "919800000003"))
+	_, err = r.st.CreateReminder(ctx, r.shop, cust, 300, "Kamla ji, 300 baaki hai", "approved")
+	r.must(err)
+	r.sender.setConnected(true)
+	r.must(r.st.SetAdminPaused(ctx, r.shop, true))
+	if n, err := r.a.FlushReminders(ctx); err != nil || n != 0 {
+		t.Fatalf("flush while admin paused sent %d (%v)", n, err)
+	}
+	r.must(r.st.SetAdminPaused(ctx, r.shop, false))
+	if got := r.reminders(); len(got) != 1 || got[0].Status != "expired" {
+		t.Fatalf("reminders %+v, want the held one expired", got)
+	}
+	_, err = r.st.CreateReminder(ctx, r.shop, cust, 300, "Kamla ji, 300 baaki hai", "approved")
+	r.must(err)
+	r.must(r.st.SetAdminPaused(ctx, r.shop, false))
+	if n, err := r.a.FlushReminders(ctx); err != nil || n != 1 {
+		t.Fatalf("a shop that was not paused sent %d (%v), want its new reminder", n, err)
+	}
+}
+
 func TestMarkPaidExtendsFromTheEndOfPaidTime(t *testing.T) {
 	r := newShopRig(t)
 	ctx := context.Background()
