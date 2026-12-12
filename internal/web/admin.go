@@ -2,11 +2,11 @@ package web
 
 import (
 	"context"
-	"embed"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
+	"embed"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -26,11 +26,12 @@ import (
 var adminFiles embed.FS
 
 const (
-	adminCookie    = "kd_admin"
-	adminSession   = 12 * time.Hour
-	loginWindow    = 15 * time.Minute
-	loginFailLimit = 5
-	paidDays       = 30
+	adminCookie     = "kd_admin"
+	adminHostCookie = "__Host-kd_admin"
+	adminSession    = 12 * time.Hour
+	loginWindow     = 15 * time.Minute
+	loginFailLimit  = 5
+	paidDays        = 30
 )
 
 const adminOff = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -60,7 +61,6 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	s.adminSubs = map[chan string]bool{}
 	s.adminDirty = map[int64]bool{}
 	s.loginFails = map[string][]time.Time{}
-	s.loggedOut = map[string]time.Time{}
 	s.adminKick = make(chan struct{})
 
 	mux.HandleFunc("GET /admin", s.adminPage)
@@ -153,46 +153,72 @@ func (s *Server) admin(h http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-func (s *Server) adminMAC(exp, nonce string) string {
+func (s *Server) adminMAC(issued, nonce string) string {
 	pw := sha256.Sum256([]byte(s.AdminPassword))
 	mac := hmac.New(sha256.New, s.AdminKey)
-	fmt.Fprintf(mac, "kd-admin|%s|%s|%x", exp, nonce, pw)
+	fmt.Fprintf(mac, "kd-admin|%s|%s|%x", issued, nonce, pw)
 	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 }
 
-// adminToken reads a session cookie as exp.nonce.mac. Changing ADMIN_PASSWORD ends every session.
-func (s *Server) adminToken(r *http.Request) (nonce string, ok bool) {
-	c, err := r.Cookie(adminCookie)
-	if err != nil {
-		return "", false
-	}
-	parts := strings.Split(c.Value, ".")
-	if len(parts) != 3 {
-		return "", false
-	}
-	if !hmac.Equal([]byte(parts[2]), []byte(s.adminMAC(parts[0], parts[1]))) {
-		return "", false
-	}
-	exp, err := strconv.ParseInt(parts[0], 10, 64)
-	if err != nil || time.Now().Unix() >= exp {
-		return "", false
-	}
-	return parts[1], true
+func (s *Server) adminTokenFor(issued time.Time) string {
+	raw := make([]byte, 16)
+	_, _ = rand.Read(raw)
+	at, nonce := strconv.FormatInt(issued.UnixMilli(), 10), base64.RawURLEncoding.EncodeToString(raw)
+	return at + "." + nonce + "." + s.adminMAC(at, nonce)
 }
 
+// adminIssued reads a session cookie as issued.nonce.mac (issued in Unix milliseconds) and gives
+// when it was issued. Changing ADMIN_PASSWORD ends every session.
+func (s *Server) adminIssued(r *http.Request) (int64, bool) {
+	c, err := r.Cookie(adminHostCookie)
+	if err != nil {
+		if c, err = r.Cookie(adminCookie); err != nil {
+			return 0, false
+		}
+	}
+	parts := strings.Split(c.Value, ".")
+	if len(parts) != 3 || !hmac.Equal([]byte(parts[2]), []byte(s.adminMAC(parts[0], parts[1]))) {
+		return 0, false
+	}
+	issued, err := strconv.ParseInt(parts[0], 10, 64)
+	if err != nil || time.Now().UnixMilli() >= issued+adminSession.Milliseconds() {
+		return 0, false
+	}
+	return issued, true
+}
+
+// adminAuthed is a signed, unexpired session issued after the last logout. There is one admin, so a
+// logout ends every session; its time is kept in the audit log, so this holds across restarts.
 func (s *Server) adminAuthed(r *http.Request) bool {
-	nonce, ok := s.adminToken(r)
+	issued, ok := s.adminIssued(r)
 	if !ok {
 		return false
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	_, out := s.loggedOut[nonce]
-	return !out
+	s.authMu.Lock()
+	defer s.authMu.Unlock()
+	if !s.cutoffLoaded && s.Store != nil {
+		before, err := s.Store.AdminSessionsBefore(r.Context())
+		if err != nil {
+			s.Log.Error("admin sessions cutoff", "err", err)
+			return false
+		}
+		s.sessionsBefore = max(s.sessionsBefore, before)
+	}
+	s.cutoffLoaded = true
+	return issued > s.sessionsBefore
 }
 
 func secure(r *http.Request) bool {
 	return r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https")
+}
+
+// sessionCookie is __Host- prefixed over https, so no subdomain or plain-http page can set it.
+func sessionCookie(r *http.Request, value string, maxAge int) *http.Cookie {
+	name := adminCookie
+	if secure(r) {
+		name = adminHostCookie
+	}
+	return &http.Cookie{Name: name, Value: value, Path: "/", MaxAge: maxAge, HttpOnly: true, Secure: secure(r), SameSite: http.SameSiteStrictMode}
 }
 
 // loginBlocked reports how long this address must wait after too many failed logins.
@@ -250,34 +276,23 @@ func (s *Server) adminLogin(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	delete(s.loginFails, ip)
 	s.mu.Unlock()
-	nonceRaw := make([]byte, 16)
-	_, _ = rand.Read(nonceRaw)
-	exp, nonce := strconv.FormatInt(now.Add(adminSession).Unix(), 10), base64.RawURLEncoding.EncodeToString(nonceRaw)
-	http.SetCookie(w, &http.Cookie{
-		Name: adminCookie, Value: exp + "." + nonce + "." + s.adminMAC(exp, nonce), Path: "/",
-		MaxAge: int(adminSession.Seconds()), HttpOnly: true, Secure: secure(r), SameSite: http.SameSiteStrictMode,
-	})
-	s.audit(r, "login", nil, nil)
-	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	http.SetCookie(w, sessionCookie(r, s.adminTokenFor(now), int(adminSession.Seconds())))
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true, "audited": s.audit(r, "login", nil, nil)})
 }
 
+// adminLogout ends every admin session, including other browsers, and closes their streams.
 func (s *Server) adminLogout(w http.ResponseWriter, r *http.Request) {
-	if nonce, ok := s.adminToken(r); ok {
-		now := time.Now()
-		s.mu.Lock()
-		for n, at := range s.loggedOut {
-			if now.Sub(at) > adminSession {
-				delete(s.loggedOut, n)
-			}
-		}
-		s.loggedOut[nonce] = now
-		close(s.adminKick)
-		s.adminKick = make(chan struct{})
-		s.mu.Unlock()
-	}
-	http.SetCookie(w, &http.Cookie{Name: adminCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: secure(r), SameSite: http.SameSiteStrictMode})
-	s.audit(r, "logout", nil, nil)
-	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	before := time.Now().UnixMilli()
+	s.authMu.Lock()
+	s.sessionsBefore = max(s.sessionsBefore, before)
+	s.authMu.Unlock()
+	s.mu.Lock()
+	close(s.adminKick)
+	s.adminKick = make(chan struct{})
+	s.mu.Unlock()
+	http.SetCookie(w, sessionCookie(r, "", -1))
+	audited := s.audit(r, "logout", nil, map[string]int64{"sessions_before": before})
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true, "audited": audited})
 }
 
 // audit writes an admin audit line, shows it on open admin pages and reports whether it was written.

@@ -51,7 +51,10 @@ type Server struct {
 	adminBusy  bool
 	adminKick  chan struct{}
 	loginFails map[string][]time.Time
-	loggedOut  map[string]time.Time
+
+	authMu         sync.Mutex
+	sessionsBefore int64
+	cutoffLoaded   bool
 }
 
 // WhatsApp is the linked WhatsApp device as the server and the daily summary use it.
