@@ -38,20 +38,24 @@ func suspendedLine(lang string) *Reply {
 	return say(lSuspended, lang).with("suspended", nil)
 }
 
-// warnDue adds the plan-ended line to the reply of a due shop, at most once a day.
-func (a *Agent) warnDue(ctx context.Context, shop *store.Shop, r *Reply) error {
+// warnDue adds the plan-ended line to the reply of a due shop, at most once a day. The reply may
+// already have written to the khata, so a failure is only logged.
+func (a *Agent) warnDue(ctx context.Context, shop *store.Shop, r *Reply) {
 	b := shop.Billing
 	if b.Status != billing.Due || b.SuspendsAt == nil {
-		return nil
+		return
 	}
 	first, err := a.Store.WarnDue(ctx, shop.ID)
-	if err != nil || !first {
-		return err
+	if err != nil {
+		a.Log.Warn("due warning", "shop", shop.ID, "err", err)
+		return
+	}
+	if !first {
+		return
 	}
 	text, speak := lPlanDue.fill(timeLeft(time.Until(*b.SuspendsAt), b.DaysLeft)).in(r.Lang)
 	r.Text = strings.TrimSpace(r.Text + " " + text)
 	r.Speak = strings.TrimSpace(r.Speak + " " + speak)
-	return nil
 }
 
 func (a *Agent) suspendedShops(ctx context.Context) ([]int64, error) {
