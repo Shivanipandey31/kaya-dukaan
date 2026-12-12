@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/dhananjay6561/kaya-dukaan/internal/agent"
@@ -162,5 +164,25 @@ func TestTheDashboardsOffLineIsTheOwners(t *testing.T) {
 		if m.Member == nil || m.Member.MemberID != owner.ID {
 			t.Fatalf("the dashboard's message %q is from %+v, want the owner", m.Text, m.Member)
 		}
+	}
+}
+
+func TestJoiningTellsTheDashboardsTheStartedShopIsGone(t *testing.T) {
+	h := newHub(t)
+	h.openShop(ownerA, "Shree Ganesh Kirana")
+	h.send(helperA, "namaste")
+	started, _ := h.whoIs(helperA)
+	var mu sync.Mutex
+	var changed []int64
+	h.ag.OnChange = func(id int64) {
+		mu.Lock()
+		changed = append(changed, id)
+		mu.Unlock()
+	}
+	h.expect(helperA, h.code(ownerA), "में हेल्पर हैं")
+	mu.Lock()
+	defer mu.Unlock()
+	if !slices.Contains(changed, started.ID) {
+		t.Fatalf("the deleted shop %d was never announced, only %v", started.ID, changed)
 	}
 }
