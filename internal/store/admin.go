@@ -163,3 +163,13 @@ func (s *Store) AuditLog(ctx context.Context, limit int) ([]AuditEntry, error) {
 SELECT a.id, a.at, a.action, a.shop_id, COALESCE(s.name, ''), a.detail, a.actor
 FROM admin_audit a LEFT JOIN shops s ON s.id = a.shop_id ORDER BY a.id DESC LIMIT $1`, []any{limit}, scanAudit)
 }
+
+// AdminSessionsBefore is the newest logout's cutoff, in Unix milliseconds: admin sessions issued
+// before it are over. It is 0 when the admin never logged out.
+func (s *Store) AdminSessionsBefore(ctx context.Context) (int64, error) {
+	var ms int64
+	err := s.system().row(ctx, `
+SELECT COALESCE(max((detail->>'sessions_before')::bigint), 0) FROM admin_audit
+WHERE action = 'logout' AND detail ? 'sessions_before'`).Scan(&ms)
+	return ms, err
+}
