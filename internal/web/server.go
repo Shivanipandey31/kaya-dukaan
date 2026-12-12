@@ -117,6 +117,7 @@ func (s *Server) Routes() http.Handler {
 	s.adminRoutes(mux)
 	s.signupRoutes(mux)
 	s.authRoutes(mux)
+	s.pushRoutes(mux)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
 	return logRequests(s.Log, mux)
 }
