@@ -11,18 +11,21 @@ import (
 // a shop's.
 var (
 	shopWords    = set("dukaan dukan dukaane dukaanein dukaanon shop shops store stores")
-	shopPlural   = set("dukaane dukaanein dukaanon shops stores")
+	hindiPlural  = set("dukaane dukaanein dukaanon")
 	shopNameEnds = set("store stores kirana kiryana dukaan shop general mart traders bhandar provision provisions supermarket center centre")
 	tooCommon    = set("apna apni apne mera meri mere hamara hamari new nayi naya nai shree shri sri")
 	shopAt       = set("mein me main men pe par")
 	shopOf       = set("wali vali ki ka ke")
 	switchVerbs  = set("chalo chalen chaliye chalte chalna jao jaiye jana switch kholo kholna open badlo badal badalna change")
 	switchFill   = set("pe par mein me main men ki ka ke ko do de karo kar khata ab abhi ji please plz wali vali to on go")
-	newWords     = set("nayi naya nai new another")
 	otherWords   = set("dusri dusra doosri doosra other second")
 	createVerbs  = set("jodo jod joro add banao bana banani create register shuru start")
 	listWords    = set("sab sabhi saari sari kitni list all my")
 	summaryWords = set("hisab hisaab summary total kul")
+
+	newShopPhrases = []string{"nayi dukaan", "nai dukaan", "naya dukaan", "new dukaan", "new shop", "new store", "another shop", "another store",
+		"ek aur dukaan", "aur ek dukaan", "dukaan jodo", "dukaan jod do", "dukaan add", "add dukaan", "add shop", "add a shop", "dukaan banao", "create shop", "register shop"}
+	switchPhrases = []string{"dukaan badlo", "dukaan badal do", "dukaan change", "shop badlo", "change shop", "switch shop", "change store", "switch store", "change the shop", "switch the shop"}
 )
 
 // ShopCmd is what a message says about the sender's shops.
@@ -69,12 +72,11 @@ func ReadShopCommand(text string, shops []Candidate) ShopCmd {
 	}
 	other := countIn(canon, otherWords) > 0
 	switch {
-	case countIn(canon, newWords) > 0 || anyOf(canon, "ek aur", "aur ek") || other && countIn(canon, createVerbs) > 0 ||
-		anyOf(canon, "dukaan jodo", "dukaan jod do", "dukaan add", "add dukaan", "shop add", "add shop", "add a shop", "dukaan banao", "create shop", "register shop"):
+	case anyOf(canon, newShopPhrases...) || other && countIn(canon, createVerbs) > 0:
 		return ShopCmd{Kind: NewShop}
-	case other || anyOf(canon, "badlo", "badal do", "badal", "change", "switch"):
+	case other || anyOf(canon, switchPhrases...):
 		return ShopCmd{Kind: SwitchShop}
-	case countIn(canon, shopPlural) > 0 || countIn(canon, listWords) > 0:
+	case countIn(canon, hindiPlural) > 0 || countIn(canon, listWords) > 0:
 		return ShopCmd{Kind: ListShops}
 	}
 	return ShopCmd{}

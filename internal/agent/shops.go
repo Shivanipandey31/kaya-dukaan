@@ -34,7 +34,8 @@ func (a *Agent) ShopCommand(ctx context.Context, phone, text string, heard float
 		}
 		return nil, target, nil
 	}
-	if cmd.Kind == "" {
+	// While a new shop is being set up, what the owner says is its name, unless they go to a shop by name.
+	if cmd.Kind == "" || !active.Shop.Onboarded && (cmd.Kind != nlu.SwitchShop || target == nil) {
 		return nil, nil, nil
 	}
 	lang := replyLang(active.Shop.Lang, text)
