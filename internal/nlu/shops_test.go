@@ -2,6 +2,7 @@ package nlu
 
 import (
 	"context"
+	"strings"
 	"testing"
 )
 
@@ -65,6 +66,31 @@ func TestShopNamesThatFitTwoShopsPickNone(t *testing.T) {
 	}
 	if got := ReadShopCommand("Balaji mein Suresh ne 100 diye", shops); got != (ShopCmd{}) {
 		t.Fatalf("a message for a name two shops share: %+v", got)
+	}
+}
+
+func TestLLMKnowsTheOwnersShops(t *testing.T) {
+	c := Context{Customers: testCtx.Customers, Shops: twoShops, ShopID: 1}
+	f := &fakeChat{out: `{"intent":"switch_shop","shop":"balaji general store","confidence":0.9}`}
+	in, err := LLM{Client: f}.Parse(context.Background(), "Balaji wali dukaan kholo", "hi", c)
+	if err != nil || in.Type != SwitchShop || in.Shop != "Balaji General Store" {
+		t.Fatalf("got %+v (err %v)", in, err)
+	}
+	for _, want := range []string{"new_shop", "switch_shop", "list_shops", "A shop's name is never a customer"} {
+		if !strings.Contains(f.system, want) {
+			t.Errorf("system prompt is missing %q", want)
+		}
+	}
+	if want := "The owner's shops: Apna Kirana Store (open now), Balaji General Store, Shree Ganesh Kirana\n"; !strings.Contains(f.user, want) {
+		t.Errorf("the message does not list the shops:\n%s", f.user)
+	}
+
+	f.out = `{"intent":"payment","customer":"Sharma ji","amount":100,"shop":"Verma Stores"}`
+	if in, _ := (LLM{Client: f}).Parse(context.Background(), "Sharma ji ne 100 diye", "hi", c); in.Shop != "" {
+		t.Fatalf("a shop the owner does not have was kept: %q", in.Shop)
+	}
+	if _, err := (LLM{Client: f}).Parse(context.Background(), "Sharma ji ne 100 diye", "hi", testCtx); err != nil || strings.Contains(f.user, "shops:") {
+		t.Fatalf("a single shop was listed (err %v):\n%s", err, f.user)
 	}
 }
 
