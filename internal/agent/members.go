@@ -270,9 +270,10 @@ func (a *Agent) Join(ctx context.Context, phone, text string, known bool) (r *Re
 		}
 		return say(lCodeWait, lang).with("join", nil), true, nil
 	}
+	var started int64
 	held := 0
 	if known {
-		if held, err = a.heldBeforeJoining(ctx, phone); err != nil {
+		if started, held, err = a.startedBeforeJoining(ctx, phone); err != nil {
 			return nil, false, err
 		}
 	}
@@ -289,6 +290,9 @@ func (a *Agent) Join(ctx context.Context, phone, text string, known bool) (r *Re
 		return say(lCodeTaken, lang).with("join", nil), true, nil
 	case err != nil:
 		return nil, false, err
+	}
+	if started != 0 {
+		a.changed(started)
 	}
 	lang = shop.Lang
 	if lang != "en" {
@@ -308,22 +312,23 @@ func (a *Agent) Join(ctx context.Context, phone, text string, known bool) (r *Re
 	return r, true, nil
 }
 
-// heldBeforeJoining counts the entries a number said while it was setting up a shop of its own,
-// which joining deletes, so the helper can be told to say them again.
-func (a *Agent) heldBeforeJoining(ctx context.Context, phone string) (int, error) {
+// startedBeforeJoining is the shop a number was still setting up, which joining deletes, and the
+// entries said during that setup, so the helper can be told to say them again and the dashboards
+// can drop the shop.
+func (a *Agent) startedBeforeJoining(ctx context.Context, phone string) (shopID int64, held int, err error) {
 	shop, _, err := a.Store.MemberByPhone(ctx, phone)
 	if err != nil || shop == nil || shop.Onboarded {
-		return 0, err
+		return 0, 0, err
 	}
 	p, err := a.Store.GetPending(ctx, shop.ID)
 	if err != nil || p == nil || p.Kind != "onboard" {
-		return 0, err
+		return shop.ID, 0, err
 	}
 	var s setupState
 	if err := json.Unmarshal(p.Payload, &s); err != nil {
-		return 0, err
+		return shop.ID, 0, err
 	}
-	return len(s.Held), nil
+	return shop.ID, len(s.Held), nil
 }
 
 // helperJoined tells the owner, on WhatsApp and in the shop's chat. The helper has joined already,
