@@ -229,8 +229,11 @@ func (s *Store) Customer(ctx context.Context, shopID, id int64) (*Customer, erro
 		return nil, err
 	}
 	list, err := pgx.CollectRows(rows, scanCustomer)
-	if err != nil || len(list) == 0 {
+	if err != nil {
 		return nil, err
+	}
+	if len(list) == 0 {
+		return nil, ErrNotFound
 	}
 	return &list[0], nil
 }
