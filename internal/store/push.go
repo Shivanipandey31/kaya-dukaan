@@ -19,12 +19,12 @@ const livePushToken = `JOIN sessions s ON s.id = p.session_id AND s.shop_id = p.
 JOIN shop_members m ON m.id = p.member_id AND m.shop_id = p.shop_id AND m.removed_at IS NULL`
 
 // SavePushToken keeps token for a live session of the shop, replacing the one the session had. A
-// phone has one token, so it is taken off any other session first, even another shop's: a phone
-// signed in to a new shop must stop hearing the old one. That is why it runs as the system role.
+// phone has one token, so within the shop it is taken off any other session first. Another shop's
+// sessions keep it: one owner can be signed in to several shops on one phone and hears each of them.
 // ErrNotFound when the session is not live or not in this shop.
 func (s *Store) SavePushToken(ctx context.Context, shopID, sessionID int64, token, platform string) error {
-	return s.inSystem(ctx, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `DELETE FROM push_tokens WHERE token = $1 AND session_id <> $2`, token, sessionID); err != nil {
+	return s.inShop(ctx, shopID, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `DELETE FROM push_tokens WHERE shop_id = $1 AND token = $2 AND session_id <> $3`, shopID, token, sessionID); err != nil {
 			return err
 		}
 		var id int64

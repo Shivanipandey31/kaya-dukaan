@@ -128,7 +128,7 @@ func (p *Pusher) deliver(ctx context.Context, j job) {
 	}
 	for _, t := range list {
 		sctx, scancel := context.WithTimeout(ctx, sendTimeout)
-		err := p.sender.Send(sctx, message(j.kind, shop.Lang, t.Token))
+		err := p.sender.Send(sctx, message(j.kind, j.shopID, shop.Lang, t.Token))
 		scancel()
 		switch {
 		case errors.Is(err, ErrGone):

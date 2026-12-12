@@ -1,5 +1,7 @@
 package push
 
+import "strconv"
+
 // Kind is what a notification is about. Its words never name a customer or an amount: a phone's lock
 // screen shows them to anyone who picks it up, so they only say that something is waiting in Kaya.
 type Kind int
@@ -37,13 +39,13 @@ var texts = map[Kind]map[string]words{
 }
 
 // message is kind in the shop's language, Hindi for any other, for one phone. channel and data
-// match what the app reads.
-func message(kind Kind, lang, token string) Message {
+// match what the app reads; shop_id lets a phone signed in to several shops open the right one.
+func message(kind Kind, shopID int64, lang, token string) Message {
 	w, ok := texts[kind][lang]
 	if !ok {
 		w = texts[kind]["hi"]
 	}
-	m := Message{Token: token, Title: w.title, Body: w.body, Channel: "summary", Tag: "summary", Data: map[string]string{"screen": "home", "kind": "summary"}}
+	m := Message{Token: token, Title: w.title, Body: w.body, Channel: "summary", Tag: "summary", Data: map[string]string{"screen": "home", "kind": "summary", "shop_id": strconv.FormatInt(shopID, 10)}}
 	if kind == HelperEntry {
 		m.Channel, m.Tag, m.Data["kind"] = "entries", "entry", "entry"
 	}
