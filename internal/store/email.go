@@ -72,6 +72,13 @@ VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`, email, purpose, member, EmailCode
 	return id, code, nil
 }
 
+// EmailCodesSince counts the codes sent to anyone since a time, for the server's daily cap.
+func (s *Store) EmailCodesSince(ctx context.Context, since time.Time) (int, error) {
+	var n int
+	err := s.system().row(ctx, `SELECT count(*) FROM email_codes WHERE created_at > $1`, since).Scan(&n)
+	return n, err
+}
+
 // DropEmailCode forgets a code whose email could not be sent, so it does not count against the hour.
 func (s *Store) DropEmailCode(ctx context.Context, id int64) error {
 	_, err := s.system().exec(ctx, `DELETE FROM email_codes WHERE id = $1`, id)

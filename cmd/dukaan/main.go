@@ -149,6 +149,7 @@ func main() {
 		log.Warn("WEB_LOGIN is open or required, using open", "value", mode)
 	}
 	srv.Mail = mailSender(log)
+	srv.MailPerDay = int(envFloat("MAIL_DAILY_LIMIT", 250))
 	ag.OnChange = srv.Notify
 	if srv.TrustProxy, err = web.ParseTrustProxy(env("TRUST_PROXY", "")); err != nil {
 		log.Error("settings", "err", err)

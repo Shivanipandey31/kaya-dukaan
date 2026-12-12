@@ -95,6 +95,22 @@ func (s *Server) sendCode(w http.ResponseWriter, r *http.Request, email, purpose
 		fail(w, http.StatusTooManyRequests, "too_many", store.ErrTooManyCodes.Error())
 		return
 	}
+	if s.MailPerDay > 0 {
+		sent, err := s.Store.EmailCodesSince(r.Context(), now.Add(-24*time.Hour))
+		if err != nil {
+			fail(w, http.StatusInternalServerError, "db", err.Error())
+			return
+		}
+		if sent >= s.MailPerDay {
+			s.emailAskers.giveBack(asker)
+			s.Log.Error("email codes stopped: MAIL_DAILY_LIMIT reached", "sent", sent, "limit", s.MailPerDay)
+			fail(w, http.StatusServiceUnavailable, "mail_busy", "no more email codes can be sent today, try WhatsApp or try again later")
+			return
+		}
+		if sent >= s.MailPerDay*4/5 {
+			s.Log.Warn("email codes are close to MAIL_DAILY_LIMIT", "sent", sent, "limit", s.MailPerDay)
+		}
+	}
 	id, code, err := s.Store.NewEmailCode(r.Context(), email, purpose, memberID, now, emailCodeLife, emailCodesPerHour)
 	if errors.Is(err, store.ErrTooManyCodes) {
 		fail(w, http.StatusTooManyRequests, "too_many", err.Error())
