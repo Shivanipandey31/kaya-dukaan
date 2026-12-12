@@ -75,21 +75,55 @@ func scanMember(r pgx.Row) (*Member, error) {
 	return &m, nil
 }
 
-// MemberByPhone finds the shop a WhatsApp number belongs to, and as whom. It is the one lookup
-// across shops, so it runs as the system role. Both are nil for a number no shop knows.
-func (s *Store) MemberByPhone(ctx context.Context, phone string) (*Shop, *Member, error) {
-	var shop *Shop
-	var m *Member
+// Membership is one shop a WhatsApp number belongs to, and as whom.
+type Membership struct {
+	Shop   *Shop
+	Member *Member
+}
+
+// PhoneShops lists the shops a WhatsApp number belongs to, its active shop first: the one it last
+// opened, switched to or joined. It is the one lookup across shops, so it runs as the system role.
+func (s *Store) PhoneShops(ctx context.Context, phone string) ([]Membership, error) {
+	var out []Membership
 	err := s.inSystem(ctx, func(tx pgx.Tx) error {
-		var err error
-		m, err = scanMember(tx.QueryRow(ctx, `SELECT `+memberCols+` FROM shop_members WHERE phone = $1 AND removed_at IS NULL`, phone))
-		if err != nil || m == nil {
+		rows, err := tx.Query(ctx, `SELECT `+memberCols+` FROM shop_members WHERE phone = $1 AND removed_at IS NULL
+ORDER BY COALESCE(active_at, created_at) DESC, id DESC`, phone)
+		if err != nil {
 			return err
 		}
-		shop, err = s.scanShop(tx.QueryRow(ctx, `SELECT `+shopCols+` FROM shops WHERE id = $1`, m.ShopID))
-		return err
+		members, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (*Member, error) { return scanMember(r) })
+		if err != nil {
+			return err
+		}
+		for _, m := range members {
+			shop, err := s.scanShop(tx.QueryRow(ctx, `SELECT `+shopCols+` FROM shops WHERE id = $1`, m.ShopID))
+			if err != nil {
+				return err
+			}
+			if shop != nil {
+				out = append(out, Membership{Shop: shop, Member: m})
+			}
+		}
+		return nil
 	})
-	return shop, m, err
+	return out, err
+}
+
+// MemberByPhone finds the active shop of a WhatsApp number, and as whom. Both are nil for a number
+// no shop knows.
+func (s *Store) MemberByPhone(ctx context.Context, phone string) (*Shop, *Member, error) {
+	list, err := s.PhoneShops(ctx, phone)
+	if err != nil || len(list) == 0 {
+		return nil, nil, err
+	}
+	return list[0].Shop, list[0].Member, nil
+}
+
+// SetActive makes shopID the shop a number's next messages go to.
+func (s *Store) SetActive(ctx context.Context, phone string, shopID int64) error {
+	return s.inSystem(ctx, func(tx pgx.Tx) error {
+		return changed(tx.Exec(ctx, `UPDATE shop_members SET active_at = clock_timestamp() WHERE phone = $1 AND shop_id = $2 AND removed_at IS NULL`, phone, shopID))
+	})
 }
 
 // Members lists the shop's current members, the owner first.
@@ -115,15 +149,16 @@ func (s *Store) Owner(ctx context.Context, shopID int64) (*Member, error) {
 }
 
 // RemoveMember takes a helper out of the shop. The row stays, so what they wrote still says who
-// wrote it, but the number is free: its next message starts a shop of its own. The owner cannot be removed.
+// wrote it. The number's next message goes to its other shop, or starts a shop of its own if it has
+// none. The owner cannot be removed.
 func (s *Store) RemoveMember(ctx context.Context, shopID, memberID int64) error {
 	return changed(s.shop(shopID).exec(ctx, `UPDATE shop_members SET removed_at = now()
 WHERE id = $2 AND shop_id = $1 AND role = 'helper' AND removed_at IS NULL`, shopID, memberID))
 }
 
 var (
-	ErrBadCode    = errors.New("join code is wrong, used or expired")
-	ErrPhoneTaken = errors.New("this number already belongs to a shop")
+	ErrBadCode       = errors.New("join code is wrong, used or expired")
+	ErrAlreadyMember = errors.New("this number is already in the shop")
 )
 
 func codeHash(code string) string {
@@ -154,10 +189,10 @@ ON CONFLICT (shop_id) DO UPDATE SET code_hash = EXCLUDED.code_hash, created_by =
 	return "", errors.New("could not make a unique join code")
 }
 
-// Join adds phone to the shop whose live code this is, as a helper, and uses the code up. A shop the
-// number only started (setup not done, nothing written, as when a helper says hello first) is
-// deleted so the number can join. A number that belongs to a real shop gets ErrPhoneTaken and the
-// code stays live for the right phone.
+// Join adds phone to the shop whose live code this is, as a helper, makes it the number's active
+// shop, and uses the code up. The number may belong to other shops too. A shop the number only
+// started (setup not done, nothing written, as when a helper says hello first) is deleted. A number
+// already in the shop gets ErrAlreadyMember and the code stays live for the right phone.
 func (s *Store) Join(ctx context.Context, phone, code string) (*Shop, *Member, error) {
 	var shop *Shop
 	var m *Member
@@ -181,11 +216,11 @@ WHERE m.phone = $1 AND m.role = 'owner' AND m.removed_at IS NULL AND s.id = m.sh
   AND NOT s.onboarded AND NOT s.is_demo AND s.paid_until IS NULL AND NOT EXISTS (SELECT 1 FROM entries e WHERE e.shop_id = s.id)`, phone, shopID); err != nil {
 			return err
 		}
-		m, err = scanMember(tx.QueryRow(ctx, `INSERT INTO shop_members (shop_id, phone, role, added_by) VALUES ($1, $2, 'helper', $3) RETURNING `+memberCols,
+		m, err = scanMember(tx.QueryRow(ctx, `INSERT INTO shop_members (shop_id, phone, role, added_by, active_at) VALUES ($1, $2, 'helper', $3, clock_timestamp()) RETURNING `+memberCols,
 			shopID, phone, by))
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
-			return ErrPhoneTaken
+			return ErrAlreadyMember
 		}
 		if err != nil {
 			return err

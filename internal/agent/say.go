@@ -104,7 +104,8 @@ var (
 	lHelperCode    = line{"Helper ke phone se mujhe ye code bhejiye: %s. Ye 10 minute chalega.", "हेल्पर के फ़ोन से मुझे ये कोड भेजिए: %s। ये दस मिनट चलेगा।", "From your helper's phone, send me this code: %s. It works for 10 minutes."}
 	lJoinWelcome   = line{"Namaste! Ab aap %s mein helper hain. Udhaar aur jama likhwa sakte hain, aur baaki ya stock pooch sakte hain.", "नमस्ते! अब आप %s में हेल्पर हैं। उधार और जमा लिखवा सकते हैं, और बाकी या स्टॉक पूछ सकते हैं।", "Namaste! You are now a helper at %s. You can write credit and payments, and ask about balances or stock."}
 	lBadCode       = line{"Ye code sahi nahi hai ya purana ho gaya. Malik se naya code mangiye.", "ये कोड सही नहीं है या पुराना हो गया। मालिक से नया कोड माँगिए।", "That code is wrong or has expired. Please ask the owner for a new one."}
-	lCodeTaken     = line{"Ye number pehle se ek dukaan se juda hai, isliye helper nahi ban sakta.", "ये नंबर पहले से एक दुकान से जुड़ा है, इसलिए हेल्पर नहीं बन सकता।", "This number already belongs to a shop, so it can't join as a helper."}
+	lAlreadyMember = line{"Ye number pehle se is dukaan mein hai.", "ये नंबर पहले से इस दुकान में है।", "This number is already in that shop."}
+	lJoinGoBack    = line{"Apni dukaan par wapas jaane ke liye boliye: %s pe chalo.", "अपनी दुकान पर वापस जाने के लिए बोलिए: %s पे चलो।", "To go back to your own shop, say: switch to %s."}
 	lCodeWait      = line{"Bahut galat code aaye. Thodi der baad koshish kijiye.", "बहुत गलत कोड आए। थोड़ी देर बाद कोशिश कीजिए।", "Too many wrong codes. Please try again later."}
 	lNoHelpers     = line{"Abhi koi helper nahi hai. Jodne ke liye 'Helper add karo' boliye.", "अभी कोई हेल्पर नहीं है। जोड़ने के लिए 'हेल्पर ऐड करो' बोलिए।", "You have no helpers yet. Say 'add a helper' to add one."}
 	lHelpers       = line{"Aapke helper: %s.", "आपके हेल्पर: %s।", "Your helpers: %s."}

@@ -213,15 +213,23 @@ func (s *Store) DemoShop(ctx context.Context) (*Shop, error) {
 	return s.scanShop(s.system().row(ctx, `SELECT `+shopCols+` FROM shops WHERE is_demo ORDER BY id LIMIT 1`))
 }
 
-// CreateShop makes a shop with phone as its owner. shops.phone keeps a copy of the owner's number.
+// CreateShop makes a shop with phone as its owner and as the number's active shop. shops.phone
+// keeps a copy of the owner's number.
 func (s *Store) CreateShop(ctx context.Context, phone string) (*Shop, error) {
+	return s.AddShop(ctx, phone, "", "")
+}
+
+// AddShop is CreateShop for a number that may own shops already: the new shop starts with the
+// language and owner's name given, when they are not empty.
+func (s *Store) AddShop(ctx context.Context, phone, lang, ownerName string) (*Shop, error) {
 	var sh *Shop
 	err := s.inSystem(ctx, func(tx pgx.Tx) error {
 		var err error
-		if sh, err = s.scanShop(tx.QueryRow(ctx, `INSERT INTO shops (phone) VALUES ($1) RETURNING `+shopCols, phone)); err != nil {
+		if sh, err = s.scanShop(tx.QueryRow(ctx, `INSERT INTO shops (phone, lang, owner_name) VALUES ($1, COALESCE(NULLIF($2, ''), 'hi'), $3) RETURNING `+shopCols,
+			phone, lang, ownerName)); err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO shop_members (shop_id, phone, role) VALUES ($1, $2, 'owner')`, sh.ID, phone)
+		_, err = tx.Exec(ctx, `INSERT INTO shop_members (shop_id, phone, role, active_at) VALUES ($1, $2, 'owner', clock_timestamp())`, sh.ID, phone)
 		return err
 	})
 	return sh, err
