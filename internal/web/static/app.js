@@ -23,6 +23,7 @@ const S = {
   pairCode: null,
   flashCustomer: null,
   flashEntry: null,
+  code: null,
 };
 
 const ICON = {
@@ -105,6 +106,7 @@ function applyLang() {
   document.documentElement.lang = S.lang.slice(0, 2);
   document.querySelectorAll("[data-t]").forEach((el) => (el.textContent = t(el.dataset.t)));
   $("#ideasBtn").setAttribute("aria-label", t("ideas"));
+  renderMic();
 }
 
 /* ---------- boot ---------- */
@@ -188,35 +190,71 @@ function scheduleLoad() {
   loadTimer = setTimeout(() => loadState(false), 120);
 }
 
+// Only the newest request may render: an older one for this or another shop can answer last.
+// A caller is let go only once the newest load has landed, so it never goes on with old data.
+let loadSeq = 0;
+let newestLoad = null;
 async function loadState(first) {
+  let load = (newestLoad = fetchState(first));
+  await load;
+  while (load !== newestLoad) await (load = newestLoad);
+}
+
+async function fetchState(first) {
   if (!S.shopId) return;
+  const seq = ++loadSeq;
+  const shopId = S.shopId;
+  let data;
   try {
-    S.data = await api(`/api/shops/${S.shopId}/state`);
+    data = await api(`/api/shops/${shopId}/state`);
   } catch (e) {
+    if (seq !== loadSeq) return;
     if (e.status === 404 && !loadState.retried) {
       loadState.retried = true;
-      await resync();
-      loadState.retried = false;
+      try {
+        await resync();
+      } finally {
+        loadState.retried = false;
+      }
       return;
     }
     toast("Couldn't load the khata: " + e.message);
     return;
   }
-  render(first);
+  if (seq !== loadSeq || shopId !== S.shopId) return;
+  const otherShop = !S.data || S.data.shop.id !== data.shop.id;
+  S.data = data;
+  render(first || otherShop);
 }
 
 let es = null;
 let opened = 0;
+let backoff = 1000;
+let retryTimer = null;
+let streamBroke = false;
 
+// The browser retries a dropped stream by itself, but an HTTP error (a proxy's 502 during a
+// deploy) closes it for good, so that case is retried here.
 function listen() {
   if (es) es.close();
-  es = new EventSource("/api/events");
+  clearTimeout(retryTimer);
+  const src = (es = new EventSource("/api/events"));
+  src.onerror = () => {
+    if (src !== es) return;
+    streamBroke = true;
+    if (src.readyState !== EventSource.CLOSED) return;
+    retryTimer = setTimeout(listen, backoff);
+    backoff = Math.min(backoff * 2, 30000);
+  };
   es.onmessage = (ev) => {
     let m;
     try { m = JSON.parse(ev.data); } catch { return; }
     if (m.type === "hello") {
-      // Every (re)connection resyncs, so nothing that happened while we were away is missed.
-      if (opened++ > 0) resync();
+      // Every (re)connection resyncs, so nothing that happened while we were away is missed,
+      // including when the very first connection had to be retried.
+      if (opened++ > 0 || streamBroke) resync();
+      streamBroke = false;
+      backoff = 1000;
       return;
     }
     if (m.type === "shop") {
@@ -225,7 +263,7 @@ function listen() {
         loadShops().then(() => {
           if (!S.shops.some((s) => s.id === S.shopId)) return resync();
           $("#shopSelect").value = String(S.shopId);
-        });
+        }, () => {});
       }
     }
     if (m.type === "whatsapp") onWhatsApp(m.status);
@@ -236,12 +274,13 @@ function onWhatsApp(status) {
   if (!S.cfg.whatsapp) S.cfg.whatsapp = {};
   const was = S.cfg.whatsapp.status?.state;
   S.cfg.whatsapp.status = status;
+  if (was === "qr" && status.state !== "qr") S.pairCode = null;
   if (status.state === "connected") {
     S.pairCode = null;
     if (was && was !== "connected") {
       toast("WhatsApp linked. Send a voice note to +" + status.phone);
       showTab("khata");
-      loadShops().then(() => ($("#shopSelect").value = String(S.shopId)));
+      loadShops().then(() => ($("#shopSelect").value = String(S.shopId)), () => {});
     }
   }
   renderStatus();
@@ -253,7 +292,9 @@ async function resync() {
     S.cfg = await api("/api/config");
   } catch { return; }
   renderStatus();
-  await loadShops();
+  try {
+    await loadShops();
+  } catch { return; }
   if (!S.shops.some((s) => s.id === S.shopId)) {
     const demo = S.shops.find((s) => s.is_demo) || S.shops[0];
     if (demo) S.shopId = demo.id;
@@ -554,9 +595,22 @@ function renderWhatsApp() {
 
 /* ---------- speaking ---------- */
 
+// One voice at a time: every new sound stops the last one, and a reply whose audio arrives after
+// a newer sound started (voiceTurn moved on) is dropped.
 let audioEl = null;
+let voiceTurn = 0;
+function stopVoice() {
+  voiceTurn++;
+  if (audioEl) {
+    audioEl.pause();
+    if (audioEl.src.startsWith("blob:")) URL.revokeObjectURL(audioEl.src);
+    audioEl = null;
+  }
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+}
+
 function playURL(url) {
-  if (audioEl) audioEl.pause();
+  stopVoice();
   audioEl = new Audio(url);
   audioEl.play().catch(() => {});
 }
@@ -577,17 +631,20 @@ function pickVoice(lang) {
 
 async function speak(text, lang) {
   if (!text) return;
+  const turn = ++voiceTurn;
   if (S.cfg.tts === "elevenlabs") {
     try {
       const res = await fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) });
       if (res.status === 200) {
-        playURL(URL.createObjectURL(await res.blob()));
+        const blob = await res.blob();
+        if (turn === voiceTurn) playURL(URL.createObjectURL(blob));
         return;
       }
     } catch {}
+    if (turn !== voiceTurn) return;
   }
   if (!("speechSynthesis" in window)) return;
-  speechSynthesis.cancel();
+  stopVoice();
   const u = new SpeechSynthesisUtterance(text);
   const v = pickVoice(lang);
   if (v) u.voice = v;
@@ -610,8 +667,12 @@ function showTab(tab) {
 
 const tabFor = { stock: "stock", entry: "khata", balance: "khata", undo: "ledger", order_confirm: "stock", order_placed: "stock", stock: "stock", reminders: "khata", summary: "khata", dues: "khata" };
 
-async function handleResult(res) {
+async function handleResult(res, shopId) {
   const r = res.reply;
+  if (shopId !== S.shopId) {
+    if (r) speak(r.speak, r.lang);
+    return;
+  }
   S.flashEntry = S.flashCustomer = null;
   if (r && r.card) {
     if (r.card.type === "entry") {
@@ -627,6 +688,10 @@ async function handleResult(res) {
   }
   await loadState(false);
   S.flashEntry = S.flashCustomer = null;
+  if (shopId !== S.shopId || S.data.shop.id !== shopId) {
+    if (r) speak(r.speak, r.lang);
+    return;
+  }
   if (r && r.card && r.card.type === "helper_code") showCode(r.text);
   if (r) speak(r.speak, r.lang);
 }
@@ -646,18 +711,21 @@ function pending(text) {
   chat.scrollTop = chat.scrollHeight;
 }
 
+const canSend = () => !S.busy && R.phase === "idle";
+
 async function sendText(text, source = "typed") {
-  if (!text || S.busy) return;
+  if (!text || !canSend()) return;
   closePops();
   setBusy(true);
   pending(text);
+  const shopId = S.shopId;
   try {
-    const res = await api(`/api/shops/${S.shopId}/say`, {
+    const res = await api(`/api/shops/${shopId}/say`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text, lang: S.lang, source }),
     });
-    await handleResult(res);
+    await handleResult(res, shopId);
   } catch (e) {
     toast(e.message);
     document.querySelectorAll(".msg.pend").forEach((n) => n.remove());
@@ -669,20 +737,21 @@ async function sendText(text, source = "typed") {
 async function sendVoice(blob, text, confidence) {
   setBusy(true);
   pending(text || "…");
+  const shopId = S.shopId;
   try {
     const fd = new FormData();
     fd.append("audio", blob, "note" + (blob.type.includes("mp4") ? ".m4a" : blob.type.includes("ogg") ? ".ogg" : ".webm"));
     fd.append("lang", S.lang);
     let res;
     if (S.cfg.keys.groq) {
-      res = await api(`/api/shops/${S.shopId}/voice`, { method: "POST", body: fd });
+      res = await api(`/api/shops/${shopId}/voice`, { method: "POST", body: fd });
     } else {
       fd.append("text", text || "");
       fd.append("confidence", String(confidence ?? ""));
       fd.append("source", "web");
-      res = await api(`/api/shops/${S.shopId}/say`, { method: "POST", body: fd });
+      res = await api(`/api/shops/${shopId}/say`, { method: "POST", body: fd });
     }
-    await handleResult(res);
+    await handleResult(res, shopId);
   } catch (e) {
     toast(e.message);
     document.querySelectorAll(".msg.pend").forEach((n) => n.remove());
@@ -693,15 +762,24 @@ async function sendVoice(blob, text, confidence) {
 
 function setBusy(b) {
   S.busy = b;
-  $("#micBtn").classList.toggle("busy", b);
-  $("#micLabel").textContent = b ? t("writing") : t("hold");
-  $("#micHint").textContent = b ? t("moment") : t("hint");
+  renderMic();
+}
+
+function renderMic() {
+  const working = S.busy || R.phase === "stopping";
+  const rec = R.phase === "recording";
+  $("#micBtn").classList.toggle("busy", working);
+  $("#micBtn").classList.toggle("rec", rec);
+  $("#micLabel").textContent = working ? t("writing") : rec ? (R.toggle ? t("tapSend") : "Bol rahe hain…") : t("hold");
+  $("#micHint").textContent = working ? t("moment") : t("hint");
 }
 
 /* ---------- recording ---------- */
 
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-const R = { stream: null, rec: null, chunks: [], sr: null, final: "", interim: "", conf: 0, started: 0, toggle: false, active: false, raf: 0, ctx: null, srDone: null };
+// phase: idle -> recording -> stopping (until the note is sent) -> idle. take tells a late
+// getUserMedia from an earlier press apart from the current one.
+const R = { phase: "idle", take: 0, stream: null, rec: null, chunks: [], sr: null, final: "", interim: "", conf: 0, started: 0, toggle: false, raf: 0, ctx: null, srDone: null };
 
 function pickMime() {
   if (!window.MediaRecorder) return "";
@@ -710,29 +788,35 @@ function pickMime() {
 }
 
 async function startRec() {
-  if (R.active || S.busy) return;
+  if (R.phase !== "idle" || S.busy) return;
   if (!S.cfg.keys.groq && !SR) {
     toast("This browser has no built-in speech recognition. Use Chrome or Edge, set GROQ_API_KEY, or type below.", 6000);
     $("#typeForm").hidden = false;
     return;
   }
-  R.active = true;
+  R.phase = "recording";
+  R.toggle = false;
+  const take = ++R.take;
+  R.stream = R.rec = null;
   R.final = R.interim = "";
   R.conf = 0;
   R.chunks = [];
   R.started = performance.now();
-  $("#micBtn").classList.add("rec");
-  $("#micLabel").textContent = "Bol rahe hain…";
+  renderMic();
   $("#live").hidden = false;
   $("#liveText").textContent = t("listening");
+  let stream;
   try {
-    R.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
   } catch {
+    if (take !== R.take) return;
+    R.phase = "idle";
     stopUI();
     toast("Microphone permission is needed to speak to Kaya.");
     return;
   }
-  if (!R.active) { R.stream.getTracks().forEach((t) => t.stop()); return; }
+  if (take !== R.take || R.phase !== "recording") { stream.getTracks().forEach((t) => t.stop()); return; }
+  R.stream = stream;
   const mime = pickMime();
   try {
     R.rec = new MediaRecorder(R.stream, mime ? { mimeType: mime } : undefined);
@@ -768,9 +852,23 @@ async function startRec() {
 }
 
 async function stopRec() {
-  if (!R.active) return;
-  R.active = false;
+  if (R.phase !== "recording") return;
   R.toggle = false;
+  if (!R.stream) {
+    R.phase = "idle";
+    stopUI();
+    return;
+  }
+  R.phase = "stopping";
+  try {
+    await finishRec();
+  } finally {
+    R.phase = "idle";
+    renderMic();
+  }
+}
+
+async function finishRec() {
   const held = performance.now() - R.started;
   const recStopped = R.rec && R.rec.state !== "inactive" ? new Promise((r) => { R.rec.onstop = r; R.rec.stop(); }) : Promise.resolve();
   if (R.sr) { try { R.sr.stop(); } catch {} }
@@ -799,8 +897,7 @@ async function stopRec() {
 }
 
 function stopUI() {
-  $("#micBtn").classList.remove("rec");
-  $("#micLabel").textContent = S.busy ? t("writing") : t("hold");
+  renderMic();
   $("#live").hidden = true;
   cancelAnimationFrame(R.raf);
   if (R.ctx) { R.ctx.close().catch(() => {}); R.ctx = null; }
@@ -843,14 +940,15 @@ function bindMic() {
   const btn = $("#micBtn");
   btn.addEventListener("pointerdown", (e) => {
     e.preventDefault();
-    if (R.active && R.toggle) { stopRec(); return; }
+    try { btn.setPointerCapture(e.pointerId); } catch {}
+    if (R.phase === "recording" && R.toggle) { stopRec(); return; }
     startRec();
   });
   const up = () => {
-    if (!R.active) return;
+    if (R.phase !== "recording") return;
     if (performance.now() - R.started < 300) {
       R.toggle = true;
-      $("#micLabel").textContent = t("tapSend");
+      renderMic();
       return;
     }
     if (!R.toggle) stopRec();
@@ -1013,6 +1111,7 @@ function bindUI() {
     if (e.target.id === "typeForm") {
       e.preventDefault();
       const v = $("#typeInput").value.trim();
+      if (!v || !canSend()) return;
       $("#typeInput").value = "";
       sendText(v, "typed");
       return;
