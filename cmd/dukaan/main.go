@@ -17,6 +17,7 @@ import (
 	"github.com/dhananjay6561/kaya-dukaan/internal/billing"
 	"github.com/dhananjay6561/kaya-dukaan/internal/db"
 	"github.com/dhananjay6561/kaya-dukaan/internal/groq"
+	"github.com/dhananjay6561/kaya-dukaan/internal/mail"
 	"github.com/dhananjay6561/kaya-dukaan/internal/nlu"
 	"github.com/dhananjay6561/kaya-dukaan/internal/store"
 	"github.com/dhananjay6561/kaya-dukaan/internal/voice"
@@ -29,6 +30,29 @@ func env(key, def string) string {
 		return v
 	}
 	return def
+}
+
+// mailSender is the SMTP server for email sign-in codes, or nil, which turns email sign-in off.
+func mailSender(log *slog.Logger) mail.Sender {
+	devLog := env("MAIL_DEV_LOG", "") == "true"
+	if host := env("SMTP_HOST", ""); host != "" {
+		m, err := mail.NewSMTP(host, env("SMTP_PORT", "587"), env("SMTP_USER", ""), env("SMTP_PASS", ""), env("MAIL_FROM", ""))
+		if err != nil {
+			log.Error("email sign-in is off", "err", err)
+			return nil
+		}
+		if devLog {
+			log.Warn("MAIL_DEV_LOG is ignored because SMTP_HOST is set")
+		}
+		log.Info("email sign-in on", "smtp", host)
+		return m
+	}
+	if devLog {
+		log.Warn("MAIL_DEV_LOG is on: email sign-in codes go to this log, not to anyone's inbox. Only for local testing")
+		return mail.Log{Log: log}
+	}
+	log.Info("SMTP_HOST not set: email sign-in is off")
+	return nil
 }
 
 func envFloat(key string, def float64) float64 {
@@ -117,6 +141,7 @@ func main() {
 	default:
 		log.Warn("WEB_LOGIN is open or required, using open", "value", mode)
 	}
+	srv.Mail = mailSender(log)
 	ag.OnChange = srv.Notify
 	if srv.TrustProxy, err = web.ParseTrustProxy(env("TRUST_PROXY", "")); err != nil {
 		log.Error("settings", "err", err)

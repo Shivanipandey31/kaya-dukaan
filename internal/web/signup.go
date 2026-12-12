@@ -30,6 +30,11 @@ type startLimiter struct {
 }
 
 func (l *startLimiter) take(key string, now time.Time) bool {
+	return l.takeUpTo(key, now, startsPerClient)
+}
+
+// takeUpTo is take with its own number per hour, for the email codes.
+func (l *startLimiter) takeUpTo(key string, now time.Time, limit int) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.hits == nil {
@@ -48,7 +53,7 @@ func (l *startLimiter) take(key string, now time.Time) bool {
 			l.hits[k] = kept
 		}
 	}
-	if len(l.hits[key]) >= startsPerClient || (len(l.hits[key]) == 0 && len(l.hits) >= startClients) {
+	if len(l.hits[key]) >= limit || (len(l.hits[key]) == 0 && len(l.hits) >= startClients) {
 		return false
 	}
 	l.hits[key] = append(l.hits[key], now)

@@ -22,6 +22,7 @@ import (
 
 	"github.com/dhananjay6561/kaya-dukaan/internal/agent"
 	"github.com/dhananjay6561/kaya-dukaan/internal/groq"
+	"github.com/dhananjay6561/kaya-dukaan/internal/mail"
 	"github.com/dhananjay6561/kaya-dukaan/internal/nlu"
 	"github.com/dhananjay6561/kaya-dukaan/internal/store"
 	"github.com/dhananjay6561/kaya-dukaan/internal/voice"
@@ -37,6 +38,7 @@ type Server struct {
 	Groq   *groq.Client // nil without GROQ_API_KEY
 	TTS    *voice.TTS   // nil without ELEVENLABS_API_KEY
 	WA     WhatsApp     // nil when WhatsApp is off
+	Mail   mail.Sender  // nil without SMTP_HOST: email sign-in is off
 	Log    *slog.Logger
 	WAWant bool
 
@@ -61,6 +63,9 @@ type Server struct {
 	adminBusy  bool
 	logins     loginLimiter
 	starts     startLimiter
+	// emailStarts and emailTries cap email codes asked for and typed per client.
+	emailStarts startLimiter
+	emailTries  startLimiter
 
 	authMu         sync.Mutex
 	sessionsBefore int64
@@ -116,6 +121,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/whatsapp/pair-code", s.adminOnly(s.pairCode))
 	s.adminRoutes(mux)
 	s.signupRoutes(mux)
+	s.emailRoutes(mux)
 	s.authRoutes(mux)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
 	return logRequests(s.Log, mux)
@@ -249,6 +255,7 @@ func (s *Server) config(w http.ResponseWriter, r *http.Request) {
 	if s.WA != nil {
 		cfg["whatsapp"] = map[string]any{"enabled": true, "wanted": true, "status": s.waStatus()}
 	}
+	cfg["email"] = s.Mail != nil
 	cfg["login"] = "open"
 	if s.LoginRequired {
 		cfg["login"] = "required"
@@ -285,7 +292,7 @@ func (s *Server) myShops(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) newShop(w http.ResponseWriter, r *http.Request) {
 	if s.LoginRequired {
-		fail(w, http.StatusForbidden, "sign_up", "new shops sign up with their WhatsApp number")
+		fail(w, http.StatusForbidden, "sign_up", "new shops sign up with WhatsApp or email")
 		return
 	}
 	shop, err := s.Store.CreateShop(r.Context(), "web-"+strconv.FormatInt(time.Now().UnixNano(), 36))

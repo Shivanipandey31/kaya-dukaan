@@ -638,6 +638,17 @@ Sign-ups are kept in memory, not in the database: a code lives 10 minutes, so af
 
 Like any one-time code, sign-up can be phished: someone who starts a sign-up with your number and talks you into sending their "KAYA" code is signed in to your shop. The sign-in reply warns about this, and the owner can see every signed-in device and sign any of them out.
 
+### Signing in with email
+
+Email is the second way in, for a laptop without the phone, for someone who prefers email, and for getting back in when the phone or number is lost. It needs a mail server (`SMTP_HOST`, see [Settings](#️-settings)); without one, `/api/config` says `"email": false`, the sign-in page hides the link and the endpoints answer `503 email_off`.
+
+1. `POST /api/auth/email/start` with `{"email": "ramesh@example.com"}` sends a 6-digit code to that address, in Hindi and English. The answer is always `{"sent": true, "expires_at": ..., "resend_after": 60}`, whether or not the email belongs to a shop, so nobody can use it to find out who is on Kaya. An email gets at most 3 codes an hour (this also keeps a free mail plan from running out) and one client 10 (`429 too_many`). Only the newest code works. If the mail server refuses, the answer is `502 mail_failed` and the code is forgotten, so it does not count.
+2. `POST /api/auth/email/verify` with `{"email": "...", "code": "482913", "client": "app" or "web", "device": "Pixel 7", "lang": "hi"}`. A code works once and for 10 minutes; after 5 wrong codes (`400 bad_code` with `tries_left`) it stops working (`429 locked`), and a used or expired one gives `400 expired`. One client can try 30 codes an hour. A right code signs in exactly like a WhatsApp sign-up (`signed_in`, the app's `session` token or the website's cookie), as whoever has that email, or, for an email no one has, makes a new shop with it as the owner (`"new": true`). Its first chat line asks the shop's name, in `lang`.
+3. A shop made by email has no WhatsApp yet: its `phone` is a `web-…` placeholder, as for a shop made from the dashboard, so it gets no WhatsApp summary or messages and works on the website and the app. Linking a WhatsApp number to it later is not built yet; a WhatsApp sign-up with a new number makes a separate shop.
+4. A signed-in owner adds an email from the dashboard menu (**Add email**): `POST /api/auth/email/add` with `{"email": "..."}` sends a code the same way, and `POST /api/auth/email/add/verify` with `{"email": "...", "code": "..."}` saves it (`409 email_taken` if it already signs in to another shop, which only the inbox's owner can learn). After that either the phone or the email signs in. Helpers get `403 owner_only`. `GET /api/me` shows the member's `email`.
+
+All four refuse requests from another site's page (`403 cross_site`), and the website's cookie is set only for Kaya's own page, as for WhatsApp. They work without a session with `WEB_LOGIN=required`. Codes are kept in `email_codes` as a hash.
+
 ### Staying signed in
 
 The website at `/login.html` does all of this: the number, a **Send on WhatsApp** button (and, on a laptop, a QR code of the same link to scan with the phone), then a countdown while it waits, in Hindi, English, Kannada or Tamil.
@@ -653,7 +664,7 @@ With `WEB_LOGIN=required` the website and the app see only the shop they signed 
 | --- | --- | --- |
 | `/api/shops/{id}/…` | any shop, as before | `401 login` without a session, `403 not_your_shop` for another shop |
 | `GET /api/shops` | every shop | only your own |
-| `POST /api/shops` (New shop) | makes a shop | `403 sign_up`: new shops sign up on WhatsApp |
+| `POST /api/shops` (New shop) | makes a shop | `403 sign_up`: new shops sign up on WhatsApp or by email |
 | `GET /api/events` | every shop's changes and Kaya's WhatsApp status | a session needed; only your shop's changes, and the status without the QR code |
 | `POST /api/tts` | open | a session needed |
 | `/api/whatsapp/qr.png`, `/repair`, `/pair-code` | open | the super admin only (`ADMIN_PASSWORD`), so no shop can link Kaya's number to their own phone |
@@ -741,7 +752,12 @@ All optional. See [.env.example](.env.example).
 | `WHATSAPP_ENABLED` | `false` | Link WhatsApp from the dashboard |
 | `WHATSAPP_OWNER_PHONE` | not set | Owner number that maps to the demo shop |
 | `WHATSAPP_SIGNUP` | `open` | `open`: any number that messages Kaya starts a shop. `code`: only a sign-up code or a helper code lets a new number in |
-| `WEB_LOGIN` | `open` | `open`: the dashboard can open any shop. `required`: the website and the app sign in with WhatsApp and see only their own shop (see [Staying signed in](#staying-signed-in)) |
+| `WEB_LOGIN` | `open` | `open`: the dashboard can open any shop. `required`: the website and the app sign in (with WhatsApp, or email when it is set up) and see only their own shop (see [Staying signed in](#staying-signed-in)) |
+| `SMTP_HOST` | not set | Mail server for [email sign-in](#signing-in-with-email) codes, like `smtp-relay.brevo.com` or `smtp.gmail.com`. Email sign-in is off while it is unset |
+| `SMTP_PORT` | `587` | `587` uses STARTTLS (required, so the password and codes never go out in the clear); `465` uses TLS from the start |
+| `SMTP_USER`, `SMTP_PASS` | not set | The mail server login (for Gmail, the address and an app password) |
+| `MAIL_FROM` | `SMTP_USER` | Who the emails come from, like `Kaya Dukaan <codes@yourdomain.in>`. It must be an address or domain the mail service lets you send from |
+| `MAIL_DEV_LOG` | `false` | `true` with no `SMTP_HOST`: email sign-in is on, but codes are written to the server log instead of sent. For local testing only: anyone who can read the log can sign in |
 | `SIGNUP_URL` | not set | Where a number that belongs to no shop is sent to sign up (the app's download page) with `WHATSAPP_SIGNUP=code`; left out of the reply when empty |
 | `DEMO_DISTRIBUTOR_PHONE` | not set | Real number that receives Gupta Traders' orders |
 | `DEMO_CUSTOMER_PHONE` | not set | Real number that receives payment reminders |
@@ -792,6 +808,7 @@ internal/
   db/              the schema, roles and row-level security policies
   groq/            Whisper and LLM client
   voice/           ElevenLabs text to speech and WhatsApp voice notes
+  mail/            email sign-in codes over SMTP
   wa/              WhatsApp linked device
   web/             the API, server-sent events, the dashboard (static/) and the super admin page (admin/)
 e2e/               browser tests for the live dashboard
