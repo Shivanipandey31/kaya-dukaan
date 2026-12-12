@@ -231,6 +231,17 @@ All optional. See [.env.example](.env.example).
 | `TRIAL_PERIOD` | `30d` | Free time for a new shop (`30d`, or a Go duration like `10m`) |
 | `GRACE_PERIOD` | `7d` | How long a due shop keeps working before it is suspended |
 
+## 🔒 Keeping shops apart
+
+Every shop lives in one shared database, so Postgres itself keeps them apart with row-level security, on top of the `shop_id` filter in every store query:
+
+- `shops` and every table with a `shop_id` have row-level security turned on and forced, with one policy, `shop_isolation`, for the role `kaya_app`: a row is visible and writable only when its `shop_id` (for `shops`, its `id`) equals the `app.shop_id` setting. With no shop set nothing is visible, and a write with another shop's id is refused.
+- Each store call runs in a transaction that switches to `kaya_app` and sets `app.shop_id` for that transaction only, so a pooled connection never carries a shop into the next request.
+- A few calls work across shops and run as `kaya_system`, which bypasses the policies: finding a shop by WhatsApp number, listing shops (summaries and suspended shops), creating a shop, the demo seed and reset, linking a phone, the reminder queue, and starting trials for shops from before billing.
+- Both roles are created on start (`NOLOGIN`) and the database user is made a member. The policies are in [`internal/db/rls.sql`](internal/db/rls.sql).
+
+The Docker setup connects as a superuser, which is all this needs. With a non-superuser database user, a superuser has to create the roles once: `CREATE ROLE kaya_app NOLOGIN; CREATE ROLE kaya_system NOLOGIN BYPASSRLS; GRANT kaya_app, kaya_system TO <user>;`. Without them the app stops at start and says so, instead of running without the policies.
+
 ## 🗂️ Project layout
 
 ```text
@@ -240,7 +251,7 @@ internal/
   agent/           the conversation, confirmation flows and every reply line (Hinglish, Hindi, English)
   billing/         trial, due and suspended status, worked out from paid_until
   store/           Postgres queries and the demo seed
-  db/              the schema
+  db/              the schema, roles and row-level security policies
   groq/            Whisper and LLM client
   voice/           ElevenLabs text to speech and WhatsApp voice notes
   wa/              WhatsApp linked device
@@ -267,6 +278,8 @@ Lint and vulnerability checks, as CI runs them:
 gofmt -l . && go vet ./... && golangci-lint run && govulncheck ./...
 ```
 
+- `internal/store` (with `KD_TEST_DB`): row-level security on every table: a shop sees and changes only its own rows, no shop sees nothing, writes with another shop's id are refused, `kaya_system` sees every shop, and pooled connections never keep a shop.
+- `internal/db` (with `KD_TEST_DB`): migrate twice, on a database from before row-level security, and as a plain database owner.
 - `internal/billing`: trial, due and suspended status at fake times, and reading `30d` / `10m` periods.
 - `internal/agent` (with `KD_TEST_DB`): the agent end to end, including due warnings once a day, a suspended shop writing nothing, paying to come back, and the demo shop never being billed.
 - `internal/nlu`: the built-in parser on real shop phrases, spoken numbers in Hindi and English, Devanagari.
