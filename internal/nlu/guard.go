@@ -13,7 +13,7 @@ import (
 const (
 	MaxInputRunes = 600
 	maxAmount     = 1_000_000
-	maxQty        = 10_000
+	maxQty        = 1_000_000
 	maxReplyRunes = 300
 )
 
@@ -73,7 +73,10 @@ func Sanitize(in *Intent) {
 	if !(in.Qty >= 0 && in.Qty <= maxQty) {
 		in.Qty = 0
 	}
-	in.Qty = math.Round(in.Qty*1000) / 1000
+	if !(in.QtyPlus >= 0 && in.QtyPlus <= maxQty) || in.Qty == 0 {
+		in.QtyPlus = 0
+	}
+	in.Qty, in.QtyPlus = math.Round(in.Qty*1e6)/1e6, math.Round(in.QtyPlus*1e6)/1e6
 	if in.Confidence < 0 || in.Confidence > 1 {
 		in.Confidence = 0
 	}
@@ -86,6 +89,10 @@ func Sanitize(in *Intent) {
 	in.Items = cleanField(in.Items, 80)
 	in.Unit = cleanField(in.Unit, 15)
 	in.Pack = cleanField(in.Pack, 15)
+	in.UnitPlus = cleanField(in.UnitPlus, 15)
+	if in.QtyPlus == 0 {
+		in.UnitPlus = ""
+	}
 	in.ShopName = cleanField(in.ShopName, 60)
 	in.OwnerName = cleanField(in.OwnerName, 40)
 	in.AmountSaid = cleanField(in.AmountSaid, 40)

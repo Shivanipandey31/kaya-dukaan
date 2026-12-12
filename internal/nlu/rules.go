@@ -212,14 +212,7 @@ func (Rules) Parse(ctx context.Context, text, langHint string, c Context) (Inten
 			if out {
 				in.Type = StockOut
 			}
-			for _, n := range Numbers(toks) {
-				if n.End < len(toks) && (unitWords[Canon(toks[n.End])] || n.End == products[0].Start) {
-					in.Qty = n.Value
-					if unitWords[Canon(toks[n.End])] {
-						in.Unit = toks[n.End]
-					}
-				}
-			}
+			amountSaid(toks, products[0], &in)
 			return in, nil
 		}
 		if pack, ok := packSaid(toks, canon, products); ok && !in2 && !out && !orderWords {
@@ -241,11 +234,10 @@ func (Rules) Parse(ctx context.Context, text, langHint string, c Context) (Inten
 		if len(products) > 0 {
 			in.Product = products[0].Name
 			for _, n := range Numbers(toks) {
-				if n.End < len(toks) && (unitWords[Canon(toks[n.End])] || n.End == products[0].Start) {
-					in.Qty = n.Value
-					in.Unit = toks[n.End]
-					if !unitWords[Canon(in.Unit)] {
-						in.Unit = ""
+				if unit := unitAt(toks, n.End, products[0]); unit || n.End == products[0].Start {
+					in.Qty, in.Unit = n.Value, ""
+					if unit {
+						in.Unit = toks[n.End]
 					}
 				}
 			}
@@ -524,14 +516,16 @@ func itemsSaid(toks, canon []string) string {
 }
 
 // packSaid reads a pack size for one product: "cheeni ki 1 bori 50 kilo ki hoti hai", "1 peti
-// mein 12 bottle tel". It needs "1 <unit>" then "<n> <another unit>".
+// mein 12 bottle tel". It needs "1 <unit>" then "<n> <another unit>", and a word that says one holds
+// the other: "cheeni 1 bori 48 kilo hai" is how much is left, the way Kaya says stock back.
 func packSaid(toks, canon []string, products []Match) (Intent, bool) {
-	if len(products) != 1 || !anyOf(canon, "hoti", "hota", "hote", "hai", "mein", "me", "barabar", "equals", "contains", "has") {
+	if len(products) != 1 || !anyOf(canon, "hoti", "hota", "hote", "mein", "me", "barabar", "equals", "contains", "has") ||
+		anyOf(canon, "bacha", "bachi", "bache", "stock", "left", "pada", "padi", "pade", "rakha", "rakhi") {
 		return Intent{}, false
 	}
 	var pairs []Number
 	for _, n := range Numbers(toks) {
-		if n.End < len(toks) && unitWords[Canon(toks[n.End])] {
+		if unitAt(toks, n.End, products[0]) {
 			pairs = append(pairs, n)
 		}
 	}
@@ -543,6 +537,86 @@ func packSaid(toks, canon []string, products []Match) (Intent, bool) {
 		return Intent{}, false
 	}
 	return Intent{Type: SetPack, Product: products[0].Name, Pack: big, Qty: pairs[1].Value, Unit: small}, true
+}
+
+// unitAt reports whether toks[i] is a unit word said as a unit, not as part of the product's name:
+// "2 pav bik gaye" for a product called Pav is two of it, not half a kilo.
+func unitAt(toks []string, i int, product Match) bool {
+	return i < len(toks) && unitWords[Canon(toks[i])] && (i < product.Start || i >= product.End)
+}
+
+// amountSaid is how much of product a stock line says: the number before a unit or before the
+// product's name. An amount in two parts, "1 bori 48 kilo", "2 kilo 500 gram", fills Qty and Unit
+// with the first part and QtyPlus and UnitPlus with the second.
+func amountSaid(toks []string, product Match, in *Intent) {
+	nums := Numbers(toks)
+	for i, n := range nums {
+		unit := unitAt(toks, n.End, product)
+		if !unit && n.End != product.Start {
+			continue
+		}
+		in.Qty, in.Unit, in.QtyPlus, in.UnitPlus = n.Value, "", 0, ""
+		if !unit {
+			continue
+		}
+		in.Unit = toks[n.End]
+		if i+1 < len(nums) && nums[i+1].Start == n.End+1 && unitAt(toks, nums[i+1].End, product) && Canon(toks[nums[i+1].End]) != Canon(in.Unit) {
+			in.QtyPlus, in.UnitPlus = nums[i+1].Value, toks[nums[i+1].End]
+			return
+		}
+	}
+}
+
+// answerWords may sit around the number in an answer to "1 bori mein kitne kilo?".
+var answerWords = set("ki ka ke hoti hota hote hai hain he mein me main mai to toh bas ji haan han wali wala vali vala pura poora puri lagbhag karib kareeb takriban approx about around of in a an is are has holds contains there per bhai bhaiya sir yes")
+
+// PackAnswer reads the answer to "1 <pack> mein kitne <unit>?": "30", "30 kilo", "50 kilo ki hoti
+// hai", "ek bori mein 50 kilo", "pachaas kilo ki ek bori". It returns how many are in one pack, and
+// the unit if one was said. A message with other words in it (another product, "jama", a name) or
+// with more than one amount is not an answer.
+func PackAnswer(text, pack string, product Candidate) (n float64, unit string, ok bool) {
+	toks := Tokens(text)
+	names := map[string]bool{}
+	for _, s := range append([]string{product.Name}, product.Aliases...) {
+		for _, w := range Tokens(s) {
+			names[Canon(w)] = true
+		}
+	}
+	nums := Numbers(toks)
+	inNum := make([]bool, len(toks))
+	for _, x := range nums {
+		for i := x.Start; i < x.End; i++ {
+			inNum[i] = true
+		}
+	}
+	for i, w := range toks {
+		if c := Canon(w); !inNum[i] && !unitWords[c] && !answerWords[c] && !names[c] {
+			return 0, "", false
+		}
+	}
+	unitOf := func(x Number) string {
+		if x.End < len(toks) && unitWords[Canon(toks[x.End])] {
+			return toks[x.End]
+		}
+		return ""
+	}
+	var left []Number
+	for _, x := range nums {
+		if u := unitOf(x); u != "" && Canon(u) == Canon(pack) {
+			if x.Value != 1 {
+				return 0, "", false
+			}
+			continue
+		}
+		left = append(left, x)
+	}
+	if len(left) == 2 && left[0].Value == 1 && unitOf(left[0]) != "" {
+		left = left[1:]
+	}
+	if len(left) != 1 || left[0].Value <= 0 {
+		return 0, "", false
+	}
+	return left[0].Value, unitOf(left[0]), true
 }
 
 // notAName are answers to a setup question that are something else: a question, a yes or no, or

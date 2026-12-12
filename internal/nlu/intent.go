@@ -50,7 +50,9 @@ type Intent struct {
 	Product    string  `json:"product,omitempty"`
 	Qty        float64 `json:"qty,omitempty"`
 	Unit       string  `json:"unit,omitempty"`
-	Pack       string  `json:"pack,omitempty"` // set_pack: 1 Pack holds Qty of Unit
+	Pack       string  `json:"pack,omitempty"`     // set_pack: 1 Pack holds Qty of Unit
+	QtyPlus    float64 `json:"qty_plus,omitempty"` // the second part of "1 bori 48 kilo"
+	UnitPlus   string  `json:"unit_plus,omitempty"`
 	Lang       string  `json:"lang,omitempty"`
 	Confidence float64 `json:"confidence"`
 	ShopName   string  `json:"shop_name,omitempty"`

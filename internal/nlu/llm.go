@@ -33,6 +33,7 @@ Return ONLY one JSON object with these keys:
 "qty": for reorder, stock_in and stock_out, the quantity as a number, decimals allowed (dedh = 1.5, dhai = 2.5, aadha = 0.5, sava do = 2.25, paune do = 1.75, paav kilo = 0.25), 0 if not said. For set_pack, how many of "unit" are in one "pack".
 "unit": for reorder, stock_in, stock_out and set_pack, the unit exactly as said (bori, kilo, gram, peti, dibba, darjan...), "" if not said. Do not convert it to the product's unit.
 "pack": only for set_pack, the bigger unit the owner is describing (bori in "1 bori 50 kilo ki hoti hai"); otherwise "".
+"qty_plus", "unit_plus": for stock_in and stock_out, the second part of an amount said in two parts ("1 bori 48 kilo": qty 1, unit bori, qty_plus 48, unit_plus kilo); otherwise 0 and "".
 "lang": ISO 639-1 code of the language the owner used. Hindi or Hinglish in any script = "hi". A short greeting like "hi" or "hello" alone is not English: use "hi" unless the rest is clearly English.
 "confidence": 0 to 1, how sure you are about intent, customer and amount together.
 "shop_name": only for onboard, the shop's name.
