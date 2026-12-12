@@ -1,0 +1,76 @@
+package main
+
+import (
+	"context"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
+	"testing"
+
+	"github.com/dhananjay6561/kaya-dukaan/internal/agent"
+	"github.com/dhananjay6561/kaya-dukaan/internal/dbtest"
+	"github.com/dhananjay6561/kaya-dukaan/internal/groq"
+	"github.com/dhananjay6561/kaya-dukaan/internal/nlu"
+	"github.com/dhananjay6561/kaya-dukaan/internal/store"
+	"github.com/dhananjay6561/kaya-dukaan/internal/wa"
+	"github.com/dhananjay6561/kaya-dukaan/internal/web"
+)
+
+func TestASuspendedShopsVoiceNoteCostsNothing(t *testing.T) {
+	pool := dbtest.New(t)
+	ctx := context.Background()
+	var groqCalls atomic.Int32
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		groqCalls.Add(1)
+		http.Error(w, "should not be called", http.StatusInternalServerError)
+	}))
+	defer fake.Close()
+	old := groq.BaseURL
+	groq.BaseURL = fake.URL
+	defer func() { groq.BaseURL = old }()
+
+	st := store.New(pool)
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	ag := &agent.Agent{Store: st, Fallback: nlu.Rules{}, Log: log}
+	srv := &web.Server{Store: st, Agent: ag, Log: log, Groq: groq.New("test-key", "whisper-large-v3-turbo", "test-model")}
+	ag.Parser = nlu.LLM{Client: srv.Groq}
+
+	shop, err := st.CreateShop(ctx, "919800000055")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.FinishOnboarding(ctx, shop.ID, "Naya Kirana", "hi"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.MakeSuspended(ctx, shop.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, in := range []wa.Incoming{
+		{Phone: "919800000055", Audio: []byte("OggS fake voice note"), AudioMime: "audio/ogg"},
+		{Phone: "919800000055", Text: "Kamla didi ne 300 ka udhaar liya"},
+	} {
+		out, err := handleWhatsApp(ctx, srv, ag, st, "", in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if out.Text != "सर्विस अभी बंद है। दोबारा चालू करने के लिए एडमिन से संपर्क करें।" {
+			t.Fatalf("reply %q, want only the off line", out.Text)
+		}
+		if out.Voice != nil {
+			t.Fatal("the off line was spoken")
+		}
+	}
+	if n := groqCalls.Load(); n != 0 {
+		t.Fatalf("groq was called %d times for a suspended shop", n)
+	}
+	var audio int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM audio`).Scan(&audio); err != nil {
+		t.Fatal(err)
+	}
+	if audio != 0 {
+		t.Fatalf("%d voice notes were saved for a suspended shop", audio)
+	}
+}
