@@ -571,7 +571,7 @@ internal/
   wa/              WhatsApp linked device
   web/             the API, server-sent events, the dashboard (static/) and the super admin page (admin/)
 e2e/               browser tests for the live dashboard
-docs/              screenshot and README art
+docs/              screenshot, README art and the future scope (FUTURE-SCOPE.md)
 ```
 
 ### Tests
