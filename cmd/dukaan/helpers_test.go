@@ -362,7 +362,8 @@ func TestOwnerPicksWhichHelperToRemove(t *testing.T) {
 		t.Fatal("the other helper was removed too")
 	}
 	h.expect(ownerA, "97xxxx99 ko hatao", "97xxxx99 वाला कोई हेल्पर नहीं मिला। आपके हेल्पर: 98xxxx12")
-	h.expect(ownerA, "helper hatao", "98xxxx12 को हटा दिया")
+	h.expect(ownerA, "helper hatao", "98xxxx12 को हटा दूँ?")
+	h.expect(ownerA, "haan", "98xxxx12 को हटा दिया")
 }
 
 func TestASuspendedShopsHelperGetsTheOffLine(t *testing.T) {

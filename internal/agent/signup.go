@@ -224,11 +224,11 @@ func (a *Agent) VerifySignup(ctx context.Context, phone, text string, shop *stor
 	if nlu.DetectLang(text) == "en" {
 		lang = "en"
 	}
-	if !a.codeTriesLeft(phone, now) {
+	if !a.codeTriesLeft(phone, 0, now) {
 		return say(lCodeWait, lang).with("signup", nil), true, nil
 	}
 	if subtle.ConstantTimeCompare([]byte(hashOf(code)), []byte(su.codeHash)) != 1 {
-		a.codeTried(phone, now)
+		a.codeTried(phone, 0, now)
 		return say(lSignupBadCode, lang).with("signup", nil), true, nil
 	}
 

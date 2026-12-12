@@ -28,7 +28,7 @@ It works on a web page with a mic button, and as a WhatsApp bot that takes plain
 
 ![Kaya Dukaan dashboard: a Hinglish voice conversation recording a payment and a balance check on the left, and the shop's khata on the right with total baaki, today's udhaar and jama, and each customer's balance](docs/dashboard.png)
 
-**Contents:** [Who it's for](#-who-its-for) · [Quick start](#-quick-start) · [Try saying](#️-try-saying) · [Built for noisy shops](#-built-for-noisy-shops-and-real-speech) · [How it works](#-how-it-works) · [Database schema](#-database-schema) · [Keys](#-works-with-no-keys-gets-better-with-keys) · [WhatsApp](#-whatsapp) · [Owner and helpers](#-owner-and-helpers) · [Settings](#️-settings) · [Project layout](#️-project-layout) · [License](#-license)
+**Contents:** [Who it's for](#-who-its-for) · [Quick start](#-quick-start) · [Try saying](#️-try-saying) · [Built for noisy shops](#-built-for-noisy-shops-and-real-speech) · [How it works](#-how-it-works) · [Database schema](#-database-schema) · [Keys](#-works-with-no-keys-gets-better-with-keys) · [WhatsApp](#-whatsapp) · [Owner and helpers](#-owner-and-helpers) · [Super admin](#️-super-admin) · [Settings](#️-settings) · [Project layout](#️-project-layout) · [License](#-license)
 
 ## 🏪 Who it's for
 
@@ -162,7 +162,7 @@ Payment reminders follow the same rule: Kaya asks "Inko yaad dilaun?" and sends 
 
 ## 🧾 Database schema
 
-Every shop lives in one shared Postgres database, and every row belongs to a shop through `shop_id`. The whole schema is [`internal/db/schema.sql`](internal/db/schema.sql). It runs on every start, so new columns are added with `ALTER TABLE … ADD COLUMN IF NOT EXISTS`.
+Every shop lives in one shared Postgres database, and every row belongs to a shop through `shop_id`, except the super admin's `admin_audit` log. The whole schema is [`internal/db/schema.sql`](internal/db/schema.sql). It runs on every start, so new columns are added with `ALTER TABLE … ADD COLUMN IF NOT EXISTS`.
 
 ```mermaid
 erDiagram
@@ -428,7 +428,7 @@ Index `messages_shop` on `(shop_id, id DESC)`, and `messages_member` on `(member
 | `created_at` | `TIMESTAMPTZ` | not null, default `now()` | |
 | `removed_at` | `TIMESTAMPTZ` | nullable | Set when the owner removes a helper. The row stays so the helper's entries still say who wrote them, and the number is free: its next message starts a shop of its own. |
 
-Unique indexes `shop_members_phone` on `(phone)` and `shop_members_one_owner` on `(shop_id) WHERE role = 'owner'`, both only over rows with no `removed_at`. Index `shop_members_shop` on `(shop_id)`.
+Unique indexes `shop_members_phone` on `(phone)` and `shop_members_one_owner` on `(shop_id) WHERE role = 'owner'`, both only over rows with no `removed_at`. Index `shop_members_shop` on `(shop_id)`, and `shop_members_added_by` on `(added_by)`.
 
 Every new shop gets its owner row in the same transaction. On start, a shop with a `phone` and no owner row (one from before members) gets one, unless the number already belongs to another shop's member; running it again changes nothing.
 
@@ -445,7 +445,23 @@ Every new shop gets its owner row in the same transaction. On start, a shop with
 | `expires_at` | `TIMESTAMPTZ` | not null | 10 minutes after it was made. |
 | `created_at` | `TIMESTAMPTZ` | not null, default `now()` | |
 
-A code is deleted when a helper uses it, so it works once.
+A code is deleted when a helper uses it, so it works once. Index `join_codes_created_by` on `(created_by)`.
+
+</details>
+
+<details>
+<summary><b>admin_audit</b>: what the super admin did (not a shop table)</summary>
+
+| Column | Type | Key / constraint | Meaning |
+| --- | --- | --- | --- |
+| `id` | `BIGSERIAL` | primary key | |
+| `at` | `TIMESTAMPTZ` | not null, default `now()` | When it happened. |
+| `action` | `TEXT` | not null | `login`, `login_failed`, `logout`, `mark_paid`, `make_overdue`, `make_suspended`, `admin_pause` or `admin_resume`. |
+| `shop_id` | `BIGINT` | nullable, no foreign key | The shop acted on; empty for logins. No foreign key, so the line outlives a deleted shop (like the demo shop after a reset). |
+| `detail` | `JSONB` | not null, default `'{}'` | For an action, the result (`ok`, or why it was refused) and the billing status before and after. For a logout, `sessions_before`: admin sessions issued before this time (Unix milliseconds) are over. For a wrong password, how many in a row from that client. |
+| `actor` | `TEXT` | not null, default `''` | `admin@` and the address the request came from. |
+
+Only `<db>_system` can reach it, and only to add and read lines: `<db>_app` has no grant at all, and nobody in the app can change or delete a line. Row-level security is forced on it with one `admin_audit_system` policy.
 
 </details>
 
@@ -512,8 +528,8 @@ Sign-ups are kept in memory, not in the database: a code lives 10 minutes, so a 
 
 A shop can have helpers: family or counter staff who write entries from their own phone into the owner's khata, on the same Kaya number.
 
-1. The owner says **"Helper add karo"**. Kaya replies with a 6-digit code, good for 10 minutes. Asking again replaces it.
-2. The helper sends that code to Kaya from their phone, on its own ("268271") or in a short message that says it is a code and has no other number but minutes ("mera code 268271 hai", or Kaya's message forwarded). A pin code is never taken for one. A number no shop knows joins as a helper, and so does one that signed up but has not finished setting up its own shop (setup not done, not marked paid): that shop is deleted, and if they said entries during that setup, Kaya asks them to say those again. A number that belongs to a real shop is refused ("ये नंबर पहले से एक दुकान से जुड़ा है"), and the code stays live for the right phone. A wrong, used or expired code makes no shop. After 5 wrong codes in an hour a number is told to try later.
+1. The owner says **"Helper add karo"**. Kaya replies with a 6-digit code, good for 10 minutes. Asking again replaces it. On the dashboard the code shows in that reply until the page is reloaded; the saved chat only has `••••••`.
+2. The helper sends that code to Kaya from their phone, on its own ("268271") or in a short message that says it is a code and has no other number but minutes ("mera code 268271 hai", or Kaya's message forwarded). A pin code is never taken for one. A number no shop knows joins as a helper, and so does one that signed up but has not finished setting up its own shop (setup not done, not marked paid): that shop is deleted, and if they said entries during that setup, Kaya asks them to say those again. A number that belongs to a real shop is refused ("ये नंबर पहले से एक दुकान से जुड़ा है"), and the code stays live for the right phone. A wrong, used or expired code makes no shop. After 5 wrong codes in an hour a number is told to try later; a shop's own numbers together get 20, and at most 10,000 numbers are tracked at once (past that, new numbers wait), so the limiter cannot grow without bound.
 3. Kaya tells the owner on WhatsApp and in the chat: "98xxxx12 अब आपकी दुकान में हेल्पर है।"
 
 The code is what joins the shop, so a mistyped number never gets the khata.
@@ -527,23 +543,47 @@ The code is what joins the shop, so a mistyped number never gets the khata.
 
 A helper asking for an owner action gets "ये सिर्फ़ मालिक कर सकते हैं।" ("Only the owner can do that."). Kaya's open question belongs to whoever she asked, so a helper's "haan" never confirms the owner's order. Trial, due and suspension cover the whole shop: a suspended shop's helpers get the same off line, rate limited with the owner's messages, but each member gets their own off line, so a helper never uses up the owner's. The once-a-day "plan is over" line only goes to the owner. A sentence about an entry, an amount (in digits or words) or a customer ("helper ne galat likha, hata do", "Raju helper ko paanch sau udhaar diya") is never read as a helper command, while "last helper hatao" still removes a helper.
 
-"Helpers dikhao" lists them as `98xxxx12`. "98xxxx12 ko hatao" removes one at once; "helper hatao" removes the only helper, or asks which. A removed helper's next message is treated as a new number and gets where to sign up; what they wrote stays in the khata with their number on it. A new code from the owner adds them back.
+"Helpers dikhao" lists them as `98xxxx12`. "98xxxx12 ko hatao" removes one at once; "helper hatao" asks first ("98xxxx12 को हटा दूँ?", removed on "haan"), or asks which when there are several. A removed helper's next message is treated as a new number and gets where to sign up; what they wrote stays in the khata with their number on it. A new code from the owner adds them back.
 
 Every entry, action and message records which member it came from, and the dashboard API returns it as `written_by` (entries, actions) and `member` (messages): `member_id`, `role`, the owner's name, and the masked number. `GET /api/shops/{id}/members` lists members with masked numbers, `DELETE /api/shops/{id}/members/{memberId}` removes a helper (never the owner), and `GET /api/shops/{id}/state` includes `members`. The dashboard acts as the owner; like the other routes, these are scoped by shop id until there is a login.
 
 ## 💳 Trial, due and paused shops
 
-There is no payment gateway yet. Every new shop starts on a free trial (`TRIAL_PERIOD`, 30 days by default), and a super admin marks a shop as paid by hand.
+There is no payment gateway yet. Every new shop starts on a free trial (`TRIAL_PERIOD`, 30 days by default), and a super admin marks a shop as paid by hand on the [admin page](#️-super-admin).
 
 - **Trial / active:** Kaya works as usual.
 - **Due** (paid time is over): Kaya still works, and once a day (IST) adds one line to a reply or the 9 pm summary, like "आपका प्लान खत्म हो गया है, 7 दिन में सर्विस रुक जाएगी।"
 - **Suspended** (`GRACE_PERIOD` after it fell due, 7 days by default, or paused by the admin): Kaya only replies "सर्विस अभी बंद है। दोबारा चालू करने के लिए एडमिन से संपर्क करें।" She writes nothing and finishes no open question, voice notes are answered before any speech to text, and the 9 pm summary and queued reminders are held. The khata is kept.
 
-Marking a shop paid adds the time to the end of its paid time while it is still in its grace, so the grace days are not free, and counts from now once it was suspended. Paying does not lift an admin pause: that stays until the admin lifts it. Reminders held while a shop was suspended are dropped when it pays, or when the admin lifts the pause, so no old balance goes out late.
+Marking a shop paid (30 days from the admin page) counts from:
+
+- **Now, during a trial.** A trial is free access, not paid time, so the days left in it are not added on.
+- **The end of its paid time, for a paid shop paying early or a due shop in its grace.** So paying early loses nothing, and the grace days are not free.
+- **Now, once it was suspended.**
+
+Paying does not lift an admin pause: that stays until the admin lifts it. Reminders held while a shop was suspended are dropped when it pays, or when the admin lifts the pause, so no old balance goes out late.
 
 The status is worked out from `paid_until` on every read and shows on each shop as `billing` (`status`, `paid_until`, `days_left`) in `GET /api/shops/{id}/state`. It is separate from the owner's own "ruk jao" / "chalu karo", so no owner message can lift it. The demo shop is never billed.
 
 Both periods take `30d` or a Go duration, so a live demo can run with `TRIAL_PERIOD=2m GRACE_PERIOD=2m`. Use demo periods only on a demo database: `GRACE_PERIOD` applies to every shop at once, including ones that fell due before a restart. Shops that existed before billing always start on the default 30 day trial, whatever `TRIAL_PERIOD` is.
+
+## 🛡️ Super admin
+
+`/admin` is a separate page for whoever runs Kaya: every shop in one table, live, with its billing.
+
+- **Off until you set `ADMIN_PASSWORD`.** Without it `/admin` only says how to turn it on, and every `/api/admin/*` call answers 404.
+- **Login.** The password is compared in constant time. A good login sets an HMAC-signed `HttpOnly`, `SameSite=Strict` cookie for 12 hours, signed with `ADMIN_SESSION_KEY` (or a random key per start when it is unset; the app warns when it is shorter than 32 bytes). Behind https the cookie is `Secure` and named `__Host-kd_admin`, so no other page can set it.
+- **Wrong passwords.** Each client gets five free tries. After that every try waits 1 second, then 2, 4 and so on up to a minute after the last one, so the right password still works after a short wait. A try is checked and counted in one step, so a burst of parallel tries gets no more. A client is one IPv4 address, one IPv6 /64, or every loopback address together. At most 10,000 clients are tracked; new ones past that share one slowed-down bucket, which a good login from it clears. Failures write the first five audit lines per client, then every tenth, and at most 50 an hour in all.
+- **Behind a tunnel.** ngrok or cloudflared send every visitor from one address, so without help they would all share one set of tries. Set `TRUST_PROXY` to the exact address the tunnel connects from, and the client is read from the last `X-Forwarded-For` entry (the one the tunnel added). Anything else in that header is ignored, and with `TRUST_PROXY` unset it is never read.
+  - **Only the tunnel may reach that address.** Whoever connects from a trusted address picks their own client address and gets fresh tries, so with `TRUST_PROXY` set the app must be reachable from that address only through the tunnel. There is no shortcut for whole private networks.
+  - **App and tunnel on one machine, without Docker** (`go run ./cmd/dukaan`, ngrok or cloudflared pointed at `localhost:3000`): `TRUST_PROXY=127.0.0.1` (or `loopback`, which adds `::1`). Visitors on your network still connect from their own addresses and are limited as usual.
+  - **With Docker Compose:** connections from the host reach the container from Docker's gateway address, not `127.0.0.1`, and on Docker Desktop so do connections from the rest of your network. So publish the port to this machine only, by changing `"3000:3000"` to `"127.0.0.1:3000:3000"` under `app` in `docker-compose.yml` for this setup, and set `TRUST_PROXY` to the gateway address. To find it, log in once through the tunnel before setting `TRUST_PROXY`: the `admin@…` on that line of the audit log is the address to use (for example `172.18.0.1`). The default compose file keeps `"3000:3000"`.
+- **Logout.** There is one admin, so logging out ends every admin session, in every browser, and closes their live streams. The logout time is kept in the audit log, so it still holds after a restart with the same `ADMIN_SESSION_KEY`. Changing the password also ends every session. An open live stream checks the session on every message and every 20 seconds, so it also ends when the session expires. If the logout cannot be written to the audit log, the sessions still end at once, and the page says the logout was not saved, because they could come back after a restart.
+- **The table.** Name, owner, phone (masked like `98xxxx12`, click for the full number), joined, last active (the owner's last message), entries in the last 7 days, billing status with plan and days left or the suspension date, paused by the admin, in setup, and the demo flag. Sort by a column and filter by status. Counts at the top leave out the demo shop.
+- **Actions.** Mark paid (30 days, counted as in [Trial, due and paused shops](#-trial-due-and-paused-shops)), make overdue and make suspended (to show billing in a demo), and pause or resume. Each asks first and shows its result in the row. The demo shop's are disabled and refused by the server.
+- **Live.** A shop that messages Kaya for the first time shows up at once, and rows update on every message and billing change. These rows go over their own stream, `/api/admin/events`, which needs the admin login; the shopkeeper stream never carries them.
+- **Audit log.** Every login, logout and action is written to `admin_audit` and the last 50 show at the bottom. The action and its audit line are separate writes (the shop's own role never touches the log), so if the audit write fails the action still stands and the row says it was not written to the audit log.
+- **Cross-site calls are refused.** Every change must come from the admin page itself (`Sec-Fetch-Site: same-origin`, or an `Origin` matching the host).
 
 ## ⚙️ Settings
 
@@ -568,6 +608,9 @@ All optional. See [.env.example](.env.example).
 | `SUMMARY_TIME` | `21:00` | Daily spoken summary, IST (`9:00` works too). The first-entry message tells the owner this time |
 | `TRIAL_PERIOD` | `30d` | Free time for a new shop (`30d`, or a Go duration like `10m`) |
 | `GRACE_PERIOD` | `7d` | How long a due shop keeps working before it is suspended |
+| `ADMIN_PASSWORD` | not set | Turns on the [super admin page](#️-super-admin) at `/admin` |
+| `ADMIN_SESSION_KEY` | random per start | Signs the admin login cookie, so a login survives a restart. Use 32 bytes or more |
+| `TRUST_PROXY` | not set | Behind ngrok, cloudflared or another proxy: the exact address it connects from (`127.0.0.1`, `loopback`, or addresses and CIDRs), so admin logins are limited per real client. The app must then be reachable from that address only through the proxy; see [Super admin](#️-super-admin) |
 
 ## 🔒 Keeping shops apart
 
@@ -578,7 +621,8 @@ Every shop lives in one shared database, so Postgres itself keeps them apart wit
   - `shop_isolation` for the app role: a row is visible and writable only when its `shop_id` (for `shops`, its `id`) equals the `app.shop_id` setting. With no shop set nothing is visible, and a write with another shop's id is refused.
   - `system_access` for the system role: every row, so cross-shop access is spelled out table by table.
 - **Per-call scope.** Each store call runs in a transaction that switches to the app role and sets `app.shop_id` for that transaction only, so a pooled connection never carries a shop into the next request.
-- **Cross-shop calls.** A few calls run as the system role: finding a member and their shop by WhatsApp number, joining a shop with a helper code, listing shops (dashboard, summaries and suspended shops), creating a shop, the demo seed and reset, linking a phone, the reminder queue, and starting trials for shops from before billing.
+- **Cross-shop calls.** A few calls run as the system role: finding a member and their shop by WhatsApp number, joining a shop with a helper code, listing shops (dashboard, summaries and suspended shops), creating a shop, the demo seed and reset, linking a phone, the reminder queue, starting trials for shops from before billing, and the super admin's table of shops and audit log.
+- **Not a shop table.** `admin_audit` has a `shop_id` but belongs to no shop, so it is left out of the shop policies: the app role has no grant on it, and the system role can only add and read lines.
 - **Narrow grants.** The app role can read `shops` but update only `name`, `owner_name`, `lang`, `onboarded`, `paused` and the billing columns, never `is_demo`, `phone` or `id`, and it cannot create or delete shops. On `shop_members` it can only read and set `removed_at`, so it can remove a helper but never add a number, change a role or move a member; members are added as the system role.
 
 The policies are in [`internal/db/rls.sql`](internal/db/rls.sql), the roles in [`internal/db/roles.sql`](internal/db/roles.sql). Start-up leaves policies that are already right alone, so it takes no table locks once they are in place. It puts back a policy that was changed and drops any other permissive policy on a shop table, since an extra one could only let a shop see more. Restrictive policies are kept, because they can only narrow what is visible.
@@ -592,7 +636,7 @@ Setup notes:
 
 ### What this does not cover
 
-- **Who is asking.** There is no login yet. The web API takes the shop id from the URL and `GET /api/shops` lists every shop, so anyone who can reach the dashboard can open any shop. Row-level security only stops a query that forgets its shop filter from reading or writing another shop.
+- **Who is asking.** The shopkeeper dashboard has no login yet (the [super admin page](#️-super-admin) has its own). The web API takes the shop id from the URL and `GET /api/shops` lists every shop, so anyone who can reach the dashboard can open any shop. Row-level security only stops a query that forgets its shop filter from reading or writing another shop.
 - **SQL injection.** The app's login can leave the app role with `RESET ROLE`, so row-level security is no defence against injected SQL. Every query is parameterised.
 - **Links between shops.** A row can still point at another shop's customer or product by id. The store checks this on every write, and composite foreign keys will make Postgres check it too (a separate change).
 
@@ -609,7 +653,7 @@ internal/
   groq/            Whisper and LLM client
   voice/           ElevenLabs text to speech and WhatsApp voice notes
   wa/              WhatsApp linked device
-  web/             the API, server-sent events and the dashboard (static/)
+  web/             the API, server-sent events, the dashboard (static/) and the super admin page (admin/)
 e2e/               browser tests for the live dashboard
 docs/              screenshot, README art and the future scope (FUTURE-SCOPE.md)
 ```
@@ -639,8 +683,9 @@ gofmt -l . && go vet ./... && golangci-lint run && govulncheck ./...
 - `internal/nlu`: the built-in parser on real shop phrases, spoken numbers in Hindi and English, Devanagari, helper phrases and join codes, and the LLM never keeping a helper number the owner did not say.
 - `cmd/dukaan` (with `KD_TEST_DB`): helpers over WhatsApp end to end: joining with a code, wrong, expired, used and rate-limited codes making no shop, another shop's number refused, a helper's entry landing in the owner's khata with who wrote it and never seeing another shop, owner-only actions refused, questions answered only by whom they were asked, removal and the removed number being told to sign up, and a suspended shop's helper getting the off line. Signing up: the code making the shop and starting setup, the code only counting from its own number, wrong codes running out, an owner signing in to their shop, the demo owner phone, and a stranger's text or voice note getting one sign-up line a day and saving nothing.
 - `internal/wa`: the WhatsApp link lifecycle against a fake session, including a stale QR timeout that must never undo a newer link, expired codes, logouts, reconnects and concurrent refreshes.
-- `internal/agent` signing up: phone numbers as typed, reading "KAYA 482913" in its forms, 3 codes an hour, a new code replacing the last, expiry, and the stranger line once a day with and without `SIGNUP_URL`.
-- `internal/web`: the sign-up endpoints (Kaya's WhatsApp missing or not linked, the code and wa.me link, status, bad input, too many codes), live updates (every page gets the WhatsApp status and a hello on connect, slow pages never block others, closed pages are dropped), the WhatsApp endpoints, and listing and removing members.
+- `internal/store` (with `KD_TEST_DB`): the admin table's statuses, counts, last active and entries in one query, and the audit log, which only the system role can add to or read.
+- `internal/web` (with `KD_TEST_DB` for the database parts): the admin page off without `ADMIN_PASSWORD`, login with a good and a wrong password, the cookie's flags and `__Host-` name, logout ending every session across a restart, a login needed on every admin route (forged, expired and re-signed cookies too), cross-site changes refused, escaped `/admin%2F…` paths never served, each action reaching the right billing change and the audit log (and saying so when the audit write fails), the demo shop refused, a new shop reaching the admin stream but not the shopkeeper one, and the stream closing on logout and on expiry. The login delay: 200 parallel wrong tries get exactly five checks, the delay doubling to a minute, the right password after the wait, loopback and IPv6 /64 grouping, the cap on clients and on audit lines, and `TRUST_PROXY` reading only the trusted hop.
+- `internal/web`: live updates (every page gets the WhatsApp status and a hello on connect, slow pages never block others, closed pages are dropped) the WhatsApp endpoints, and listing and removing members.
 
 The browser tests drive the real dashboard in Chrome against a running app:
 
@@ -652,7 +697,9 @@ KD_URL=http://localhost:3000 KD_CONTAINER=kaya-dukaan-app-1 npm test
 
 Set `CHROME_PATH` if Chrome is not at the default macOS path.
 
-They check live updates from another source, two tabs staying in step, refresh keeping the shop, language and chat, catching up after a dropped connection, a real server restart, a reset from another tab, a stale saved shop, and the WhatsApp tab matching the server.
+For the admin page tests, start the app with `ADMIN_PASSWORD` and pass the same password as `KD_ADMIN_PASSWORD`; without it they are skipped. `KD_DB_EXEC`, a `psql` command that reads SQL on stdin (like `docker compose -f ../docker-compose.yml exec -T db psql -U dukaan -d dukaan`), also seeds a shop name with markup to check it shows as text.
+
+They check live updates from another source, two tabs staying in step, refresh keeping the shop, language and chat, catching up after a dropped connection, a real server restart, a reset from another tab, a stale saved shop, the WhatsApp tab matching the server, and on the admin page: the password, a new shop appearing live, marking it paid and suspending it with the result and audit line shown, the demo shop's disabled actions, and a 360px phone.
 
 CI runs all of this on every pull request and push to `main`: lint, the Go tests against Postgres 16, govulncheck, `docker compose up` with no `.env`, and the browser tests.
 

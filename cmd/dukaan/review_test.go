@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/dhananjay6561/kaya-dukaan/internal/agent"
@@ -131,8 +133,26 @@ func TestLastHelperHataoRemovesTheHelperNotTheEntry(t *testing.T) {
 	h.openShop(ownerA, "Shree Ganesh Kirana")
 	h.addHelper(ownerA, helperA)
 	h.expect(helperA, "Ramesh ne 200 udhaar liya", "₹200")
-	h.expect(ownerA, "last helper hatao", "98xxxx12 को हटा दिया")
+	h.expect(ownerA, "last helper hatao", "98xxxx12 को हटा दूँ?")
+	h.expect(ownerA, "haan", "98xxxx12 को हटा दिया")
 	h.expect(ownerA, "Ramesh ka kitna baaki hai?", "₹200")
+}
+
+func TestRemovingTheOnlyHelperAsksFirst(t *testing.T) {
+	h := newHub(t)
+	h.openShop(ownerA, "Shree Ganesh Kirana")
+	h.addHelper(ownerA, helperA)
+	h.expect(ownerA, "helper hatao", "98xxxx12 को हटा दूँ?")
+	h.expect(helperA, "haan", "किस बात के लिए")
+	h.expect(ownerA, "nahi", "कैंसल कर दिया")
+	if shop, _ := h.whoIs(helperA); shop == nil {
+		t.Fatal("the helper was removed without a haan")
+	}
+	h.expect(ownerA, "helper hatao", "98xxxx12 को हटा दूँ?")
+	h.expect(ownerA, "haan", "98xxxx12 को हटा दिया")
+	if shop, _ := h.whoIs(helperA); shop != nil {
+		t.Fatal("the helper is still in the shop after the haan")
+	}
 }
 
 func TestEntriesSaidBeforeJoiningAreNotKept(t *testing.T) {
@@ -164,5 +184,25 @@ func TestTheDashboardsOffLineIsTheOwners(t *testing.T) {
 		if m.Member == nil || m.Member.MemberID != owner.ID {
 			t.Fatalf("the dashboard's message %q is from %+v, want the owner", m.Text, m.Member)
 		}
+	}
+}
+
+func TestJoiningTellsTheDashboardsTheStartedShopIsGone(t *testing.T) {
+	h := newHub(t)
+	h.openShop(ownerA, "Shree Ganesh Kirana")
+	h.signUp(helperA, "नंबर वेरिफ़ाई हो गया")
+	started, _ := h.whoIs(helperA)
+	var mu sync.Mutex
+	var changed []int64
+	h.ag.OnChange = func(id int64) {
+		mu.Lock()
+		changed = append(changed, id)
+		mu.Unlock()
+	}
+	h.expect(helperA, h.code(ownerA), "में हेल्पर हैं")
+	mu.Lock()
+	defer mu.Unlock()
+	if !slices.Contains(changed, started.ID) {
+		t.Fatalf("the deleted shop %d was never announced, only %v", started.ID, changed)
 	}
 }

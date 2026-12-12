@@ -13,9 +13,11 @@ import (
 )
 
 const (
-	codeTTL     = 10 * time.Minute
-	codeTries   = 5
-	codeTriesIn = time.Hour
+	codeTTL       = 10 * time.Minute
+	codeTries     = 5
+	shopCodeTries = 20
+	codeTriesIn   = time.Hour
+	triedNumbers  = 10_000
 )
 
 // ownerOnly is what a helper may not do. Everything else (entries, balances, stock, undoing their
@@ -183,10 +185,17 @@ func (t *turn) removeHelper(ctx context.Context) (*Reply, error) {
 			return sayRich(numbers(lNoSuchHelper, []string{said}, masked(hs)), t.lang).with("helpers", helperCards(hs)), nil
 		}
 	}
-	if len(pick) == 1 {
+	if len(pick) == 1 && t.intent.Helper != "" {
 		return t.dropHelper(ctx, pick[0])
 	}
 	pe := pendingEntry{Said: t.text}
+	if len(pick) == 1 {
+		pe.Options = []pendingOpt{{ID: pick[0].ID, Call: store.MaskPhone(pick[0].Phone)}}
+		if err := t.setPending(ctx, "confirm_helper", pe); err != nil {
+			return nil, err
+		}
+		return sayRich(numbers(lConfirmHelper, masked(pick)), t.lang).with("confirm", helperCards(pick), "Haan", "Nahi"), nil
+	}
 	for _, h := range pick {
 		pe.Options = append(pe.Options, pendingOpt{ID: h.ID, Call: store.MaskPhone(h.Phone)})
 	}
@@ -238,6 +247,26 @@ func (t *turn) chooseHelper(ctx context.Context, pe pendingEntry) (*Reply, error
 	return nil, nil
 }
 
+// confirmHelper removes the one helper after the owner's "haan" to "98xxxx12 ko hata dun?".
+func (t *turn) confirmHelper(ctx context.Context, pe pendingEntry) (*Reply, error) {
+	if t.intent.Type != nlu.Yes || len(pe.Options) != 1 {
+		return nil, nil
+	}
+	if err := t.a.Store.ClearPending(ctx, t.shop.ID); err != nil {
+		return nil, err
+	}
+	hs, err := t.helpers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, h := range hs {
+		if h.ID == pe.Options[0].ID {
+			return t.dropHelper(ctx, h)
+		}
+	}
+	return t.say(lNoHelpers).with("helpers", nil), nil
+}
+
 func (t *turn) dropHelper(ctx context.Context, h store.Member) (*Reply, error) {
 	if err := t.a.Store.RemoveMember(ctx, t.shop.ID, h.ID); err != nil {
 		return nil, err
@@ -251,11 +280,13 @@ func (t *turn) dropHelper(ctx context.Context, h store.Member) (*Reply, error) {
 	return r.with("helper_removed", map[string]any{"member_id": h.ID, "phone": m}), nil
 }
 
-// Join answers a 6-digit helper code sent to Kaya. A number no shop knows joins the shop the code
-// belongs to; a number that belongs to a shop is refused. handled is false when the message is not
-// a code to act on, so it goes on as a normal message: any message for a known number whose code
-// matches nothing, or once the number has made too many wrong tries.
-func (a *Agent) Join(ctx context.Context, phone, text string, known bool) (r *Reply, handled bool, err error) {
+// Join answers a 6-digit helper code sent to Kaya from phone, which belongs to fromShop (0 for a
+// number no shop knows). A number no shop knows joins the shop the code belongs to; a number that
+// belongs to a shop is refused. handled is false when the message is not a code to act on, so it
+// goes on as a normal message: any message for a known number whose code matches nothing, or once
+// the number or its shop has made too many wrong tries.
+func (a *Agent) Join(ctx context.Context, phone, text string, fromShop int64) (r *Reply, handled bool, err error) {
+	known := fromShop != 0
 	code := nlu.JoinCode(text)
 	if code == "" {
 		return nil, false, nil
@@ -264,31 +295,35 @@ func (a *Agent) Join(ctx context.Context, phone, text string, known bool) (r *Re
 	if nlu.DetectLang(text) == "en" {
 		lang = "en"
 	}
-	if !a.codeTriesLeft(phone, time.Now()) {
+	if !a.codeTriesLeft(phone, fromShop, time.Now()) {
 		if known {
 			return nil, false, nil
 		}
 		return say(lCodeWait, lang).with("join", nil), true, nil
 	}
+	var started int64
 	held := 0
 	if known {
-		if held, err = a.heldBeforeJoining(ctx, phone); err != nil {
+		if started, held, err = a.startedBeforeJoining(ctx, phone); err != nil {
 			return nil, false, err
 		}
 	}
 	shop, m, err := a.Store.Join(ctx, phone, code)
 	switch {
 	case errors.Is(err, store.ErrBadCode):
-		a.codeTried(phone, time.Now())
+		a.codeTried(phone, fromShop, time.Now())
 		if known {
 			return nil, false, nil
 		}
 		return say(lBadCode, lang).with("join", nil), true, nil
 	case errors.Is(err, store.ErrPhoneTaken):
-		a.codeTried(phone, time.Now())
+		a.codeTried(phone, fromShop, time.Now())
 		return say(lCodeTaken, lang).with("join", nil), true, nil
 	case err != nil:
 		return nil, false, err
+	}
+	if started != 0 {
+		a.changed(started)
 	}
 	lang = shop.Lang
 	if lang != "en" {
@@ -308,22 +343,23 @@ func (a *Agent) Join(ctx context.Context, phone, text string, known bool) (r *Re
 	return r, true, nil
 }
 
-// heldBeforeJoining counts the entries a number said while it was setting up a shop of its own,
-// which joining deletes, so the helper can be told to say them again.
-func (a *Agent) heldBeforeJoining(ctx context.Context, phone string) (int, error) {
+// startedBeforeJoining is the shop a number was still setting up, which joining deletes, and the
+// entries said during that setup, so the helper can be told to say them again and the dashboards
+// can drop the shop.
+func (a *Agent) startedBeforeJoining(ctx context.Context, phone string) (shopID int64, held int, err error) {
 	shop, _, err := a.Store.MemberByPhone(ctx, phone)
 	if err != nil || shop == nil || shop.Onboarded {
-		return 0, err
+		return 0, 0, err
 	}
 	p, err := a.Store.GetPending(ctx, shop.ID)
 	if err != nil || p == nil || p.Kind != "onboard" {
-		return 0, err
+		return shop.ID, 0, err
 	}
 	var s setupState
 	if err := json.Unmarshal(p.Payload, &s); err != nil {
-		return 0, err
+		return shop.ID, 0, err
 	}
-	return len(s.Held), nil
+	return shop.ID, len(s.Held), nil
 }
 
 // helperJoined tells the owner, on WhatsApp and in the shop's chat. The helper has joined already,
@@ -350,28 +386,52 @@ func (a *Agent) helperJoined(ctx context.Context, shop *store.Shop, m *store.Mem
 	a.changed(shop.ID)
 }
 
-func (a *Agent) codeTriesLeft(phone string, now time.Time) bool {
-	a.rmu.Lock()
-	defer a.rmu.Unlock()
-	kept := a.tries[phone][:0]
-	for _, t := range a.tries[phone] {
+// prune drops tries older than codeTriesIn under key k, and the key once none are left.
+func prune[K comparable](m map[K][]time.Time, k K, now time.Time) int {
+	kept := m[k][:0]
+	for _, t := range m[k] {
 		if now.Sub(t) < codeTriesIn {
 			kept = append(kept, t)
 		}
 	}
 	if len(kept) == 0 {
-		delete(a.tries, phone)
+		delete(m, k)
 	} else {
-		a.tries[phone] = kept
+		m[k] = kept
 	}
-	return len(kept) < codeTries
+	return len(kept)
 }
 
-func (a *Agent) codeTried(phone string, now time.Time) {
+// codeTriesLeft allows codeTries wrong codes per number and shopCodeTries per shop each
+// codeTriesIn. It tracks at most triedNumbers numbers; when that many are still in their hour, a
+// number it does not track yet has to wait, so the map never grows without bound.
+func (a *Agent) codeTriesLeft(phone string, shopID int64, now time.Time) bool {
 	a.rmu.Lock()
 	defer a.rmu.Unlock()
 	if a.tries == nil {
-		a.tries = map[string][]time.Time{}
+		a.tries, a.shopTries = map[string][]time.Time{}, map[int64][]time.Time{}
+	}
+	n := prune(a.tries, phone, now)
+	if n >= codeTries || shopID != 0 && prune(a.shopTries, shopID, now) >= shopCodeTries {
+		return false
+	}
+	if n == 0 && len(a.tries) >= triedNumbers {
+		for p := range a.tries {
+			prune(a.tries, p, now)
+		}
+		return len(a.tries) < triedNumbers
+	}
+	return true
+}
+
+func (a *Agent) codeTried(phone string, shopID int64, now time.Time) {
+	a.rmu.Lock()
+	defer a.rmu.Unlock()
+	if a.tries == nil {
+		a.tries, a.shopTries = map[string][]time.Time{}, map[int64][]time.Time{}
 	}
 	a.tries[phone] = append(a.tries[phone], now)
+	if shopID != 0 {
+		a.shopTries[shopID] = append(a.shopTries[shopID], now)
+	}
 }

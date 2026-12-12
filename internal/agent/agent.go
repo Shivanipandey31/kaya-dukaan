@@ -36,11 +36,12 @@ type Agent struct {
 	RateLimit  int
 	RateWindow time.Duration
 
-	rmu   sync.Mutex
-	hits  map[int64][]time.Time
-	offAt map[[2]int64]time.Time
-	tries map[string][]time.Time
-	su    signups
+	rmu       sync.Mutex
+	hits      map[int64][]time.Time
+	offAt     map[[2]int64]time.Time
+	tries     map[string][]time.Time
+	shopTries map[int64][]time.Time
+	su        signups
 
 	lmu   sync.Mutex
 	locks map[int64]*sync.Mutex
@@ -1827,6 +1828,10 @@ func (t *turn) resolvePending(ctx context.Context, p *store.Pending) (*Reply, er
 		}
 	case "choose_helper":
 		if r, err := t.chooseHelper(ctx, pe); r != nil || err != nil {
+			return r, err
+		}
+	case "confirm_helper":
+		if r, err := t.confirmHelper(ctx, pe); r != nil || err != nil {
 			return r, err
 		}
 	case "send_order":
