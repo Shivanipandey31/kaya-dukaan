@@ -247,9 +247,11 @@ func (s *Store) AddEntry(ctx context.Context, shopID, customerID int64, kind str
 	var id int64
 	err := s.pool.QueryRow(ctx, `
 INSERT INTO entries (shop_id, customer_id, kind, amount, items, transcript, audio_id, source)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+SELECT $1, c.id, $3, $4::bigint, $5, $6, (SELECT a.id FROM audio a WHERE a.id = $7 AND a.shop_id = $1), $8
+FROM customers c WHERE c.id = $2 AND c.shop_id = $1
+RETURNING id`,
 		shopID, customerID, kind, amount, items, transcript, audioID, source).Scan(&id)
-	return id, err
+	return id, found(err)
 }
 
 const entryQuery = `
