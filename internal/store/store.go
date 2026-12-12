@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -16,6 +17,23 @@ type Store struct {
 }
 
 func New(pool *pgxpool.Pool) *Store { return &Store{pool: pool} }
+
+// ErrNotFound means the row does not exist in this shop.
+var ErrNotFound = errors.New("not found in this shop")
+
+func found(err error) error {
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	}
+	return err
+}
+
+func changed(tag pgconn.CommandTag, err error) error {
+	if err == nil && tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return err
+}
 
 type Shop struct {
 	ID        int64  `json:"id"`
@@ -299,9 +317,8 @@ VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`, shopID, distributorID, productID,
 	return id, err
 }
 
-func (s *Store) SetOrderStatus(ctx context.Context, id int64, status string) error {
-	_, err := s.pool.Exec(ctx, `UPDATE orders SET status = $2 WHERE id = $1`, id, status)
-	return err
+func (s *Store) SetOrderStatus(ctx context.Context, shopID, id int64, status string) error {
+	return changed(s.pool.Exec(ctx, `UPDATE orders SET status = $3 WHERE id = $2 AND shop_id = $1`, shopID, id, status))
 }
 
 func (s *Store) Orders(ctx context.Context, shopID int64, limit int) ([]Order, error) {
@@ -331,13 +348,13 @@ type OrderInfo struct {
 	Unit        string
 }
 
-func (s *Store) OrderInfo(ctx context.Context, id int64) (*OrderInfo, error) {
+func (s *Store) OrderInfo(ctx context.Context, shopID, id int64) (*OrderInfo, error) {
 	var o OrderInfo
 	err := s.pool.QueryRow(ctx, `
 SELECT o.id, o.status, d.name, COALESCE(d.phone, ''), COALESCE(p.name, ''), o.qty, o.unit
 FROM orders o JOIN distributors d ON d.id = o.distributor_id LEFT JOIN products p ON p.id = o.product_id
-WHERE o.id = $1`, id).Scan(&o.ID, &o.Status, &o.Distributor, &o.Phone, &o.Product, &o.Qty, &o.Unit)
-	return &o, err
+WHERE o.id = $2 AND o.shop_id = $1`, shopID, id).Scan(&o.ID, &o.Status, &o.Distributor, &o.Phone, &o.Product, &o.Qty, &o.Unit)
+	return &o, found(err)
 }
 
 // QueuedReminder is an approved reminder waiting for WhatsApp.
