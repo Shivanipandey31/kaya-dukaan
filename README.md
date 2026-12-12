@@ -440,7 +440,7 @@ Every new shop gets its owner row in the same transaction. On start, a shop with
 | Column | Type | Key / constraint | Meaning |
 | --- | --- | --- | --- |
 | `shop_id` | `BIGINT` | primary key, FK `shops`, cascade | One live code per shop. A new "helper add karo" replaces it. |
-| `code_hash` | `TEXT` | not null, `UNIQUE` | SHA-256 of the 6-digit code. The code itself is only in Kaya's reply to the owner. |
+| `code_hash` | `TEXT` | not null, `UNIQUE` | SHA-256 of the 6-digit code. The code itself is only in Kaya's reply to the owner; the saved chat shows it as `••••••` and it is never sent to the model as the previous turn. |
 | `created_by` | `BIGINT` | FK `shop_members`, set null | The owner who asked for it. |
 | `expires_at` | `TIMESTAMPTZ` | not null | 10 minutes after it was made. |
 | `created_at` | `TIMESTAMPTZ` | not null, default `now()` | |
@@ -501,7 +501,7 @@ The prototype links through WhatsApp's linked-devices protocol. A production rol
 A shop can have helpers: family or counter staff who write entries from their own phone into the owner's khata, on the same Kaya number.
 
 1. The owner says **"Helper add karo"**. Kaya replies with a 6-digit code, good for 10 minutes. Asking again replaces it.
-2. The helper sends that code to Kaya from their phone. A number no shop knows joins as a helper; a number that already belongs to a shop is refused ("ये नंबर पहले से एक दुकान से जुड़ा है"), and the code stays live for the right phone. A wrong, used or expired code makes no shop. After 5 wrong codes in an hour a number is told to try later.
+2. The helper sends that code to Kaya from their phone, on its own ("268271") or in a short message that says it is a code ("mera code 268271 hai", or Kaya's message forwarded). A number no shop knows joins as a helper, and so does one that only started a shop of its own (said hello first, setup not done, nothing written): that empty shop is deleted. A number that belongs to a real shop is refused ("ये नंबर पहले से एक दुकान से जुड़ा है"), and the code stays live for the right phone. A wrong, used or expired code makes no shop. After 5 wrong codes in an hour a number is told to try later.
 3. Kaya tells the owner on WhatsApp and in the chat: "98xxxx12 अब आपकी दुकान में हेल्पर है।"
 
 The code is what joins the shop, so a mistyped number never gets the khata.
@@ -513,9 +513,9 @@ The code is what joins the shop, so a mistyped number never gets the khata.
 | Undo their own last entry | Undo someone else's entry |
 | | Add, list and remove helpers; pause and resume Kaya; change the language (setup and dashboard) |
 
-A helper asking for an owner action gets "ये सिर्फ़ मालिक कर सकते हैं।" ("Only the owner can do that."). Kaya's open question belongs to whoever she asked, so a helper's "haan" never confirms the owner's order. Trial, due and suspension cover the whole shop: a suspended shop's helpers get the same off line, rate limited with the owner's messages.
+A helper asking for an owner action gets "ये सिर्फ़ मालिक कर सकते हैं।" ("Only the owner can do that."). Kaya's open question belongs to whoever she asked, so a helper's "haan" never confirms the owner's order. Trial, due and suspension cover the whole shop: a suspended shop's helpers get the same off line, rate limited with the owner's messages, but each member gets their own off line, so a helper never uses up the owner's. The once-a-day "plan is over" line only goes to the owner. A sentence about an entry, money or a customer ("helper ne galat likha, hata do", "Raju helper ko 500 udhaar diya") is never read as a helper command.
 
-"Helpers dikhao" lists them as `98xxxx12`. "98xxxx12 ko hatao" removes one at once; "helper hatao" removes the only helper, or asks which. A removed helper's next message is treated as a new number and starts its own shop; what they wrote stays in the khata with their number on it.
+"Helpers dikhao" lists them as `98xxxx12`. "98xxxx12 ko hatao" removes one at once; "helper hatao" removes the only helper, or asks which. A removed helper's next message is treated as a new number and starts its own shop; what they wrote stays in the khata with their number on it. Until that shop is set up and has an entry, a new code from the owner adds them back.
 
 Every entry, action and message records which member it came from, and the dashboard API returns it as `written_by` (entries, actions) and `member` (messages): `member_id`, `role`, the owner's name, and the masked number. `GET /api/shops/{id}/members` lists members with masked numbers, `DELETE /api/shops/{id}/members/{memberId}` removes a helper (never the owner), and `GET /api/shops/{id}/state` includes `members`. The dashboard acts as the owner; like the other routes, these are scoped by shop id until there is a login.
 
