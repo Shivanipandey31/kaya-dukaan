@@ -2,10 +2,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <application>
-        <!-- Not exported: only a rooted adb shell on a test device can start it. -->
-        <activity
-            android:name=".DebugSessionActivity"
-            android:exported="false"
-            android:theme="@style/Theme.Kaya" />
+        <!-- Debug builds only, not exported: it reads a file in the app's private storage. -->
+        <provider
+            android:name=".DebugSessionProvider"
+            android:authorities="${applicationId}.debugsession"
+            android:exported="false" />
     </application>
 </manifest>
