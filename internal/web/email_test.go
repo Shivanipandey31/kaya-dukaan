@@ -471,3 +471,31 @@ func TestChangingTheEmailTellsTheOldOne(t *testing.T) {
 		}
 	}
 }
+
+func TestAddingTheSameEmailAgainTellsNobody(t *testing.T) {
+	_, url, st, fm := emailServer(t)
+	x := twoShops(t, st)
+	owner := signIn(t, st, x.a.ID, x.aOwner.ID, "app")
+	for range 2 {
+		call(t, "POST", url+"/api/auth/email/add", `{"email":"ramesh@example.com"}`, owner, nil, "")
+		if resp, out := call(t, "POST", url+"/api/auth/email/add/verify", `{"email":"ramesh@example.com","code":"`+fm.code(t, "ramesh@example.com")+`"}`, owner, nil, ""); resp.StatusCode != http.StatusOK {
+			t.Fatalf("add: %d %v", resp.StatusCode, out)
+		}
+	}
+	if fm.count() != 2 {
+		t.Fatalf("%d emails, want only the two codes", fm.count())
+	}
+	msgs, err := st.Messages(context.Background(), x.a.ID, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	told := 0
+	for _, m := range msgs {
+		if strings.Contains(m.Text, "r*****@example.com") {
+			told++
+		}
+	}
+	if told != 1 {
+		t.Fatalf("the chat told the owner %d times, want once", told)
+	}
+}
