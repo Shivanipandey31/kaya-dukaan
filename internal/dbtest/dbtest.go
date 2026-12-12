@@ -17,6 +17,16 @@ import (
 // Without KD_TEST_DB the test is skipped.
 func New(t *testing.T) *pgxpool.Pool {
 	t.Helper()
+	pool := Empty(t)
+	if err := db.Migrate(context.Background(), pool); err != nil {
+		t.Fatal(err)
+	}
+	return pool
+}
+
+// Empty is New without the migration.
+func Empty(t *testing.T) *pgxpool.Pool {
+	t.Helper()
 	admin := os.Getenv("KD_TEST_DB")
 	if admin == "" {
 		t.Skip("set KD_TEST_DB to run tests against Postgres")
@@ -39,8 +49,5 @@ func New(t *testing.T) *pgxpool.Pool {
 		_, _ = adminPool.Exec(context.Background(), "DROP DATABASE IF EXISTS "+name+" WITH (FORCE)")
 		adminPool.Close()
 	})
-	if err := db.Migrate(ctx, pool); err != nil {
-		t.Fatal(err)
-	}
 	return pool
 }
