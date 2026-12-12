@@ -85,70 +85,70 @@ func (s *Store) DropEmailCode(ctx context.Context, id int64) error {
 	return err
 }
 
-// UseEmailCode checks code against every live code sent to email for this purpose (and, for
-// PurposeAdd, asked for by memberID), so asking for a new code never kills one already on its way.
-// A right code works once. A wrong one counts against the newest code that still takes tries, and
-// once every live code has had maxTries wrong ones they stop working. left is the tries those codes
-// still take after a wrong one.
+// liveCodesChecked is how many of an email's newest live codes a typed code is checked against, so
+// a new code never kills one still on its way, while each guess stays one in a few hundred thousand.
+const liveCodesChecked = 3
+
+// UseEmailCode checks code against the newest live codes sent to email for this purpose (and, for
+// PurposeAdd, asked for by memberID). A right code works once. Wrong ones count for the email, not
+// one code: after maxTries wrong ones in an hour every code for it stops working until the hour has
+// passed, however many codes or clients the guesses came from. left is the tries the email still
+// has after a wrong one.
 func (s *Store) UseEmailCode(ctx context.Context, email, purpose string, memberID int64, code string, now time.Time, maxTries int) (left int, err error) {
 	var result error
 	err = s.inSystem(ctx, func(tx pgx.Tx) error {
-		rows, err := tx.Query(ctx, `SELECT id, code_hash, tries FROM email_codes
+		// Tries at once for one email take turns, so they cannot all slip under the count.
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('email_codes:' || $1, 0))`, email); err != nil {
+			return err
+		}
+		var wrong int
+		if err := tx.QueryRow(ctx, `SELECT COALESCE(sum(tries), 0) FROM email_codes
+WHERE email = $1 AND purpose = $2 AND COALESCE(member_id, 0) = $3 AND created_at > $4`,
+			email, purpose, memberID, now.Add(-time.Hour)).Scan(&wrong); err != nil {
+			return err
+		}
+		rows, err := tx.Query(ctx, `SELECT id, code_hash FROM email_codes
 WHERE email = $1 AND purpose = $2 AND COALESCE(member_id, 0) = $3 AND used_at IS NULL AND expires_at > $4
-ORDER BY id DESC FOR UPDATE`, email, purpose, memberID, now)
+ORDER BY id DESC LIMIT $5 FOR UPDATE`, email, purpose, memberID, now, liveCodesChecked)
 		if err != nil {
 			return err
 		}
-		type live struct {
-			id    int64
-			hash  string
-			tries int
-		}
-		var codes []live
+		var ids []int64
+		var hashes []string
 		for rows.Next() {
-			var c live
-			if err := rows.Scan(&c.id, &c.hash, &c.tries); err != nil {
+			var id int64
+			var hash string
+			if err := rows.Scan(&id, &hash); err != nil {
 				rows.Close()
 				return err
 			}
-			codes = append(codes, c)
+			ids, hashes = append(ids, id), append(hashes, hash)
 		}
 		rows.Close()
 		if err := rows.Err(); err != nil {
 			return err
 		}
-		if len(codes) == 0 {
+		switch {
+		case len(ids) == 0:
 			result = ErrCodeGone
 			return nil
-		}
-		typed := []byte(EmailCodeHash(email, code))
-		var counts *live
-		for i := range codes {
-			c := &codes[i]
-			if c.tries >= maxTries {
-				continue
-			}
-			if subtle.ConstantTimeCompare(typed, []byte(c.hash)) == 1 {
-				_, err := tx.Exec(ctx, `UPDATE email_codes SET used_at = $2 WHERE id = $1`, c.id, now)
-				return err
-			}
-			if counts == nil {
-				counts = c
-			}
-		}
-		if counts == nil {
+		case wrong >= maxTries:
 			result = ErrCodeLocked
 			return nil
 		}
-		counts.tries++
-		for _, c := range codes {
-			left += max(maxTries-c.tries, 0)
+		typed := []byte(EmailCodeHash(email, code))
+		for i, hash := range hashes {
+			if subtle.ConstantTimeCompare(typed, []byte(hash)) == 1 {
+				_, err := tx.Exec(ctx, `UPDATE email_codes SET used_at = $2 WHERE id = $1`, ids[i], now)
+				return err
+			}
 		}
+		left = maxTries - wrong - 1
 		result = ErrCodeWrong
 		if left <= 0 {
 			result = ErrCodeLocked
 		}
-		_, err = tx.Exec(ctx, `UPDATE email_codes SET tries = $2 WHERE id = $1`, counts.id, counts.tries)
+		_, err = tx.Exec(ctx, `UPDATE email_codes SET tries = tries + 1 WHERE id = $1`, ids[0])
 		return err
 	})
 	if err != nil {
