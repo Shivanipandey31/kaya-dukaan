@@ -74,9 +74,42 @@ func TestLLMHelperNumberComesFromTheMessage(t *testing.T) {
 	if in, err := (LLM{Client: f}).Parse(context.Background(), "helpers dikhao", "hi", testCtx); err != nil || in.Type != ListHelpers {
 		t.Fatalf("got %+v (err %v)", in, err)
 	}
-	for _, want := range []string{"add_helper", "list_helpers", "remove_helper", "removing the last entry is undo"} {
+	for _, want := range []string{"add_helper", "list_helpers", "remove_helper", "removing the last entry is undo", "helper ne galat likha, hata do"} {
 		if !strings.Contains(f.system, want) {
 			t.Errorf("system prompt is missing %q", want)
+		}
+	}
+}
+
+func TestHelperWordsInEntriesStayEntries(t *testing.T) {
+	ctx := testCtx
+	ctx.Customers = append(ctx.Customers, Candidate{ID: 9, Name: "Raju Naik", Aliases: []string{"raju"}})
+	for _, c := range []struct{ text, intent string }{
+		{"helper ne galat likha, hata do", Undo},
+		{"helper wali entry hata do", Undo},
+		{"helper ki last entry hatao", Undo},
+		{"delete helper entry", Unknown},
+		{"Raju helper ko 500 udhaar diya", AddCredit},
+		{"helper ko 200 diye", AddCredit},
+		{"staff ka hisaab sunao", Summary},
+		{"Raju helper ka?", Balance},
+	} {
+		in, _ := Rules{}.Parse(context.Background(), c.text, "hi", ctx)
+		if in.Type != c.intent {
+			t.Errorf("%q: got %s, want %s", c.text, in.Type, c.intent)
+		}
+	}
+}
+
+func TestJoinCodeInAShortMessageThatNamesIt(t *testing.T) {
+	for text, want := range map[string]string{
+		"mera code 268271 hai": "268271",
+		"हेल्पर के फ़ोन से मुझे ये कोड भेजिए: 268271। ये दस मिनट चलेगा।": "268271",
+		"code 268271, Ramesh ne 200 liya": "",
+		"Ramesh ne 268271 liya":           "",
+	} {
+		if got := JoinCode(text); got != want {
+			t.Errorf("JoinCode(%q) = %q, want %q", text, got, want)
 		}
 	}
 }
