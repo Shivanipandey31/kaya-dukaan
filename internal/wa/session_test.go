@@ -5,12 +5,16 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net"
 	"regexp"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"go.mau.fi/whatsmeow"
+	"go.mau.fi/whatsmeow/store"
+	"go.mau.fi/whatsmeow/types"
 	"go.mau.fi/whatsmeow/types/events"
 )
 
@@ -29,6 +33,8 @@ type fakeSession struct {
 	pairCalls    []pairCall
 	pairErr      error
 	qrErr        error
+	qrCtx        context.Context
+	connCtx      context.Context
 }
 
 type pairCall struct {
@@ -43,16 +49,20 @@ func (f *fakeSession) AddEventHandler(h whatsmeow.EventHandler) uint32 {
 	return uint32(len(f.handlers))
 }
 
-func (f *fakeSession) GetQRChannel(context.Context) (<-chan whatsmeow.QRChannelItem, error) {
+func (f *fakeSession) GetQRChannel(ctx context.Context) (<-chan whatsmeow.QRChannelItem, error) {
+	f.mu.Lock()
+	f.qrCtx = ctx
+	f.mu.Unlock()
 	if f.qrErr != nil {
 		return nil, f.qrErr
 	}
 	return f.qr, nil
 }
 
-func (f *fakeSession) ConnectContext(context.Context) error {
+func (f *fakeSession) ConnectContext(ctx context.Context) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.connCtx = ctx
 	f.connected = true
 	return nil
 }
@@ -550,5 +560,154 @@ func TestPairingErrorEventKeepsWaiting(t *testing.T) {
 	waitFor(t, "next qr after an error", func() bool { return c.Status().QR == "2@after" })
 	if r.count() != 1 {
 		t.Fatal("a pairing error event restarted the session")
+	}
+}
+
+func TestSentIDsAreForgottenAfterAWhile(t *testing.T) {
+	_, c := newRig(t)
+	now := time.Now()
+	c.mu.Lock()
+	c.remember("old", now)
+	c.remember("recent", now.Add(sentMemory/2))
+	c.remember("new", now.Add(sentMemory+time.Second))
+	_, old := c.sent["old"]
+	_, recent := c.sent["recent"]
+	n := len(c.sent)
+	c.mu.Unlock()
+	if old || !recent || n != 2 {
+		t.Fatalf("old kept %v, recent kept %v, %d ids held; want only the last ten minutes", old, recent, n)
+	}
+}
+
+type logLines struct {
+	mu sync.Mutex
+	b  strings.Builder
+}
+
+func (l *logLines) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *logLines) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
+}
+
+func noServer(t *testing.T) *whatsmeow.MessengerConfig {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := ln.Addr().String()
+	_ = ln.Close()
+	return &whatsmeow.MessengerConfig{WebsocketURL: "ws://" + addr + "/ws"}
+}
+
+func TestALinkedDeviceKeepsRetryingAFailedFirstConnectionAndSaysSo(t *testing.T) {
+	var logs logLines
+	s := newRealSession(&store.Device{ID: &types.JID{User: "919800000001", Device: 3, Server: types.DefaultUserServer}}, slog.New(slog.NewTextHandler(&logs, nil)))
+	s.MessengerConfig = noServer(t)
+	defer s.Disconnect()
+	if err := s.ConnectContext(context.Background()); err != nil {
+		t.Fatalf("a linked device's first connection gave up: %v", err)
+	}
+	deadline := time.Now().Add(8 * time.Second)
+	for strings.Count(logs.String(), "whatsapp reconnect failed") < 2 {
+		if time.Now().After(deadline) {
+			t.Fatalf("retrying stopped after %d failed tries", strings.Count(logs.String(), "whatsapp reconnect failed"))
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func TestAnUnlinkedDeviceGetsItsConnectionError(t *testing.T) {
+	s := newRealSession(&store.Device{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	s.MessengerConfig = noServer(t)
+	defer s.Disconnect()
+	if err := s.ConnectContext(context.Background()); err == nil {
+		t.Fatal("an unlinked device swallowed its connection error, and whatsmeow never retries it")
+	}
+}
+
+func TestASessionStartedFromARequestOutlivesIt(t *testing.T) {
+	r, c := newRig(t)
+	mustStart(t, c)
+	req, cancel := context.WithCancel(context.Background())
+	if err := c.Fresh(req); err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	s := r.session(1)
+	s.mu.Lock()
+	qr, conn := s.qrCtx, s.connCtx
+	s.mu.Unlock()
+	if qr.Err() != nil || conn.Err() != nil {
+		t.Fatal("the link started from the dashboard's request ended with the request, so linking by number could never finish")
+	}
+}
+
+func TestKayasOwnMessageIsKnownByItsDevice(t *testing.T) {
+	me := &types.JID{User: "919800000001", Device: 7, Server: types.DefaultUserServer}
+	echo := types.MessageInfo{MessageSource: types.MessageSource{IsFromMe: true, Sender: types.JID{User: "919800000001", Device: 7, Server: types.DefaultUserServer}}}
+	owner := types.MessageInfo{MessageSource: types.MessageSource{IsFromMe: true, Sender: types.JID{User: "919800000001", Server: types.DefaultUserServer}}}
+	if !sentHere(echo, me) {
+		t.Fatal("a late echo of Kaya's own message, its id forgotten, would be answered as the owner")
+	}
+	if sentHere(owner, me) {
+		t.Fatal("the owner's message from their phone was taken for Kaya's own")
+	}
+	if sentHere(echo, nil) || sentHere(owner, &types.JID{User: "919800000001", Server: types.DefaultUserServer}) {
+		t.Fatal("with no linked device id, nothing is Kaya's by device")
+	}
+}
+
+func TestGroupsAndStatusesNeverReachTheChatQueue(t *testing.T) {
+	r, c := newRig(t)
+	mustStart(t, c)
+	group := types.JID{User: "120363000000000001", Server: types.GroupServer}
+	r.session(0).emit(&events.Message{Info: types.MessageInfo{MessageSource: types.MessageSource{Chat: group, IsGroup: true}}})
+	r.session(0).emit(&events.Message{Info: types.MessageInfo{MessageSource: types.MessageSource{Chat: types.StatusBroadcastJID}}})
+	if n := c.queue.size(); n != 0 {
+		t.Fatalf("%d chats queued for messages Kaya never answers; a burst of statuses would hit the flood cap", n)
+	}
+	r.session(0).emit(&events.Message{Info: types.MessageInfo{MessageSource: types.MessageSource{Chat: types.JID{User: "919800000002", Server: types.DefaultUserServer}}}})
+	if n := c.queue.size(); n != 1 {
+		t.Fatalf("a direct message was not queued (%d chats)", n)
+	}
+}
+
+func TestALaterSessionEndsWithTheClient(t *testing.T) {
+	r, c := newRig(t)
+	run, stop := context.WithCancel(context.Background())
+	defer stop()
+	if err := c.Start(run); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Fresh(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	stop()
+	s := r.session(1)
+	s.mu.Lock()
+	qr, conn := s.qrCtx, s.connCtx
+	s.mu.Unlock()
+	if qr.Err() == nil || conn.Err() == nil {
+		t.Fatal("a session started by Fresh outlived the client's context, so shutdown would leave it running")
+	}
+}
+
+func TestStatesAreTheWordsTheDashboardReads(t *testing.T) {
+	words := map[State]string{
+		Starting: "starting", Connecting: "connecting", WaitingQR: "qr",
+		QRExpired: "qr_expired", Connected: "connected", LoggedOut: "logged_out",
+	}
+	for st, word := range words {
+		if string(st) != word {
+			t.Errorf("state %q is sent as %q; the dashboard reads %q", word, st, word)
+		}
 	}
 }

@@ -53,6 +53,25 @@ func (r realSession) DeleteDevice(ctx context.Context) error { return r.Store.De
 
 func (r realSession) Raw() *whatsmeow.Client { return r.Client }
 
+// State is where the link is. The dashboard reads these words.
+//
+//	starting   -> connecting (stored device) or qr (new device)
+//	qr         -> qr (next code), connecting (scanned or code entered), qr_expired (codes ran out)
+//	qr_expired -> qr (automatic refresh while the budget lasts, or Fresh)
+//	connecting -> connected
+//	connected  -> connecting (connection dropped)
+//	any        -> logged_out (removed on the phone) -> qr
+type State string
+
+const (
+	Starting   State = "starting"
+	Connecting State = "connecting"
+	WaitingQR  State = "qr"
+	QRExpired  State = "qr_expired"
+	Connected  State = "connected"
+	LoggedOut  State = "logged_out"
+)
+
 // Client keeps one linked WhatsApp device. The owner talks to that number; Kaya answers there and
 // sends orders and reminders from it.
 type Client struct {
@@ -64,14 +83,15 @@ type Client struct {
 	waitQR     time.Duration
 
 	life sync.Mutex // serialises starting, restarting and logging out
+	run  context.Context
 
 	mu      sync.RWMutex
 	sess    session
-	state   string
+	state   State
 	qr      string
 	me      string
 	started time.Time
-	sent    map[types.MessageID]bool
+	sent    map[types.MessageID]time.Time
 	renews  int
 	queue   *chatQueue
 }
@@ -89,16 +109,30 @@ func New(ctx context.Context, dbURL string, log *slog.Logger, handler Handler) (
 		if err != nil {
 			return nil, err
 		}
-		return realSession{whatsmeow.NewClient(device, waLog.Noop)}, nil
+		return newRealSession(device, log), nil
 	}
 	return newClient(log, handler, newSession), nil
+}
+
+// newRealSession keeps retrying a linked device's first connection that failed for network
+// reasons, so a device that starts while the network is down connects when it comes back instead
+// of staying in connecting. whatsmeow never retries an unlinked device, so that error is returned
+// as before. Each failed retry is logged, since whatsmeow's own log is off.
+func newRealSession(device *store.Device, log *slog.Logger) realSession {
+	cli := whatsmeow.NewClient(device, waLog.Noop)
+	cli.InitialAutoReconnect = device.ID != nil
+	cli.AutoReconnectHook = func(err error) bool {
+		log.Warn("whatsapp reconnect failed, trying again", "err", err)
+		return true
+	}
+	return realSession{cli}
 }
 
 func newClient(log *slog.Logger, handler Handler, newSession func(ctx context.Context) (session, error)) *Client {
 	return &Client{
 		log: log, handler: handler, newSession: newSession,
 		renewDelay: 2 * time.Second, maxRenews: 6, waitQR: 5 * time.Second,
-		state: "starting", sent: map[types.MessageID]bool{}, queue: newChatQueue(time.Minute),
+		state: Starting, sent: map[types.MessageID]time.Time{}, queue: newChatQueue(time.Minute),
 	}
 }
 
@@ -111,10 +145,16 @@ type Status struct {
 func (c *Client) Status() Status {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	return Status{State: c.state, QR: c.qr, Phone: c.me}
+	return Status{State: string(c.state), QR: c.qr, Phone: c.me}
 }
 
-func (c *Client) setState(state, qr string) {
+func (c *Client) currentState() State {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.state
+}
+
+func (c *Client) setState(state State, qr string) {
 	c.mu.Lock()
 	c.state, c.qr = state, qr
 	c.mu.Unlock()
@@ -143,20 +183,27 @@ func (c *Client) raw() *whatsmeow.Client {
 func (c *Client) Connected() bool {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
-	return c.sess != nil && c.state == "connected" && c.sess.IsConnected()
+	return c.sess != nil && c.state == Connected && c.sess.IsConnected()
 }
 
-// Start connects the stored device, or starts linking a new one.
+// Start connects the stored device, or starts linking a new one. Every session, including the ones
+// Fresh, Repair and PairCode start later, lives as long as ctx.
 func (c *Client) Start(ctx context.Context) error {
 	c.life.Lock()
 	defer c.life.Unlock()
+	c.run = ctx
 	return c.start(ctx)
 }
 
+// start makes a new session; ctx only bounds finding the stored device. Callers hold c.life.
 func (c *Client) start(ctx context.Context) error {
 	s, err := c.newSession(ctx)
 	if err != nil {
 		return err
+	}
+	ctx = c.run
+	if ctx == nil {
+		ctx = context.Background()
 	}
 	s.AddEventHandler(func(evt any) { c.onEvent(ctx, s, evt) })
 	c.mu.Lock()
@@ -166,7 +213,7 @@ func (c *Client) start(ctx context.Context) error {
 	if !s.Linked() {
 		return c.pair(ctx, s)
 	}
-	c.setState("connecting", "")
+	c.setState(Connecting, "")
 	return s.ConnectContext(ctx)
 }
 
@@ -180,7 +227,7 @@ func (c *Client) pair(ctx context.Context, s session) error {
 	if err := s.ConnectContext(ctx); err != nil {
 		return err
 	}
-	c.setState("qr", "")
+	c.setState(WaitingQR, "")
 	go func() {
 		for item := range ch {
 			if !c.isCurrent(s) {
@@ -188,16 +235,16 @@ func (c *Client) pair(ctx context.Context, s session) error {
 			}
 			switch item.Event {
 			case "code":
-				c.setState("qr", item.Code)
+				c.setState(WaitingQR, item.Code)
 			case "success":
 				c.mu.Lock()
-				c.state, c.qr, c.renews = "connecting", "", 0
+				c.state, c.qr, c.renews = Connecting, "", 0
 				c.mu.Unlock()
 				c.log.Info("whatsapp linked")
 				return
 			case "timeout":
 				c.mu.Lock()
-				c.state, c.qr = "qr_expired", ""
+				c.state, c.qr = QRExpired, ""
 				c.renews++
 				again := c.renews <= c.maxRenews
 				c.mu.Unlock()
@@ -219,7 +266,7 @@ func (c *Client) renewAfter(s session) {
 	time.Sleep(c.renewDelay)
 	c.life.Lock()
 	defer c.life.Unlock()
-	if !c.isCurrent(s) || c.Status().State != "qr_expired" {
+	if !c.isCurrent(s) || c.currentState() != QRExpired {
 		return
 	}
 	if err := c.restart(context.Background(), s); err != nil {
@@ -239,16 +286,16 @@ func (c *Client) PairCode(ctx context.Context, phone string) (string, error) {
 	if cur := c.current(); cur != nil && cur.Linked() {
 		return "", ErrAlreadyLinked
 	}
-	switch c.Status().State {
-	case "connected":
+	switch c.currentState() {
+	case Connected:
 		return "", ErrAlreadyLinked
-	case "qr":
+	case WaitingQR:
 	default:
 		if err := c.Fresh(ctx); err != nil {
 			return "", err
 		}
 		deadline := time.Now().Add(c.waitQR)
-		for c.Status().State != "qr" {
+		for c.currentState() != WaitingQR {
 			if time.Now().After(deadline) {
 				return "", fmt.Errorf("whatsapp did not get ready to link (state %s)", c.Status().State)
 			}
@@ -311,21 +358,26 @@ func (c *Client) onEvent(ctx context.Context, s session, evt any) {
 			return
 		}
 		c.mu.Lock()
-		c.state, c.qr, c.renews, c.me = "connected", "", 0, s.OwnPhone()
+		c.state, c.qr, c.renews, c.me = Connected, "", 0, s.OwnPhone()
 		c.mu.Unlock()
 		c.log.Info("whatsapp connected", "phone", s.OwnPhone())
 	case *events.LoggedOut:
 		c.mu.Lock()
-		c.state, c.qr, c.me = "logged_out", "", ""
+		c.state, c.qr, c.me = LoggedOut, "", ""
 		c.mu.Unlock()
 		go c.relink(s)
 	case *events.Disconnected:
-		if c.Status().State == "connected" {
-			c.setState("connecting", "")
+		if c.currentState() == Connected {
+			c.setState(Connecting, "")
 		}
 	case *events.Message:
+		if e.Info.IsGroup || e.Info.Chat.Server == types.BroadcastServer {
+			return
+		}
 		// One chat's messages are answered in the order they were sent.
-		c.queue.Push(e.Info.Chat.String(), func() { c.onMessage(ctx, e) })
+		if c.queue.Push(e.Info.Chat.String(), func() { c.onMessage(ctx, e) }) == 1 {
+			c.floodWarn(e.Info.Chat)
+		}
 	}
 }
 

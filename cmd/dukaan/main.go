@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -25,6 +26,8 @@ import (
 	"github.com/dhananjay6561/kaya-dukaan/internal/web"
 )
 
+// env reads a setting. A value still reading your_… is a placeholder from .env.example and counts
+// as unset, so a copied example file runs without keys.
 func env(key, def string) string {
 	if v := strings.TrimSpace(os.Getenv(key)); v != "" && !strings.HasPrefix(v, "your_") {
 		return v
@@ -63,6 +66,10 @@ func main() {
 	log := slog.New(slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	go func() {
+		<-ctx.Done()
+		stop()
+	}()
 
 	dbURL := env("DATABASE_URL", "postgres://dukaan:dukaan@localhost:5432/dukaan?sslmode=disable")
 	pool, err := db.Open(ctx, dbURL, log)
@@ -201,18 +208,49 @@ func main() {
 	}()
 
 	addr := ":" + env("PORT", "3000")
-	hs := &http.Server{Addr: addr, Handler: srv.Routes(), ReadHeaderTimeout: 10 * time.Second}
-	go func() {
-		<-ctx.Done()
-		shut, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		_ = hs.Shutdown(shut)
-	}()
-	log.Info("kaya dukaan is up", "url", "http://localhost"+addr)
-	if err := hs.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
 		log.Error("http", "err", err)
 		os.Exit(1)
 	}
+	log.Info("kaya dukaan is up", "url", "http://localhost"+addr)
+	err = serve(ctx, httpServer(srv), ln, shutdownGrace)
+	if errors.Is(err, context.DeadlineExceeded) {
+		log.Warn("requests still open at shutdown were cut", "after", shutdownGrace)
+	} else if err != nil {
+		log.Error("http", "err", err)
+		os.Exit(1)
+	}
+}
+
+const shutdownGrace = 5 * time.Second
+
+// httpServer serves the dashboard; its live streams end as soon as shutdown starts, since they
+// never finish on their own.
+func httpServer(srv *web.Server) *http.Server {
+	hs := &http.Server{Handler: srv.Routes(), ReadHeaderTimeout: 10 * time.Second}
+	hs.RegisterOnShutdown(srv.CloseStreams)
+	return hs
+}
+
+// serve answers on ln until ctx ends. Then it waits up to grace for the requests already running,
+// cuts the rest, and only then returns; Serve itself returns the moment shutdown starts.
+func serve(ctx context.Context, hs *http.Server, ln net.Listener, grace time.Duration) error {
+	stopped := make(chan error, 1)
+	go func() {
+		<-ctx.Done()
+		shut, cancel := context.WithTimeout(context.Background(), grace)
+		defer cancel()
+		err := hs.Shutdown(shut)
+		if err != nil {
+			err = errors.Join(err, hs.Close())
+		}
+		stopped <- err
+	}()
+	if err := hs.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return <-stopped
 }
 
 func applyDemoPhones(ctx context.Context, st *store.Store, demoID int64, log *slog.Logger) {
