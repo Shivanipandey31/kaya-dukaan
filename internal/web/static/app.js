@@ -761,6 +761,8 @@ function wave(stream) {
   src.connect(an);
   const buf = new Uint8Array(an.frequencyBinCount);
   const bars = 48;
+  const css = getComputedStyle(document.documentElement);
+  const tone = [css.getPropertyValue("--brand").trim(), css.getPropertyValue("--text").trim()];
   const draw = () => {
     an.getByteTimeDomainData(buf);
     g.clearRect(0, 0, canvas.width, canvas.height);
@@ -770,7 +772,7 @@ function wave(stream) {
       let peak = 0;
       for (let j = 0; j < step; j++) peak = Math.max(peak, Math.abs(buf[i * step + j] - 128));
       const h = Math.max(4, (peak / 128) * canvas.height * 1.6);
-      g.fillStyle = i % 2 ? "#16211b" : "#17633d";
+      g.fillStyle = tone[i % 2];
       g.beginPath();
       g.roundRect(i * w + w * 0.25, (canvas.height - Math.min(h, canvas.height)) / 2, w * 0.5, Math.min(h, canvas.height), 3);
       g.fill();
