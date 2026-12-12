@@ -66,9 +66,9 @@ Open **http://localhost:3000**. No keys and no `.env` are needed.
 | "Aaj ka hisaab sunao" | Today's credit, payments, total due, and who hasn't paid for 14 days, then "Inko yaad dilaun?" |
 | "Galat hai, hata do" | Undoes the last entry or order (within 10 minutes) |
 | "Ruk jao" / "Chalu karo" / "Status batao" | Pause, resume, read back the last five actions |
-| "Namaste" (new shop) | Onboarding: "Apni dukaan ka naam aur apni bhasha boliye" |
+| "Namaste" (new shop) | Setup, one question at a time: ① the shop's name, ② what to call the owner (can be skipped), ③ a first try entry, which comes back as a small khata card with a list of what else to say |
 
-Every day at 9 pm IST (set by `SUMMARY_TIME`) Kaya speaks the day's summary. **Play today's summary** in the ⋯ menu runs it now.
+Every day at 9 pm IST (set by `SUMMARY_TIME`, which the first-entry message also tells the owner) Kaya speaks the day's summary, greeting the owner by name when they gave one. **Play today's summary** in the ⋯ menu runs it now.
 
 ## ✨ Built for noisy shops and real speech
 
@@ -80,7 +80,7 @@ Every day at 9 pm IST (set by `SUMMARY_TIME`) Kaya speaks the day's summary. **P
 - **Nothing goes to another person without a spoken yes.** Orders and payment reminders always wait for "haan".
 - **Every entry keeps its source.** The transcript and the original voice note are stored with the entry and can be played back from the ledger, so a "kitna baaki hai" dispute can be settled.
 - **Undo, pause and status by voice.** "Galat hai, hata do" removes the last entry or order within 10 minutes. "Ruk jao" pauses Kaya until "Chalu karo".
-- **Onboarding by voice.** A new shop is set up by saying its name and language. No sign-up form.
+- **Onboarding by voice in about 30 seconds.** Kaya asks one thing at a time: the shop's name, then what to call the owner ("Sharma ji", or "skip"); both can come in one message ("Shree Ganesh Kirana, main Sharma"). A question or a "haan" is never taken as a name, and "naam galat hai" goes back a step. The language comes from the first message, and only an explicit "English mein baat karo" switches it, so "Punjabi Dhaba" stays a name. The first entry opens the first customer's khata straight away and gets a ✅, a small khata card and a short list of what else to say. Entries said before setup is done ("Ramesh ne 200 liya") are kept, read back, and written once it is. Progress is saved on the shop, so a long pause does not restart setup. No sign-up form.
 
 ## 🧭 How it works
 
@@ -187,7 +187,7 @@ WhatsApp is optional. Set `WHATSAPP_ENABLED=true` and restart. The dashboard the
 
 Once linked:
 
-- The owner sends voice notes (or text) to that number. Each new number is onboarded as its own shop. `WHATSAPP_OWNER_PHONE` points one number at the demo shop.
+- The owner sends voice notes (or text) to that number. Each new number is onboarded as its own shop, one question per message, and the first entry's khata card is sent as a monospace block. `WHATSAPP_OWNER_PHONE` points one number at the demo shop.
 - Kaya replies with the transcript and the answer, plus a voice note when ElevenLabs is set. Voice notes need `GROQ_API_KEY`; without it, send text.
 - The dashboard updates live as messages come in, so the family can follow the khata too.
 - Confirmed orders go to the distributor's WhatsApp, and approved reminders go to customers. Use `DEMO_DISTRIBUTOR_PHONE` and `DEMO_CUSTOMER_PHONE` to try this with real numbers.
@@ -213,7 +213,7 @@ All optional. See [.env.example](.env.example).
 | `WHATSAPP_OWNER_PHONE` | not set | Owner number that maps to the demo shop |
 | `DEMO_DISTRIBUTOR_PHONE` | not set | Real number that receives Gupta Traders' orders |
 | `DEMO_CUSTOMER_PHONE` | not set | Real number that receives payment reminders |
-| `SUMMARY_TIME` | `21:00` | Daily spoken summary, IST |
+| `SUMMARY_TIME` | `21:00` | Daily spoken summary, IST (`9:00` works too). The first-entry message tells the owner this time |
 
 ## 🗂️ Project layout
 

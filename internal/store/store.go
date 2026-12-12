@@ -43,6 +43,7 @@ type Shop struct {
 	Onboarded bool   `json:"onboarded"`
 	Paused    bool   `json:"paused"`
 	IsDemo    bool   `json:"is_demo"`
+	OwnerName string `json:"owner_name"`
 }
 
 type Customer struct {
@@ -136,11 +137,11 @@ type Pending struct {
 	Payload json.RawMessage `json:"payload"`
 }
 
-const shopCols = `id, name, COALESCE(phone, ''), lang, onboarded, paused, is_demo`
+const shopCols = `id, name, COALESCE(phone, ''), lang, onboarded, paused, is_demo, owner_name`
 
 func scanShop(row pgx.Row) (*Shop, error) {
 	var s Shop
-	if err := row.Scan(&s.ID, &s.Name, &s.Phone, &s.Lang, &s.Onboarded, &s.Paused, &s.IsDemo); err != nil {
+	if err := row.Scan(&s.ID, &s.Name, &s.Phone, &s.Lang, &s.Onboarded, &s.Paused, &s.IsDemo, &s.OwnerName); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, nil
 		}
@@ -180,8 +181,14 @@ func (s *Store) Shops(ctx context.Context) ([]Shop, error) {
 	})
 }
 
-func (s *Store) FinishOnboarding(ctx context.Context, shopID int64, name, lang string) error {
-	_, err := s.pool.Exec(ctx, `UPDATE shops SET name = $2, lang = $3, onboarded = TRUE WHERE id = $1`, shopID, name, lang)
+func (s *Store) FinishOnboarding(ctx context.Context, shopID int64, name, owner, lang string) error {
+	_, err := s.pool.Exec(ctx, `UPDATE shops SET name = $2, owner_name = $3, lang = $4, onboarded = TRUE WHERE id = $1`, shopID, name, owner, lang)
+	return err
+}
+
+// SetShopName saves the shop's name as soon as setup hears it, before setup is done.
+func (s *Store) SetShopName(ctx context.Context, shopID int64, name string) error {
+	_, err := s.pool.Exec(ctx, `UPDATE shops SET name = $2 WHERE id = $1`, shopID, name)
 	return err
 }
 
@@ -255,6 +262,13 @@ FROM customers c WHERE c.id = $2 AND c.shop_id = $1
 RETURNING id`,
 		shopID, customerID, kind, amount, items, transcript, audioID, source).Scan(&id)
 	return id, found(err)
+}
+
+// EntriesEver counts every entry the shop has written, undone ones included.
+func (s *Store) EntriesEver(ctx context.Context, shopID int64) (int, error) {
+	var n int
+	err := s.pool.QueryRow(ctx, `SELECT count(*) FROM entries WHERE shop_id = $1`, shopID).Scan(&n)
+	return n, err
 }
 
 const entryQuery = `
@@ -556,7 +570,8 @@ FROM entries WHERE shop_id = $1 AND undone_at IS NULL AND created_at >= $2`, sho
 func (s *Store) GetPending(ctx context.Context, shopID int64) (*Pending, error) {
 	var p Pending
 	err := s.pool.QueryRow(ctx, `
-SELECT kind, payload FROM pending WHERE shop_id = $1 AND created_at > now() - interval '15 minutes'`, shopID).
+SELECT kind, payload FROM pending
+WHERE shop_id = $1 AND (kind = 'onboard' OR created_at > now() - interval '15 minutes')`, shopID).
 		Scan(&p.Kind, &p.Payload)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -609,6 +624,13 @@ ORDER BY id DESC LIMIT 1`, shopID, within.Seconds()).Scan(&raw, &text)
 	}
 	lt.Reply = text
 	return &lt, nil
+}
+
+// LastKayaAt is when Kaya last replied to the shop, nil if she never has.
+func (s *Store) LastKayaAt(ctx context.Context, shopID int64) (*time.Time, error) {
+	var at *time.Time
+	err := s.pool.QueryRow(ctx, `SELECT max(created_at) FROM messages WHERE shop_id = $1 AND role = 'kaya'`, shopID).Scan(&at)
+	return at, err
 }
 
 func (s *Store) SaveAudio(ctx context.Context, shopID int64, mime string, data []byte) (int64, error) {
