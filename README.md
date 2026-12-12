@@ -562,7 +562,7 @@ One owner can run several shops from one WhatsApp number, up to 5, and the same 
 - **Always clear.** Every WhatsApp reply to a number with more than one shop starts with the shop's name in bold, like `*[Balaji General Store]*`, after the voice note's transcript. The owner's 9 pm summary comes as one message with a part for each shop, under its name.
 - **Voice too.** A voice note goes through speech to text with the open shop, and is then switched like a typed message. It is saved in the shop it ends up in.
 
-A suspended shop still lets its owner switch away. The dashboard shows one shop at a time and has its own shop picker, so these commands only work on WhatsApp; there it says so. The super admin table tags a shop whose owner's number owns more than one ("2 shops on this number"); each shop pays on its own.
+With `WHATSAPP_SIGNUP=code`, a number already in a shop, as owner or helper, can still add one this way; a number in no shop signs up first. A sign-up code from a number with several shops signs in to the one it is in now. A suspended shop still lets its owner switch away. The dashboard shows one shop at a time and has its own shop picker, so these commands only work on WhatsApp; there it says so. The super admin table tags a shop whose owner's number owns more than one ("2 shops on this number"); each shop pays on its own.
 
 ## 💳 Trial, due and paused shops
 
