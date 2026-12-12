@@ -28,7 +28,7 @@ It works on a web page with a mic button, and as a WhatsApp bot that takes plain
 
 ![Kaya Dukaan dashboard: a Hinglish voice conversation recording a payment and a balance check on the left, and the shop's khata on the right with total baaki, today's udhaar and jama, and each customer's balance](docs/dashboard.png)
 
-**Contents:** [Who it's for](#-who-its-for) · [Quick start](#-quick-start) · [Try saying](#️-try-saying) · [Built for noisy shops](#-built-for-noisy-shops-and-real-speech) · [How it works](#-how-it-works) · [Keys](#-works-with-no-keys-gets-better-with-keys) · [WhatsApp](#-whatsapp) · [Settings](#️-settings) · [Project layout](#️-project-layout) · [License](#-license)
+**Contents:** [Who it's for](#-who-its-for) · [Quick start](#-quick-start) · [Try saying](#️-try-saying) · [Built for noisy shops](#-built-for-noisy-shops-and-real-speech) · [How it works](#-how-it-works) · [Database schema](#-database-schema) · [Keys](#-works-with-no-keys-gets-better-with-keys) · [WhatsApp](#-whatsapp) · [Settings](#️-settings) · [Project layout](#️-project-layout) · [License](#-license)
 
 ## 🏪 Who it's for
 
@@ -158,6 +158,89 @@ sequenceDiagram
 ```
 
 Payment reminders follow the same rule: Kaya asks "Inko yaad dilaun?" and sends nothing until the owner says yes.
+
+## 🧾 Database schema
+
+Every shop lives in one shared Postgres database, and every row belongs to a shop through `shop_id`. The whole schema is [`internal/db/schema.sql`](internal/db/schema.sql). It runs on every start, so new columns are added with `ALTER TABLE … ADD COLUMN IF NOT EXISTS`.
+
+```mermaid
+erDiagram
+    shops ||--o{ customers : has
+    shops ||--o{ entries : has
+    shops ||--o{ audio : has
+    shops ||--o{ distributors : has
+    shops ||--o{ products : has
+    shops ||--o{ orders : has
+    shops ||--o{ stock_moves : has
+    shops ||--o{ reminders : has
+    shops ||--o{ actions : has
+    shops ||--o{ messages : has
+    shops ||--o| pending : "waits on"
+    customers ||--o{ entries : "khata of"
+    customers ||--o{ reminders : "reminded"
+    audio |o--o{ entries : "voice note"
+    audio |o--o{ messages : "voice note"
+    distributors |o--o{ products : supplies
+    distributors ||--o{ orders : receives
+    products |o--o{ orders : "ordered in"
+    products ||--o{ stock_moves : "moved by"
+
+    shops {
+        bigint id PK
+        text phone UK
+    }
+    customers {
+        bigint id PK
+        bigint shop_id FK
+    }
+    entries {
+        bigint id PK
+        bigint shop_id FK
+        bigint customer_id FK
+        bigint audio_id FK
+    }
+    audio {
+        bigint id PK
+        bigint shop_id FK
+    }
+    distributors {
+        bigint id PK
+        bigint shop_id FK
+    }
+    products {
+        bigint id PK
+        bigint shop_id FK
+        bigint distributor_id FK
+    }
+    orders {
+        bigint id PK
+        bigint shop_id FK
+        bigint distributor_id FK
+        bigint product_id FK
+    }
+    stock_moves {
+        bigint id PK
+        bigint shop_id FK
+        bigint product_id FK
+    }
+    reminders {
+        bigint id PK
+        bigint shop_id FK
+        bigint customer_id FK
+    }
+    actions {
+        bigint id PK
+        bigint shop_id FK
+    }
+    messages {
+        bigint id PK
+        bigint shop_id FK
+        bigint audio_id FK
+    }
+    pending {
+        bigint shop_id PK, FK
+    }
+```
 
 ## 🔑 Works with no keys, gets better with keys
 
