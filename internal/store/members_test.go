@@ -288,3 +288,39 @@ func TestAPendingQuestionIsAnsweredByWhoItWasAsked(t *testing.T) {
 		}
 	}
 }
+
+func TestJoiningNeverDeletesASetUpOrPaidShop(t *testing.T) {
+	ctx := context.Background()
+	st := New(dbtest.New(t))
+	shop, owner := newShop(t, st, "919800000001")
+	started, _ := newShop(t, st, "919800000010")
+	paid, _ := newShop(t, st, "919800000011")
+	if err := st.MarkPaid(ctx, paid.ID, time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	set, _ := newShop(t, st, "919800000012")
+	if err := st.FinishOnboarding(ctx, set.ID, "Verma General Store", "", "hi"); err != nil {
+		t.Fatal(err)
+	}
+	for _, phone := range []string{"919800000011", "919800000012"} {
+		code, err := st.NewJoinCode(ctx, shop.ID, &owner.ID, time.Minute)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := st.Join(ctx, phone, code); !errors.Is(err, ErrPhoneTaken) {
+			t.Fatalf("%s joined past its own shop: %v", phone, err)
+		}
+	}
+	code, err := st.NewJoinCode(ctx, shop.ID, &owner.ID, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, m, err := st.Join(ctx, "919800000010", code); err != nil || m.ShopID != shop.ID {
+		t.Fatalf("the number that only started a shop could not join: %+v (err %v)", m, err)
+	}
+	for id, want := range map[int64]bool{started.ID: false, paid.ID: true, set.ID: true} {
+		if sh, err := st.Shop(ctx, id); err != nil || (sh != nil) != want {
+			t.Fatalf("shop %d kept %v, want %v (err %v)", id, sh != nil, want, err)
+		}
+	}
+}
