@@ -82,6 +82,7 @@ var (
 	lWelcome       = line{"Namaste, main Kaya hoon. Apni dukaan ka naam aur apni bhasha boliye.", "नमस्ते, मैं काया हूँ। अपनी दुकान का नाम और अपनी भाषा बोलिए।", "Hello, I'm Kaya. Tell me your shop's name and your language."}
 	lOnboarded     = line{"Badhiya! %s ka khata taiyaar hai. Ab boliye, jaise: 'Ramesh ne 200 udhaar liya'.", "बढ़िया! %s का खाता तैयार है। अब बोलिए, जैसे: रमेश ने दो सौ उधार लिया।", "Great! %s's khata is ready. Now just speak, like 'Ramesh took 200 on credit'."}
 	lAskShopName   = line{"Dukaan ka naam kya hai?", "दुकान का नाम क्या है?", "What's the shop's name?"}
+	lSuspended     = line{"Service abhi band hai. Dobara chalu karne ke liye admin se sampark karein.", "सर्विस अभी बंद है। दोबारा चालू करने के लिए एडमिन से संपर्क करें।", "Service is off right now. Please contact the admin to turn it back on."}
 	lSummaryTitle  = line{"Aaj ka hisaab", "आज का हिसाब", "Today's summary"}
 )
 

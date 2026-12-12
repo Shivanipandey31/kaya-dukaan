@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/dhananjay6561/kaya-dukaan/internal/billing"
 	"github.com/dhananjay6561/kaya-dukaan/internal/nlu"
 	"github.com/dhananjay6561/kaya-dukaan/internal/store"
 )
@@ -249,6 +250,10 @@ func (a *Agent) respond(ctx context.Context, shop *store.Shop, in Input) (*Reply
 	lang := in.Lang
 	if lang == "" || lang == "auto" {
 		lang = shop.Lang
+	}
+	// A suspended shop gets one fixed line and nothing else; unlike the owner's pause, no word lifts it.
+	if shop.Billing.Status == billing.Suspended {
+		return say(lSuspended, replyLang(lang, text)).with("suspended", nil), nil
 	}
 	if text == "" || (in.STTConfidence >= 0 && in.STTConfidence < minHeard) {
 		return say(lUnclear, replyLang(lang, text)).with("unclear", map[string]any{"heard": text}), nil
