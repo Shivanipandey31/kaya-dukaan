@@ -122,8 +122,15 @@ func (s *Store) Owner(ctx context.Context, shopID int64) (*Member, error) {
 // RemoveMember takes a helper out of the shop. The row stays, so what they wrote still says who
 // wrote it, but the number is free: its next message starts a shop of its own. The owner cannot be removed.
 func (s *Store) RemoveMember(ctx context.Context, shopID, memberID int64) error {
-	return changed(s.shop(shopID).exec(ctx, `UPDATE shop_members SET removed_at = now()
-WHERE id = $2 AND shop_id = $1 AND role = 'helper' AND removed_at IS NULL`, shopID, memberID))
+	return s.inShop(ctx, shopID, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE shop_members SET removed_at = now()
+WHERE id = $2 AND shop_id = $1 AND role = 'helper' AND removed_at IS NULL`, shopID, memberID)
+		if err = changed(tag, err); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `DELETE FROM push_tokens WHERE shop_id = $1 AND member_id = $2`, shopID, memberID)
+		return err
+	})
 }
 
 var (
