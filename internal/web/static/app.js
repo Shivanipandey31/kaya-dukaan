@@ -39,6 +39,7 @@ async function api(path, opts = {}) {
     const err = new Error((body && body.message) || res.statusText);
     err.code = body && body.error;
     err.status = res.status;
+    err.body = body;
     throw err;
   }
   return body;
@@ -148,7 +149,7 @@ function applyLogin() {
   $("#logoutItem").hidden = !S.me;
   // Only the owner adds an email, and only when the server can send one.
   $("#emailItem").hidden = !S.me || S.me.role !== "owner" || !S.cfg.email;
-  if (S.me?.email) $("#emailItem").textContent = "Change email";
+  $("#emailItem").textContent = S.me?.email ? "Change email" : "Add email";
   for (const id of ["#newItem", "#resetItem"]) if (required) $(id).hidden = true;
   // A helper's session can't hear the daily summary, as on WhatsApp.
   $('[data-act="summary"]').hidden = !!S.me && S.me.role !== "owner";
@@ -203,8 +204,10 @@ async function emailStep(form) {
     applyLogin();
     toast(`Email saved. You can sign in with ${res.email} now.`);
   } catch (err) {
-    const msg = err.code === "bad_code" ? "That code is wrong." : err.code === "expired" || err.code === "locked" ? "This code no longer works. Close and ask for a new one." : err.message;
-    showEmail(form.dataset.step, msg);
+    const left = err.body?.tries_left;
+    if (err.code === "bad_code") showEmail("code", left ? `That code is wrong. ${left} ${left === 1 ? "try" : "tries"} left.` : "That code is wrong.");
+    else if (err.code === "expired" || err.code === "locked") showEmail("email", "That code no longer works. Send a new one.");
+    else showEmail(form.dataset.step, err.message);
   } finally {
     btn.disabled = false;
   }
