@@ -432,3 +432,33 @@ func TestEmailCodesStopAtTheDailyLimit(t *testing.T) {
 		t.Fatalf("%d emails sent, want 2", fm.count())
 	}
 }
+
+func TestChangingTheEmailTellsTheOldOne(t *testing.T) {
+	_, url, st, fm := emailServer(t)
+	x := twoShops(t, st)
+	owner := signIn(t, st, x.a.ID, x.aOwner.ID, "app")
+	add := func(email string) {
+		t.Helper()
+		call(t, "POST", url+"/api/auth/email/add", `{"email":"`+email+`"}`, owner, nil, "")
+		if resp, out := call(t, "POST", url+"/api/auth/email/add/verify", `{"email":"`+email+`","code":"`+fm.code(t, email)+`"}`, owner, nil, ""); resp.StatusCode != http.StatusOK {
+			t.Fatalf("add %s: %d %v", email, resp.StatusCode, out)
+		}
+	}
+	add("ramesh@example.com")
+	before := fm.count()
+	add("suresh@example.com")
+	fm.mu.Lock()
+	defer fm.mu.Unlock()
+	if len(fm.sent) != before+2 {
+		t.Fatalf("%d emails after the change, want the code and a notice", len(fm.sent)-before)
+	}
+	notice := fm.sent[len(fm.sent)-1]
+	if notice.To != "ramesh@example.com" || !strings.Contains(notice.Text, "s*****@example.com") || strings.Contains(notice.Text, "suresh@") {
+		t.Fatalf("the notice: to %s\n%s", notice.To, notice.Text)
+	}
+	for _, m := range fm.sent[:before] {
+		if strings.Contains(m.Subject, "changed") {
+			t.Fatalf("adding the first email sent a change notice to %s", m.To)
+		}
+	}
+}
