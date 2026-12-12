@@ -202,7 +202,7 @@ SELECT c.id, c.name, c.aliases, COALESCE(c.phone, ''),
        MAX(e.created_at) FILTER (WHERE e.undone_at IS NULL),
        MIN(e.created_at) FILTER (WHERE e.kind = 'credit' AND e.undone_at IS NULL)
 FROM customers c
-LEFT JOIN entries e ON e.customer_id = c.id
+LEFT JOIN entries e ON e.customer_id = c.id AND e.shop_id = c.shop_id
 WHERE c.shop_id = $1 %s
 GROUP BY c.id
 ORDER BY 5 DESC, c.name`
@@ -256,7 +256,7 @@ RETURNING id`,
 
 const entryQuery = `
 SELECT e.id, e.customer_id, c.name, e.kind, e.amount, e.items, e.transcript, e.audio_id, e.source, e.created_at, e.undone_at
-FROM entries e JOIN customers c ON c.id = e.customer_id
+FROM entries e JOIN customers c ON c.id = e.customer_id AND c.shop_id = e.shop_id
 WHERE e.shop_id = $1 %s
 ORDER BY e.created_at DESC, e.id DESC
 LIMIT $2`
@@ -298,7 +298,7 @@ func (s *Store) Distributors(ctx context.Context, shopID int64) ([]Distributor, 
 func (s *Store) Products(ctx context.Context, shopID int64) ([]Product, error) {
 	rows, err := s.pool.Query(ctx, `
 SELECT p.id, p.name, p.aliases, p.unit, p.stock, p.reorder_level, p.reorder_qty, p.distributor_id, COALESCE(d.name, '')
-FROM products p LEFT JOIN distributors d ON d.id = p.distributor_id
+FROM products p LEFT JOIN distributors d ON d.id = p.distributor_id AND d.shop_id = p.shop_id
 WHERE p.shop_id = $1
 ORDER BY (p.stock <= p.reorder_level) DESC, p.name`, shopID)
 	if err != nil {
@@ -330,7 +330,8 @@ func (s *Store) Orders(ctx context.Context, shopID int64, limit int) ([]Order, e
 	rows, err := s.pool.Query(ctx, `
 SELECT o.id, d.name, COALESCE(p.name, ''), o.qty, o.unit, o.message,
        CASE WHEN o.undone_at IS NOT NULL THEN 'cancelled' ELSE o.status END, o.created_at
-FROM orders o JOIN distributors d ON d.id = o.distributor_id LEFT JOIN products p ON p.id = o.product_id
+FROM orders o JOIN distributors d ON d.id = o.distributor_id AND d.shop_id = o.shop_id
+LEFT JOIN products p ON p.id = o.product_id AND p.shop_id = o.shop_id
 WHERE o.shop_id = $1 ORDER BY o.created_at DESC LIMIT $2`, shopID, limit)
 	if err != nil {
 		return nil, err
@@ -357,7 +358,8 @@ func (s *Store) OrderInfo(ctx context.Context, shopID, id int64) (*OrderInfo, er
 	var o OrderInfo
 	err := s.pool.QueryRow(ctx, `
 SELECT o.id, o.status, d.name, COALESCE(d.phone, ''), COALESCE(p.name, ''), o.qty, o.unit
-FROM orders o JOIN distributors d ON d.id = o.distributor_id LEFT JOIN products p ON p.id = o.product_id
+FROM orders o JOIN distributors d ON d.id = o.distributor_id AND d.shop_id = o.shop_id
+LEFT JOIN products p ON p.id = o.product_id AND p.shop_id = o.shop_id
 WHERE o.id = $2 AND o.shop_id = $1`, shopID, id).Scan(&o.ID, &o.Status, &o.Distributor, &o.Phone, &o.Product, &o.Qty, &o.Unit)
 	return &o, found(err)
 }
@@ -372,7 +374,7 @@ type QueuedReminder struct {
 
 func (s *Store) QueuedReminders(ctx context.Context, limit int) ([]QueuedReminder, error) {
 	rows, err := s.pool.Query(ctx, `
-SELECT r.id, r.shop_id, c.phone, r.message FROM reminders r JOIN customers c ON c.id = r.customer_id
+SELECT r.id, r.shop_id, c.phone, r.message FROM reminders r JOIN customers c ON c.id = r.customer_id AND c.shop_id = r.shop_id
 WHERE r.status = 'approved' AND COALESCE(c.phone, '') <> '' ORDER BY r.id LIMIT $1`, limit)
 	if err != nil {
 		return nil, err
@@ -400,7 +402,7 @@ RETURNING id`, shopID, customerID, amount, message, status).Scan(&id)
 func (s *Store) Reminders(ctx context.Context, shopID int64, limit int) ([]Reminder, error) {
 	rows, err := s.pool.Query(ctx, `
 SELECT r.id, c.name, r.amount, r.message, r.status, r.created_at
-FROM reminders r JOIN customers c ON c.id = r.customer_id
+FROM reminders r JOIN customers c ON c.id = r.customer_id AND c.shop_id = r.shop_id
 WHERE r.shop_id = $1 ORDER BY r.created_at DESC LIMIT $2`, shopID, limit)
 	if err != nil {
 		return nil, err
