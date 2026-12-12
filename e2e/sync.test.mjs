@@ -5,6 +5,7 @@ import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import puppeteer from "puppeteer-core";
 import { execSync } from "node:child_process";
+import { mkdirSync } from "node:fs";
 
 const BASE = process.env.KD_URL || "http://localhost:3000";
 const CHROME = process.env.CHROME_PATH || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
@@ -15,6 +16,7 @@ const errors = [];
 let restarting = false;
 
 before(async () => {
+  mkdirSync(new URL("../.claude", import.meta.url), { recursive: true });
   browser = await puppeteer.launch({ executablePath: CHROME, headless: "new" });
 });
 after(async () => {
