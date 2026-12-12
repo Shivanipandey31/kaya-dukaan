@@ -146,6 +146,11 @@ func (Rules) Parse(ctx context.Context, text, langHint string, c Context) (Inten
 		}
 	}
 
+	if kind := helperIntent(canon, text); kind != "" {
+		in.Type, in.Confidence, in.Helper = kind, 0.9, HelperRef(text)
+		return in, nil
+	}
+
 	matches := FindNames(toks, c.Customers)
 	var named *Match
 	people := 0
@@ -302,6 +307,56 @@ func (Rules) Parse(ctx context.Context, text, langHint string, c Context) (Inten
 		return in, nil
 	}
 	return in, nil
+}
+
+var helperWords = set("helper helpers helpar madadgar staff")
+
+// helperIntent reads "Helper add karo", "Helpers dikhao", "helper hatao" and "98xxxx12 ko hatao".
+// A number alone only removes, so "hata do" after an entry is still an undo.
+func helperIntent(canon []string, text string) string {
+	named := countIn(canon, helperWords) > 0
+	switch {
+	case anyOf(canon, "hata", "hatao", "hata do", "hatado", "nikalo", "nikal do", "remove", "delete") && (named || HelperRef(text) != ""):
+		return RemoveHelper
+	case !named:
+		return ""
+	case anyOf(canon, "add", "aid", "jodo", "joro", "jod do", "jodna", "banao", "bana do", "rakhna", "rakho", "naya", "nayi", "new"):
+		return AddHelper
+	}
+	return ListHelpers
+}
+
+var (
+	maskedRe = regexp.MustCompile(`(?i)(\d{2,})\s*[x*]{2,}\s*(\d{2,})`)
+	phoneRe  = regexp.MustCompile(`\+?\d[\d\s-]{8,}\d`)
+	codeRe   = regexp.MustCompile(`(?i)^\s*(?:code|kod|कोड)?\s*[:#-]?\s*(\d{3})[\s-]?(\d{3})\s*[.!]?\s*$`)
+)
+
+// HelperRef is the helper's number in a message: "98xxxx12" as Kaya shows it, or a full number's
+// digits. "" when there is none.
+func HelperRef(text string) string {
+	text = Translit(text)
+	if m := maskedRe.FindStringSubmatch(text); m != nil {
+		return m[1] + "xxxx" + m[2]
+	}
+	var d []rune
+	for _, r := range phoneRe.FindString(text) {
+		if r >= '0' && r <= '9' {
+			d = append(d, r)
+		}
+	}
+	if len(d) >= 10 {
+		return string(d)
+	}
+	return ""
+}
+
+// JoinCode is the 6-digit helper code when that is all a message says ("482913", "code 482 913").
+func JoinCode(text string) string {
+	if m := codeRe.FindStringSubmatch(Translit(text)); m != nil {
+		return m[1] + m[2]
+	}
+	return ""
 }
 
 var followWords = set("aur and or what about kya hai hain ka ki ke ji bhi")
