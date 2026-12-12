@@ -214,6 +214,11 @@ func TestWritesIntoAnotherShopAreRefused(t *testing.T) {
 	if _, err := st.shop(a).exec(ctx, `DELETE FROM shops WHERE id = $1`, a); !rlsDenied(err) {
 		t.Errorf("the app role deleted its shop: %v", err)
 	}
+	for _, set := range []string{"is_demo = TRUE", "phone = '+914444444444'", "id = id"} {
+		if _, err := st.shop(a).exec(ctx, `UPDATE shops SET `+set+` WHERE id = $1`, a); !rlsDenied(err) {
+			t.Errorf("the app role ran SET %s on its shop: %v", set, err)
+		}
+	}
 	if err := st.SetLang(ctx, b, "en"); err != nil {
 		t.Fatal(err)
 	}
