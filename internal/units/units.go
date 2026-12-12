@@ -99,6 +99,39 @@ func Ratio(from, to string, packs Packs) (float64, bool) {
 	return 0, false
 }
 
+// Learn adds "1 big holds n small" to a product's packs, where stock is the unit its stock is
+// counted in: 1 bori = 50 kilo on a kilo product saves bori 50; on a bori product it saves kg 0.02.
+// It returns a new map, and false when neither unit relates to the stock unit.
+func Learn(big, small string, n float64, stock string, packs Packs) (Packs, bool) {
+	big, small = Canon(big), Canon(small)
+	if n <= 0 || big == "" || small == "" || big == small {
+		return packs, false
+	}
+	out := Packs{}
+	for k, v := range packs {
+		out[k] = v
+	}
+	if r, ok := Ratio(small, stock, packs); ok {
+		if big != Canon(stock) {
+			out[big] = tidy(n * r)
+		}
+		return out, true
+	}
+	if r, ok := Ratio(big, stock, packs); ok {
+		out[small] = tidy(r / n)
+		return out, true
+	}
+	return packs, false
+}
+
+// tidy drops float noise, 50.00000000000001 to 50, without rounding a small pack size to zero.
+func tidy(x float64) float64 {
+	if r := Round(x); r != 0 && math.Abs(r-x) < 1e-9 {
+		return r
+	}
+	return x
+}
+
 // Convert turns qty of unit from into the product's stock unit to. A quantity said with no unit is
 // already in the stock unit. ok is false when nothing relates the two units.
 func Convert(qty float64, from, to string, packs Packs) (float64, bool) {

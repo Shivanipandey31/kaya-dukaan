@@ -82,6 +82,7 @@ var (
 	lStockWasOut   = line{"%s ka stock pehle se khatam hai, kuch nahi ghataya.", "%s का स्टॉक पहले से खत्म है, कुछ नहीं घटाया।", "%s was already out of stock, so nothing was taken off."}
 	lAskPack       = line{"%s: 1 %s mein kitne %s hote hain?", "%s: 1 %s में कितने %s होते हैं?", "%[1]s: how many %[3]s in 1 %[2]s?"}
 	lPackSaved     = line{"Yaad rakh liya: 1 %s mein %s.", "याद रख लिया: 1 %s में %s।", "Noted: %[2]s in 1 %[1]s."}
+	lPackNoLink    = line{"%s ka stock %s mein ginte hain. Aise batayein: 1 %s mein kitne %s.", "%s का स्टॉक %s में गिनते हैं। ऐसे बताइए: 1 %s में कितने %s।", "%[1]s is counted in %[2]s. Say it like: how many %[4]s in 1 %[3]s."}
 	lStockFine     = line{"Abhi sab stock theek hai.", "अभी सब स्टॉक ठीक है।", "All stock looks fine right now."}
 	lSummary       = line{"Aaj ka hisaab: %s udhaar diya, %s wapas aaye. Kul baaki %s, %d logon par.", "आज का हिसाब: %s रुपये उधार दिए, %s रुपये वापस आए। कुल बाकी %s रुपये, %d लोगों पर।", "Today: %s given on credit, %s received. Total due %s across %d customers."}
 	lOverdue       = line{"%d log 14 din se nahi chukaye: %s. Inko yaad dilaun?", "%d लोगों ने 14 दिन से नहीं चुकाया: %s। इनको याद दिलाऊँ?", "%d haven't paid in 14 days: %s. Shall I remind them?"}

@@ -222,6 +222,10 @@ func (Rules) Parse(ctx context.Context, text, langHint string, c Context) (Inten
 			}
 			return in, nil
 		}
+		if pack, ok := packSaid(toks, canon, products); ok && !in2 && !out && !orderWords {
+			pack.Confidence = 0.85
+			return pack, nil
+		}
 	}
 	stockWords := anyOf(canon, "kitna", "kitni", "kitne", "bacha", "bachi", "bache", "left", "how much", "how many", "stock")
 	if !orderWords && stockWords && named == nil && (len(products) > 0 || has(canon, "stock")) {
@@ -519,9 +523,31 @@ func itemsSaid(toks, canon []string) string {
 	return s
 }
 
+// packSaid reads a pack size for one product: "cheeni ki 1 bori 50 kilo ki hoti hai", "1 peti
+// mein 12 bottle tel". It needs "1 <unit>" then "<n> <another unit>".
+func packSaid(toks, canon []string, products []Match) (Intent, bool) {
+	if len(products) != 1 || !anyOf(canon, "hoti", "hota", "hote", "hai", "mein", "me", "barabar", "equals", "contains", "has") {
+		return Intent{}, false
+	}
+	var pairs []Number
+	for _, n := range Numbers(toks) {
+		if n.End < len(toks) && unitWords[Canon(toks[n.End])] {
+			pairs = append(pairs, n)
+		}
+	}
+	if len(pairs) != 2 || pairs[0].Value != 1 || pairs[1].Value <= 0 {
+		return Intent{}, false
+	}
+	big, small := toks[pairs[0].End], toks[pairs[1].End]
+	if Canon(big) == Canon(small) {
+		return Intent{}, false
+	}
+	return Intent{Type: SetPack, Product: products[0].Name, Pack: big, Qty: pairs[1].Value, Unit: small}, true
+}
+
 // notAName are answers to a setup question that are something else: a question, a yes or no, or
 // something for the khata.
-var notAName = map[string]bool{Help: true, Yes: true, No: true, Undo: true, Pause: true, Resume: true, Status: true, Balance: true, Dues: true, Summary: true, Stock: true, StockIn: true, StockOut: true, Reorder: true, Remind: true}
+var notAName = map[string]bool{Help: true, Yes: true, No: true, Undo: true, Pause: true, Resume: true, Status: true, Balance: true, Dues: true, Summary: true, Stock: true, StockIn: true, StockOut: true, SetPack: true, Reorder: true, Remind: true}
 
 var (
 	punctSep = regexp.MustCompile(`[,;।!]|\.\s`)

@@ -13,6 +13,7 @@ const (
 	Stock     = "stock"
 	StockIn   = "stock_in"
 	StockOut  = "stock_out"
+	SetPack   = "set_pack"
 	Summary   = "summary"
 	Dues      = "dues"
 	Remind    = "remind"
@@ -49,6 +50,7 @@ type Intent struct {
 	Product    string  `json:"product,omitempty"`
 	Qty        float64 `json:"qty,omitempty"`
 	Unit       string  `json:"unit,omitempty"`
+	Pack       string  `json:"pack,omitempty"` // set_pack: 1 Pack holds Qty of Unit
 	Lang       string  `json:"lang,omitempty"`
 	Confidence float64 `json:"confidence"`
 	ShopName   string  `json:"shop_name,omitempty"`

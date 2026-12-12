@@ -477,6 +477,8 @@ func (t *turn) dispatch(ctx context.Context) (*Reply, error) {
 		return t.stock(ctx)
 	case nlu.StockIn, nlu.StockOut:
 		return t.moveStock(ctx)
+	case nlu.SetPack:
+		return t.setPack(ctx)
 	case nlu.Summary:
 		return t.summary(ctx)
 	case nlu.Dues:
@@ -1090,20 +1092,10 @@ func (t *turn) packAnswered(ctx context.Context, pe pendingEntry, n float64, sai
 	if prod == nil {
 		return t.say(lWhichProduct).with("ask", nil), nil
 	}
-	packs := units.Packs{}
-	for k, v := range prod.Packs {
-		packs[k] = v
+	saved, err := t.savePack(ctx, prod, pe.Pack, pe.PackOf, n)
+	if err != nil || saved == nil {
+		return saved, err
 	}
-	if units.Canon(pe.Pack) == units.Canon(prod.Unit) {
-		packs[units.Canon(pe.PackOf)] = 1 / n
-	} else {
-		packs[units.Canon(pe.Pack)] = n
-	}
-	if err := t.a.Store.SetPacks(ctx, t.shop.ID, prod.ID, packs); err != nil {
-		return nil, err
-	}
-	prod.Packs = packs
-	saved := t.say(lPackSaved.fl(same(pe.Pack), amt(n, pe.PackOf, nil)))
 	t.intent = &nlu.Intent{Type: pe.Kind, Product: prod.Name, Qty: pe.Qty, Unit: pe.Unit, Lang: t.intent.Lang}
 	t.text = said
 	r, err := t.moveStock(ctx)
@@ -1111,6 +1103,37 @@ func (t *turn) packAnswered(ctx context.Context, pe pendingEntry, n float64, sai
 		return r, err
 	}
 	return saved.and(r), nil
+}
+
+// savePack keeps "1 big holds n small" for prod. A size that is fixed anyway, like 1 kilo = 1000
+// gram, is said back and not saved.
+func (t *turn) savePack(ctx context.Context, prod *store.Product, big, small string, n float64) (*Reply, error) {
+	if r, ok := units.Ratio(big, small, nil); ok {
+		return t.say(lPackSaved.fl(same(big), amt(r, small, nil))), nil
+	}
+	packs, ok := units.Learn(big, small, n, prod.Unit, prod.Packs)
+	if !ok {
+		return t.say(lPackNoLink.f(prod.Name, prod.Unit, big, prod.Unit)).with("ask", nil), nil
+	}
+	if err := t.a.Store.SetPacks(ctx, t.shop.ID, prod.ID, packs); err != nil {
+		return nil, err
+	}
+	prod.Packs = packs
+	return t.say(lPackSaved.fl(same(big), amt(n, small, nil))), nil
+}
+
+// setPack is the owner or a helper telling a pack size: "cheeni ki 1 bori 50 kilo ki hoti hai".
+func (t *turn) setPack(ctx context.Context) (*Reply, error) {
+	in := t.intent
+	prod := t.findProduct(in.Product)
+	if prod == nil {
+		return t.say(lWhichProduct).with("ask", nil), nil
+	}
+	r, err := t.savePack(ctx, prod, in.Pack, in.Unit, in.Qty)
+	if err != nil || r == nil {
+		return r, err
+	}
+	return r.with("stock", stockCard(prod, prod.Stock, 0)), nil
 }
 
 func (t *turn) product(id int64) *store.Product {
