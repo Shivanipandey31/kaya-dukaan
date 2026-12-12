@@ -123,4 +123,9 @@
     <string name="settings_server_saved">ಸರ್ವರ್ ಉಳಿಸಲಾಗಿದೆ</string>
     <string name="settings_server_invalid">http:// ಅಥವಾ https:// ನಿಂದ ಶುರುವಾಗುವ URL ಹಾಕಿ</string>
     <string name="settings_version">ಆವೃತ್ತಿ %1$s</string>
+
+    <string name="channel_summary">ದಿನದ ಲೆಕ್ಕ</string>
+    <string name="channel_summary_desc">ರಾತ್ರಿ 9ಕ್ಕೆ ದಿನದ ಲೆಕ್ಕ ಸಿದ್ಧವಾದಾಗ</string>
+    <string name="channel_entries">ಸಹಾಯಕರ ನಮೂದುಗಳು</string>
+    <string name="channel_entries_desc">ಸಹಾಯಕರು ಖಾತೆಯಲ್ಲಿ ಬರೆದಾಗ</string>
 </resources>

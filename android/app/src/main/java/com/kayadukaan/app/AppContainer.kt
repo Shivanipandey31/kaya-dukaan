@@ -19,13 +19,16 @@ import com.kayadukaan.app.data.session.SessionRepository
 import com.kayadukaan.app.data.session.SettingsStore
 import com.kayadukaan.app.data.shop.ShopRepository
 import com.kayadukaan.app.push.PushRegistrar
+import com.kayadukaan.app.push.PushTarget
 import com.kayadukaan.app.push.fcmToken
 import com.kayadukaan.app.push.pushAvailable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -83,6 +86,19 @@ class AppContainer(context: Context) {
     val shop = ShopRepository(::api)
 
     val events = EventsClient(http, baseUrl = { serverUrl })
+
+    private val _openScreen = MutableStateFlow<String?>(null)
+
+    /** The screen a tapped notification asked for, until the app has opened it. */
+    val openScreen: StateFlow<String?> = _openScreen
+
+    fun openFromNotification(screen: String?) {
+        PushTarget.screen(screen)?.let { _openScreen.value = it }
+    }
+
+    fun screenOpened() {
+        _openScreen.value = null
+    }
 
     fun onNewPushToken(token: String) {
         scope.launch { push.register(token) }

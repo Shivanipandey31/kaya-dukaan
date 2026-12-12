@@ -123,4 +123,9 @@
     <string name="settings_server_saved">சர்வர் சேமிக்கப்பட்டது</string>
     <string name="settings_server_invalid">http:// அல்லது https:// என்று தொடங்கும் URL-ஐ உள்ளிடுங்கள்</string>
     <string name="settings_version">பதிப்பு %1$s</string>
+
+    <string name="channel_summary">தினசரி கணக்கு</string>
+    <string name="channel_summary_desc">இரவு 9 மணிக்கு அன்றைய கணக்கு தயாரானதும்</string>
+    <string name="channel_entries">உதவியாளர் பதிவுகள்</string>
+    <string name="channel_entries_desc">உதவியாளர் கணக்கில் எழுதும்போது</string>
 </resources>

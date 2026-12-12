@@ -123,4 +123,9 @@
     <string name="settings_server_saved">सर्वर सेव हो गया</string>
     <string name="settings_server_invalid">http:// या https:// से शुरू होने वाला URL डालें</string>
     <string name="settings_version">वर्ज़न %1$s</string>
+
+    <string name="channel_summary">रोज़ का हिसाब</string>
+    <string name="channel_summary_desc">रात 9 बजे दिन का हिसाब तैयार होने पर</string>
+    <string name="channel_entries">हेल्पर की एंट्री</string>
+    <string name="channel_entries_desc">जब कोई हेल्पर खाते में लिखे</string>
 </resources>

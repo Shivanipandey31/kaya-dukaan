@@ -65,6 +65,18 @@ fun KayaNavHost(container: AppContainer) {
         }
     }
 
+    // A tapped notification opens its screen when signed in; the splash already goes there.
+    LaunchedEffect(container) {
+        container.openScreen.collect { screen ->
+            if (screen == null) return@collect
+            container.screenOpened()
+            val at = nav.currentDestination?.route
+            if (at != null && at != Routes.SPLASH && at != Routes.HOME && container.sessions.session.first() != null) {
+                nav.startOver(Routes.HOME)
+            }
+        }
+    }
+
     NavHost(
         navController = nav,
         startDestination = Routes.SPLASH,

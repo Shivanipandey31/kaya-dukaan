@@ -129,4 +129,9 @@
     <string name="settings_server_saved">Server saved</string>
     <string name="settings_server_invalid">Enter a URL that starts with http:// or https://</string>
     <string name="settings_version">Version %1$s</string>
+
+    <string name="channel_summary">Daily summary</string>
+    <string name="channel_summary_desc">When the day\'s khata summary is ready at 9 pm</string>
+    <string name="channel_entries">Helpers\' entries</string>
+    <string name="channel_entries_desc">When a helper writes in the khata</string>
 </resources>
