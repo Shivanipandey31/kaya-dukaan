@@ -133,8 +133,26 @@ func TestLastHelperHataoRemovesTheHelperNotTheEntry(t *testing.T) {
 	h.openShop(ownerA, "Shree Ganesh Kirana")
 	h.addHelper(ownerA, helperA)
 	h.expect(helperA, "Ramesh ne 200 udhaar liya", "₹200")
-	h.expect(ownerA, "last helper hatao", "98xxxx12 को हटा दिया")
+	h.expect(ownerA, "last helper hatao", "98xxxx12 को हटा दूँ?")
+	h.expect(ownerA, "haan", "98xxxx12 को हटा दिया")
 	h.expect(ownerA, "Ramesh ka kitna baaki hai?", "₹200")
+}
+
+func TestRemovingTheOnlyHelperAsksFirst(t *testing.T) {
+	h := newHub(t)
+	h.openShop(ownerA, "Shree Ganesh Kirana")
+	h.addHelper(ownerA, helperA)
+	h.expect(ownerA, "helper hatao", "98xxxx12 को हटा दूँ?")
+	h.expect(helperA, "haan", "किस बात के लिए")
+	h.expect(ownerA, "nahi", "कैंसल कर दिया")
+	if shop, _ := h.whoIs(helperA); shop == nil {
+		t.Fatal("the helper was removed without a haan")
+	}
+	h.expect(ownerA, "helper hatao", "98xxxx12 को हटा दूँ?")
+	h.expect(ownerA, "haan", "98xxxx12 को हटा दिया")
+	if shop, _ := h.whoIs(helperA); shop != nil {
+		t.Fatal("the helper is still in the shop after the haan")
+	}
 }
 
 func TestEntriesSaidBeforeJoiningAreAskedForAgain(t *testing.T) {
