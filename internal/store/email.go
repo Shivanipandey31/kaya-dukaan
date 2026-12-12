@@ -78,44 +78,70 @@ func (s *Store) DropEmailCode(ctx context.Context, id int64) error {
 	return err
 }
 
-// UseEmailCode checks code against the newest code sent to email for this purpose (and, for
-// PurposeAdd, asked for by memberID). A right code works once. A wrong one counts, and after
-// maxTries wrong ones the code stops working. left is how many tries the code has after a wrong one.
+// UseEmailCode checks code against every live code sent to email for this purpose (and, for
+// PurposeAdd, asked for by memberID), so asking for a new code never kills one already on its way.
+// A right code works once. A wrong one counts against the newest code that still takes tries, and
+// once every live code has had maxTries wrong ones they stop working. left is the tries those codes
+// still take after a wrong one.
 func (s *Store) UseEmailCode(ctx context.Context, email, purpose string, memberID int64, code string, now time.Time, maxTries int) (left int, err error) {
 	var result error
 	err = s.inSystem(ctx, func(tx pgx.Tx) error {
-		var id int64
-		var hash string
-		var tries int
-		var expires time.Time
-		var used *time.Time
-		err := tx.QueryRow(ctx, `SELECT id, code_hash, tries, expires_at, used_at FROM email_codes
-WHERE email = $1 AND purpose = $2 AND COALESCE(member_id, 0) = $3 ORDER BY id DESC LIMIT 1 FOR UPDATE`,
-			email, purpose, memberID).Scan(&id, &hash, &tries, &expires, &used)
-		switch {
-		case errors.Is(err, pgx.ErrNoRows):
-			result = ErrCodeGone
-			return nil
-		case err != nil:
+		rows, err := tx.Query(ctx, `SELECT id, code_hash, tries FROM email_codes
+WHERE email = $1 AND purpose = $2 AND COALESCE(member_id, 0) = $3 AND used_at IS NULL AND expires_at > $4
+ORDER BY id DESC FOR UPDATE`, email, purpose, memberID, now)
+		if err != nil {
 			return err
-		case used != nil || !now.Before(expires):
+		}
+		type live struct {
+			id    int64
+			hash  string
+			tries int
+		}
+		var codes []live
+		for rows.Next() {
+			var c live
+			if err := rows.Scan(&c.id, &c.hash, &c.tries); err != nil {
+				rows.Close()
+				return err
+			}
+			codes = append(codes, c)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		if len(codes) == 0 {
 			result = ErrCodeGone
 			return nil
-		case tries >= maxTries:
+		}
+		typed := []byte(EmailCodeHash(email, code))
+		var counts *live
+		for i := range codes {
+			c := &codes[i]
+			if c.tries >= maxTries {
+				continue
+			}
+			if subtle.ConstantTimeCompare(typed, []byte(c.hash)) == 1 {
+				_, err := tx.Exec(ctx, `UPDATE email_codes SET used_at = $2 WHERE id = $1`, c.id, now)
+				return err
+			}
+			if counts == nil {
+				counts = c
+			}
+		}
+		if counts == nil {
 			result = ErrCodeLocked
 			return nil
 		}
-		if subtle.ConstantTimeCompare([]byte(EmailCodeHash(email, code)), []byte(hash)) != 1 {
-			tries++
-			left = maxTries - tries
-			result = ErrCodeWrong
-			if left <= 0 {
-				result = ErrCodeLocked
-			}
-			_, err := tx.Exec(ctx, `UPDATE email_codes SET tries = $2 WHERE id = $1`, id, tries)
-			return err
+		counts.tries++
+		for _, c := range codes {
+			left += max(maxTries-c.tries, 0)
 		}
-		_, err = tx.Exec(ctx, `UPDATE email_codes SET used_at = $2 WHERE id = $1`, id, now)
+		result = ErrCodeWrong
+		if left <= 0 {
+			result = ErrCodeLocked
+		}
+		_, err = tx.Exec(ctx, `UPDATE email_codes SET tries = $2 WHERE id = $1`, counts.id, counts.tries)
 		return err
 	})
 	if err != nil {
