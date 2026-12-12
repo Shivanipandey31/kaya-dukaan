@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/dhananjay6561/kaya-dukaan/internal/billing"
 	"github.com/dhananjay6561/kaya-dukaan/internal/groq"
@@ -217,6 +218,36 @@ func TestAVoiceNoteGoesToTheShopItNames(t *testing.T) {
 	}
 	if inA != 0 || inB != 1 {
 		t.Fatalf("voice notes kept: %d in shop A, %d in shop B; want the routed one in B only", inA, inB)
+	}
+}
+
+func TestASignUpCodeFromANumberWithTwoShopsSignsInToTheOpenOne(t *testing.T) {
+	h := newHub(t)
+	h.openShop(ownerA, "Shree Ganesh Kirana")
+	shopB := h.secondShop(ownerA, "Balaji General Store")
+	start, err := h.ag.StartSignup(ownerA, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.expect(ownerA, "KAYA "+start.Code, "*[Balaji General Store]*")
+	if got := h.ag.SignupStatus(start.Token, time.Now()); got.Status != "verified" || got.ShopID != shopB || got.New || got.Role != "owner" {
+		t.Fatalf("sign-in status %+v, want shop B as its owner", got)
+	}
+	if n := len(h.phoneShops(ownerA)); n != 2 {
+		t.Fatalf("signing in made a shop: %d shops", n)
+	}
+}
+
+func TestWithSignUpCodesOnlyAMemberCanAddAShop(t *testing.T) {
+	h := newHub(t)
+	h.openShop(ownerA, "Shree Ganesh Kirana")
+	h.addHelper(ownerA, helperA)
+	h.ag.SignupOnly = true
+	h.expect(helper2, "nayi dukaan jodo", "काया दुकान सिर्फ़ रजिस्टर्ड दुकानों के लिए है")
+	h.expect(ownerA, "nayi dukaan jodo", "*[नई दुकान]* नई दुकान का नाम बोलिए।")
+	h.expect(helperA, "nayi dukaan jodo", "*[नई दुकान]* नई दुकान का नाम बोलिए।")
+	if n := h.shops(); n != 3 {
+		t.Fatalf("%d shops, want the first and one each for the owner and the helper, none for the stranger", n)
 	}
 }
 
