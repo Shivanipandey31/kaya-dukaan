@@ -215,13 +215,14 @@ sequenceDiagram
 
 ## 🧾 Database schema
 
-Every shop lives in one shared Postgres database, and every row belongs to a shop through `shop_id`, except the super admin's `admin_audit` log and `contact_state`, what Kaya keeps about a customer's or distributor's number across shops. The whole schema is [`internal/db/schema.sql`](internal/db/schema.sql). It runs on every start, so new columns are added with `ALTER TABLE … ADD COLUMN IF NOT EXISTS`, and two app instances starting at once take turns under a Postgres advisory lock. A check on an existing table is added `NOT VALID` and validated once every old row passes it, so an old row never stops a start. Until then Postgres refuses every new row that breaks it and every change that leaves an old row breaking it, even a change to another column, and the app logs a warning on each start. Rows from before a column existed are filled in by the system role after the schema runs, because row-level security hides them from a login that is not a superuser.
+Every shop lives in one shared Postgres database, and every row belongs to a shop through `shop_id`, except the super admin's `admin_audit` log, `contact_state`, what Kaya keeps about a customer's or distributor's number across shops, and `email_codes`, the email sign-in codes sent before anyone is signed in. The whole schema is [`internal/db/schema.sql`](internal/db/schema.sql). It runs on every start, so new columns are added with `ALTER TABLE … ADD COLUMN IF NOT EXISTS`, and two app instances starting at once take turns under a Postgres advisory lock. A check on an existing table is added `NOT VALID` and validated once every old row passes it, so an old row never stops a start. Until then Postgres refuses every new row that breaks it and every change that leaves an old row breaking it, even a change to another column, and the app logs a warning on each start. Rows from before a column existed are filled in by the system role after the schema runs, because row-level security hides them from a login that is not a superuser.
 
 ```mermaid
 erDiagram
     shops ||--o{ shop_members : "owner and helpers"
     shops ||--o| join_codes : "invites with"
     shop_members ||--o{ sessions : "signed in on"
+    shop_members |o--o{ email_codes : "adds an email with"
     shop_members |o--o{ shop_members : "added"
     shop_members |o--o{ entries : wrote
     shop_members |o--o{ actions : did
@@ -485,8 +486,9 @@ Index `messages_shop` on `(shop_id, id DESC)`, and `messages_member` on `(member
 | `added_by` | `BIGINT` | FK `shop_members`, set null | The owner who made the helper's code. Null for owners. |
 | `created_at` | `TIMESTAMPTZ` | not null, default `now()` | |
 | `removed_at` | `TIMESTAMPTZ` | nullable | Set when the owner removes a helper. The row stays so the helper's entries still say who wrote them, and the number is free: its next message starts a shop of its own. |
+| `email` | `TEXT` | nullable, unique among current members | A verified email that signs in as this member, saved lowercase. Only owners have one: a shop made by email, or an owner who added one on the dashboard. A shop made by email has a `web-…` placeholder in `phone` until WhatsApp is linked. Never shown to helpers. |
 
-Unique indexes `shop_members_phone` on `(phone)` and `shop_members_one_owner` on `(shop_id) WHERE role = 'owner'`, both only over rows with no `removed_at`. Index `shop_members_shop` on `(shop_id)`, and `shop_members_added_by` on `(added_by)`.
+Unique indexes `shop_members_phone` on `(phone)`, `shop_members_email` on `(email)` and `shop_members_one_owner` on `(shop_id) WHERE role = 'owner'`, all only over rows with no `removed_at`. Index `shop_members_shop` on `(shop_id)`, and `shop_members_added_by` on `(added_by)`.
 
 Every new shop gets its owner row in the same transaction. On start, a shop with a `phone` and no owner row (one from before members) gets one, unless the number already belongs to another shop's member; running it again changes nothing.
 
@@ -518,6 +520,25 @@ A code is deleted when a helper uses it, so it works once. Index `join_codes_cre
 | `expires_at` | `TIMESTAMPTZ` | not null | After this the row counts as gone: 1 hour for `ask`, 24 hours for `pick` and `ack`. Expired rows of every number are deleted every 30 seconds. |
 
 Indexes `contact_state_phone_expires` on `(phone, expires_at)` and `contact_state_expires` on `(expires_at)`. The state is about a number across shops, before any one shop is known, so it has no `shop_id`: only `<db>_system` can reach it, `<db>_app` has no grant, and row-level security is forced with one `contact_state_system` policy. The shop ids in it are only those that wrote to the number.
+
+</details>
+
+<details>
+<summary><b>email_codes</b>: email sign-in codes (not a shop table)</summary>
+
+| Column | Type | Key / constraint | Meaning |
+| --- | --- | --- | --- |
+| `id` | `BIGSERIAL` | primary key | |
+| `email` | `TEXT` | not null | Where the code was sent, lowercase. |
+| `purpose` | `TEXT` | not null, `CHECK` in (`login`, `add`) | `login` signs in or makes a shop; `add` puts the email on the owner who asked. |
+| `member_id` | `BIGINT` | FK `shop_members`, cascade | For `add`, the owner who asked; only their session can use the code. Null for `login`. |
+| `code_hash` | `TEXT` | not null | SHA-256 of the email and the 6-digit code. The code itself is only in the email. |
+| `tries` | `INT` | not null, default `0` | Wrong codes typed for it. At 5 it stops working. |
+| `created_at` | `TIMESTAMPTZ` | not null, default `now()` | At most 3 codes per email in any hour. |
+| `expires_at` | `TIMESTAMPTZ` | not null | 10 minutes after it was made. |
+| `used_at` | `TIMESTAMPTZ` | nullable | Set when it is used, so it works once. Only an email's newest code works. |
+
+Indexes `email_codes_email` on `(email, created_at DESC)`, `email_codes_member` on `(member_id)` and `email_codes_created` on `(created_at)`. Rows older than a day are deleted when a new code is asked for. A code is asked for before anyone is signed in, so the table has no `shop_id`: only `<db>_system` can reach it, `<db>_app` has no grant, and row-level security is forced with one `email_codes_system` policy.
 
 </details>
 
@@ -741,8 +762,8 @@ Every shop lives in one shared database, so Postgres itself keeps them apart wit
   - `system_access` for the system role: every row, so cross-shop access is spelled out table by table.
 - **Per-call scope.** Each store call runs in a transaction that switches to the app role and sets `app.shop_id` for that transaction only, so a pooled connection never carries a shop into the next request.
 - **Cross-shop calls.** A few calls run as the system role: finding a member and their shop by WhatsApp number, finding which shops saved a number as a customer or distributor and wrote to it in the last 30 days (it returns only shop ids, row ids and whether the shop wrote in the last 72 hours; names are then read inside each shop), whether a number belongs to any member (a yes or no), a contact's which-shop state in `contact_state`, joining a shop with a helper code, listing shops (dashboard, summaries and suspended shops), creating a shop, the demo seed and reset, linking a phone, the reminder queue, starting trials for shops from before billing, and the super admin's table of shops and audit log.
-- **Not shop tables.** `admin_audit` has a `shop_id` but belongs to no shop, so it is left out of the shop policies: the app role has no grant on it, and the system role can only add and read lines. `contact_state` belongs to no shop either: the app role has no grant on it, and only the system role reads and writes it.
-- **Narrow grants.** The app role can read `shops` but update only `name`, `owner_name`, `lang`, `onboarded`, `paused` and the billing columns, never `is_demo`, `phone` or `id`, and it cannot create or delete shops. On `shop_members` it can only read and set `removed_at`, so it can remove a helper but never add a number, change a role or move a member; members are added as the system role.
+- **Not shop tables.** `admin_audit` has a `shop_id` but belongs to no shop, so it is left out of the shop policies: the app role has no grant on it, and the system role can only add and read lines. `contact_state` and `email_codes` belong to no shop either: the app role has no grant on them, and only the system role reads and writes them.
+- **Narrow grants.** The app role can read `shops` but update only `name`, `owner_name`, `lang`, `onboarded`, `paused` and the billing columns, never `is_demo`, `phone` or `id`, and it cannot create or delete shops. On `shop_members` it can only read and set `removed_at` and `email`, so it can remove a helper or save a verified email but never add a number, change a role or move a member; members are added as the system role.
 
 The policies are in [`internal/db/rls.sql`](internal/db/rls.sql), the roles in [`internal/db/roles.sql`](internal/db/roles.sql). Start-up leaves policies that are already right alone, so it takes no table locks once they are in place. It puts back a policy that was changed and drops any other permissive policy on a shop table, since an extra one could only let a shop see more. Restrictive policies are kept, because they can only narrow what is visible.
 
