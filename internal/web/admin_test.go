@@ -591,3 +591,30 @@ func TestLogoutEndsEverySessionAndSurvivesARestart(t *testing.T) {
 		t.Fatalf("a new login after the restart: %d", got.status)
 	}
 }
+
+func TestALogoutThatCannotBeSavedSaysSoAndStillEndsSessions(t *testing.T) {
+	r := newAdminRig(t, testPassword, true)
+	ctx := context.Background()
+	r.login()
+	session := r.cookie
+	var database string
+	if err := r.pool.QueryRow(ctx, `SELECT current_database()`).Scan(&database); err != nil {
+		t.Fatal(err)
+	}
+	_, system := db.Roles(database)
+	if _, err := r.pool.Exec(ctx, `REVOKE INSERT ON admin_audit FROM `+system); err != nil {
+		t.Fatal(err)
+	}
+	got := r.do("POST", "/api/admin/logout", "", nil)
+	if got.status != http.StatusInternalServerError || got.body["error"] != "logout_not_saved" ||
+		!strings.Contains(got.body["message"].(string), "may come back after a restart") {
+		t.Fatalf("logout with the audit log failing: %d %v", got.status, got.body)
+	}
+	if !strings.Contains(got.header.Get("X-Test-Cookie"), "Max-Age=0") {
+		t.Errorf("the cookie was not cleared: %q", got.header.Get("X-Test-Cookie"))
+	}
+	r.cookie = session
+	if got := r.do("GET", "/api/admin/session", "", nil); got.status != http.StatusUnauthorized {
+		t.Fatalf("the session still works after an unsaved logout: %d", got.status)
+	}
+}
