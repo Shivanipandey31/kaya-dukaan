@@ -125,3 +125,42 @@ func TestARemovedHelperCannotWriteWithAStaleLookup(t *testing.T) {
 		t.Fatalf("a removed helper wrote %+v (err %v)", entries, err)
 	}
 }
+
+func TestLastHelperHataoRemovesTheHelperNotTheEntry(t *testing.T) {
+	h := newHub(t)
+	h.openShop(ownerA, "Shree Ganesh Kirana")
+	h.addHelper(ownerA, helperA)
+	h.expect(helperA, "Ramesh ne 200 udhaar liya", "₹200")
+	h.expect(ownerA, "last helper hatao", "98xxxx12 को हटा दिया")
+	h.expect(ownerA, "Ramesh ka kitna baaki hai?", "₹200")
+}
+
+func TestEntriesSaidBeforeJoiningAreAskedForAgain(t *testing.T) {
+	h := newHub(t)
+	h.openShop(ownerA, "Shree Ganesh Kirana")
+	h.expect(helperA, "Ramesh ne 200 udhaar liya", "मैं काया हूँ")
+	h.expect(helperA, h.code(ownerA), "में हेल्पर हैं", "जुड़ने से पहले बोली 1 एंट्री नहीं लिखी गई, उन्हें फिर से बोलिए।")
+	h.expect(helperA, "Ramesh ne 200 udhaar liya", "₹200")
+}
+
+func TestTheDashboardsOffLineIsTheOwners(t *testing.T) {
+	h := newHub(t)
+	shopA := h.openShop(ownerA, "Shree Ganesh Kirana")
+	ctx := context.Background()
+	if err := h.st.MakeSuspended(ctx, shopA); err != nil {
+		t.Fatal(err)
+	}
+	shop, owner := h.whoIs(ownerA)
+	if _, _, err := h.ag.SuspendedReply(ctx, shop, agent.Input{Text: "Ramesh ne 200 udhaar liya", Source: "web"}); err != nil {
+		t.Fatal(err)
+	}
+	msgs, err := h.st.Messages(ctx, shopA, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range msgs[len(msgs)-2:] {
+		if m.Member == nil || m.Member.MemberID != owner.ID {
+			t.Fatalf("the dashboard's message %q is from %+v, want the owner", m.Text, m.Member)
+		}
+	}
+}
