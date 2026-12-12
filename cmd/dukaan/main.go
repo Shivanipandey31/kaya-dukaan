@@ -398,8 +398,8 @@ func newPusher(ctx context.Context, st *store.Store, log *slog.Logger) *push.Pus
 	return push.New(fcm, st, log)
 }
 
-// summaryByPush sends the summary as a notification when the owner is signed in on the app, so
-// WhatsApp does not say it again. False when it must go on WhatsApp.
+// summaryByPush also tells the owner's app that the summary is ready, when they are signed in there.
+// It reports whether a notification was queued; WhatsApp gets the summary either way.
 func summaryByPush(ctx context.Context, pusher *push.Pusher, shopID int64, reply *agent.Reply) bool {
 	if !pusher.Reaches(ctx, shopID) {
 		return false
@@ -413,8 +413,8 @@ func summaryByPush(ctx context.Context, pusher *push.Pusher, shopID int64, reply
 	return pusher.Notify(shopID, kind)
 }
 
-// dailySummaries speaks each shop's day at SUMMARY_TIME (IST): on the dashboard, and to the
-// owner's phone, as a notification when they use the app and on WhatsApp otherwise. Helpers never get it.
+// dailySummaries speaks each shop's day at SUMMARY_TIME (IST): on the dashboard, on WhatsApp to the
+// owner's phone, and as a notification on the owner's app. Helpers never get it.
 func dailySummaries(ctx context.Context, srv *web.Server, ag *agent.Agent, st *store.Store, pusher *push.Pusher, log *slog.Logger, at string) {
 	ist := time.FixedZone("IST", 19800)
 	done := map[int64]string{}
@@ -448,23 +448,26 @@ func dailySummaries(ctx context.Context, srv *web.Server, ag *agent.Agent, st *s
 				log.Warn("daily summary", "shop", shop.ID, "err", err)
 				continue
 			}
-			if summaryByPush(ctx, pusher, shop.ID, reply) {
-				continue
-			}
-			if srv.WA == nil || !srv.WA.Connected() || shop.Phone == "" || strings.HasPrefix(shop.Phone, "web-") {
-				continue
-			}
-			out := &wa.Outgoing{Text: reply.Text}
-			if srv.TTS != nil && voice.FFmpegAvailable() {
-				if mp3, err := srv.TTS.Speak(ctx, reply.Speak); err == nil {
-					if ogg, secs, err := voice.ToVoiceNote(ctx, mp3); err == nil {
-						out.Voice, out.Seconds = ogg, secs
-					}
-				}
-			}
-			if err := srv.WA.SendVoice(ctx, shop.Phone, out); err != nil {
-				log.Warn("daily summary send", "shop", shop.ID, "err", err)
+			sendSummary(ctx, srv, pusher, log, shop, reply)
+		}
+	}
+}
+
+// sendSummary sends a shop's summary to the owner on WhatsApp, as always, and to their app too.
+func sendSummary(ctx context.Context, srv *web.Server, pusher *push.Pusher, log *slog.Logger, shop store.Shop, reply *agent.Reply) {
+	summaryByPush(ctx, pusher, shop.ID, reply)
+	if srv.WA == nil || !srv.WA.Connected() || shop.Phone == "" || strings.HasPrefix(shop.Phone, "web-") {
+		return
+	}
+	out := &wa.Outgoing{Text: reply.Text}
+	if srv.TTS != nil && voice.FFmpegAvailable() {
+		if mp3, err := srv.TTS.Speak(ctx, reply.Speak); err == nil {
+			if ogg, secs, err := voice.ToVoiceNote(ctx, mp3); err == nil {
+				out.Voice, out.Seconds = ogg, secs
 			}
 		}
+	}
+	if err := srv.WA.SendVoice(ctx, shop.Phone, out); err != nil {
+		log.Warn("daily summary send", "shop", shop.ID, "err", err)
 	}
 }
