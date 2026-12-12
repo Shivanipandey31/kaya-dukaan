@@ -104,6 +104,7 @@ const kindChip = (kind) => `<span class="chip ${kind}">${esc(kind === "credit" ?
 function applyLang() {
   document.documentElement.lang = S.lang.slice(0, 2);
   document.querySelectorAll("[data-t]").forEach((el) => (el.textContent = t(el.dataset.t)));
+  $("#ideasBtn").setAttribute("aria-label", t("ideas"));
 }
 
 /* ---------- boot ---------- */
