@@ -27,6 +27,13 @@ data class ApiErrorBody(
 )
 
 @Serializable
+data class PushTokenRequest(
+    val token: String,
+    val platform: String = "android",
+    @SerialName("shop_id") val shopId: Long = 0,
+)
+
+@Serializable
 data class StartRequest(val phone: String, val lang: String)
 
 @Serializable
