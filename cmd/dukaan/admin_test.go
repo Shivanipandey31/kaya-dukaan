@@ -20,7 +20,9 @@ import (
 	"github.com/dhananjay6561/kaya-dukaan/internal/web"
 )
 
-func TestAFirstWhatsAppMessageShowsTheShopToTheAdmin(t *testing.T) {
+// TestAFirstWhatsAppVoiceNoteShowsTheShopToTheAdmin uses a voice note with no GROQ_API_KEY, which is
+// answered before the agent runs, so only the notify after the shop is created can show it.
+func TestAFirstWhatsAppVoiceNoteShowsTheShopToTheAdmin(t *testing.T) {
 	pool := dbtest.New(t)
 	st := store.New(pool)
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -65,8 +67,12 @@ func TestAFirstWhatsAppMessageShowsTheShopToTheAdmin(t *testing.T) {
 		t.Fatalf("first admin event %v", m)
 	}
 
-	if _, err := handleWhatsApp(ctx, srv, ag, st, "", wa.Incoming{Phone: "919811112222", Text: "namaste"}); err != nil {
+	out, err := handleWhatsApp(ctx, srv, ag, st, "", wa.Incoming{Phone: "919811112222", Audio: []byte("OggS fake voice note"), AudioMime: "audio/ogg"})
+	if err != nil {
 		t.Fatal(err)
+	}
+	if out == nil || !strings.Contains(out.Text, "GROQ_API_KEY") {
+		t.Fatalf("reply %+v, want the no-key answer given before the agent runs", out)
 	}
 	for {
 		select {
