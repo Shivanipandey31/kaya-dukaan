@@ -42,3 +42,12 @@ func (s *Store) MakeSuspended(ctx context.Context, shopID int64) error {
 	return s.updateShop(ctx, shopID, `UPDATE shops SET paid_until = now() - make_interval(secs => $2) WHERE id = $1`,
 		(s.Periods.Grace + time.Second).Seconds())
 }
+
+// WarnDue records a plan-ended warning and reports whether one was due: once per due period
+// (paid_until moved past the last warning) and then at most once a day.
+func (s *Store) WarnDue(ctx context.Context, shopID int64) (bool, error) {
+	tag, err := s.pool.Exec(ctx, `
+UPDATE shops SET due_warned_at = now()
+WHERE id = $1 AND (due_warned_at IS NULL OR due_warned_at < paid_until OR due_warned_at < now() - interval '1 day')`, shopID)
+	return tag.RowsAffected() == 1, err
+}
