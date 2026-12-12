@@ -165,6 +165,12 @@ Every shop lives in one shared Postgres database, and every row belongs to a sho
 
 ```mermaid
 erDiagram
+    shops ||--o{ shop_members : "owner and helpers"
+    shops ||--o| join_codes : "invites with"
+    shop_members |o--o{ shop_members : "added"
+    shop_members |o--o{ entries : wrote
+    shop_members |o--o{ actions : did
+    shop_members |o--o{ messages : "sent or was answered"
     shops ||--o{ customers : has
     shops ||--o{ entries : has
     shops ||--o{ audio : has
@@ -196,7 +202,7 @@ Amounts are whole rupees (`BIGINT`, no paise). Every `shop_id` is `NOT NULL` wit
 | `id` | `BIGSERIAL` | primary key | The shop. Every other table points here. |
 | `name` | `TEXT` | not null, default `''` | Shop name, saved as soon as setup hears it. |
 | `owner_name` | `TEXT` | not null, default `''` | What to call the owner ("Sharma ji"). Empty when skipped. |
-| `phone` | `TEXT` | `UNIQUE`, nullable | The owner's WhatsApp number. A shop made from the dashboard gets a `web-…` placeholder, which the daily WhatsApp summary skips. The seeded demo shop has none until `WHATSAPP_OWNER_PHONE` attaches a number. |
+| `phone` | `TEXT` | `UNIQUE`, nullable | A copy of the owner's number from `shop_members`, written in the same transaction, which the daily summary is sent to. Lookups by number go through `shop_members`. A shop made from the dashboard gets a `web-…` placeholder, which the daily WhatsApp summary skips. The seeded demo shop has none until `WHATSAPP_OWNER_PHONE` attaches a number. |
 | `lang` | `TEXT` | not null, default `'hi'` | Reply language code, like `hi` (Hindi and Hinglish), `en`, `kn` or `ta`. |
 | `onboarded` | `BOOLEAN` | not null, default `false` | Set once setup is done. |
 | `paused` | `BOOLEAN` | not null, default `false` | "Ruk jao" sets it, "Chalu karo" clears it. |
@@ -245,6 +251,7 @@ Index `customers_shop` on `(shop_id)`.
 | `source` | `TEXT` | not null, default `'web'` | Where it came from: `web` (dashboard voice), `typed` or `tap` (dashboard keyboard or a tapped example), `whatsapp`, or `seed` for demo data. |
 | `created_at` | `TIMESTAMPTZ` | not null, default `now()` | |
 | `undone_at` | `TIMESTAMPTZ` | nullable | Set by "galat hai, hata do". The row stays but no longer counts. |
+| `member_id` | `BIGINT` | FK `shop_members`, set null | Who said it: the owner (also for the dashboard) or a helper. Null for seed data and entries from before members. The dashboard gets it as `written_by`. |
 
 Index `entries_shop_customer` on `(shop_id, customer_id, created_at DESC)`.
 
@@ -359,12 +366,13 @@ Index `reminders_shop_created` on `(shop_id, created_at DESC)`.
 | --- | --- | --- | --- |
 | `id` | `BIGSERIAL` | primary key | |
 | `shop_id` | `BIGINT` | FK `shops`, cascade | Owning shop. |
-| `kind` | `TEXT` | not null | `entry`, `order`, `stock`, `reminder` or `customer`. |
+| `kind` | `TEXT` | not null | `entry`, `order`, `stock`, `reminder`, `customer` or `helper` (joined or removed). |
 | `summary` | `TEXT` | not null | One readable line, like "Order: 10 bori Aata → Gupta Traders". |
 | `ref_table` | `TEXT` | not null, default `''` | Table of the row this action made. |
 | `ref_id` | `BIGINT` | not null, default `0` | Id of that row (0 for `reminder`). Not a foreign key. |
 | `created_at` | `TIMESTAMPTZ` | not null, default `now()` | |
 | `undone_at` | `TIMESTAMPTZ` | nullable | Set when undone. Undo covers `entries`, `orders` and `stock_moves` within 10 minutes. |
+| `member_id` | `BIGINT` | FK `shop_members`, set null | Who did it. A helper's undo only reaches their own actions. Shown as `written_by`. |
 
 Index `actions_shop_id` on `(shop_id, id DESC)`.
 
@@ -385,6 +393,7 @@ Index `actions_shop_id` on `(shop_id, id DESC)`.
 | `source` | `TEXT` | not null, default `'web'` | `web`, `typed`, `tap` or `whatsapp` as for entries, or `scheduled` for the daily summary (the 9 pm job or **Play today's summary**). |
 | `meta` | `JSONB` | not null, default `'{}'` | Kaya's card, options and the understood intent, so short follow-ups ("aur cheeni?") can carry on. |
 | `created_at` | `TIMESTAMPTZ` | not null, default `now()` | |
+| `member_id` | `BIGINT` | FK `shop_members`, set null | Who sent it, or whom Kaya answered. `role` stays `owner` for anything from the shop's side; this column says which member. Follow-ups only carry on the same member's last turn. Shown as `member`. |
 
 Index `messages_shop` on `(shop_id, id DESC)`.
 
@@ -399,6 +408,43 @@ Index `messages_shop` on `(shop_id, id DESC)`.
 | `kind` | `TEXT` | not null | What Kaya asked: `onboard`, `ask_amount`, `ask_customer`, `choose_customer`, `choose_kind`, `create_customer`, `send_order` or `send_reminders`. |
 | `payload` | `JSONB` | not null | What is needed to finish once the owner answers. |
 | `created_at` | `TIMESTAMPTZ` | not null, default `now()` | Questions older than 15 minutes are ignored, except `onboard`, so setup survives a long pause. |
+| `member_id` | `BIGINT` | FK `shop_members`, set null | Whom Kaya asked. Only they can answer; a question asked of nobody in particular (null) is the owner's. Another member's new question replaces it. |
+
+`kind` can also be `choose_helper`, when the owner said "helper hatao" with more than one helper.
+
+</details>
+
+<details>
+<summary><b>shop_members</b>: the phones that talk to Kaya for a shop</summary>
+
+| Column | Type | Key / constraint | Meaning |
+| --- | --- | --- | --- |
+| `id` | `BIGSERIAL` | primary key | |
+| `shop_id` | `BIGINT` | FK `shops`, cascade | The shop. |
+| `phone` | `TEXT` | not null, unique among current members | The WhatsApp number. A number belongs to one shop at a time. |
+| `role` | `TEXT` | not null, `CHECK` in (`owner`, `helper`) | One current owner per shop. |
+| `added_by` | `BIGINT` | FK `shop_members`, set null | The owner who made the helper's code. Null for owners. |
+| `created_at` | `TIMESTAMPTZ` | not null, default `now()` | |
+| `removed_at` | `TIMESTAMPTZ` | nullable | Set when the owner removes a helper. The row stays so the helper's entries still say who wrote them, and the number is free: its next message starts a shop of its own. |
+
+Unique indexes `shop_members_phone` on `(phone)` and `shop_members_one_owner` on `(shop_id) WHERE role = 'owner'`, both only over rows with no `removed_at`. Index `shop_members_shop` on `(shop_id)`.
+
+Every new shop gets its owner row in the same transaction. On start, a shop with a `phone` and no owner row (one from before members) gets one, unless the number already belongs to another shop's member; running it again changes nothing.
+
+</details>
+
+<details>
+<summary><b>join_codes</b>: the one live helper code per shop</summary>
+
+| Column | Type | Key / constraint | Meaning |
+| --- | --- | --- | --- |
+| `shop_id` | `BIGINT` | primary key, FK `shops`, cascade | One live code per shop. A new "helper add karo" replaces it. |
+| `code_hash` | `TEXT` | not null, `UNIQUE` | SHA-256 of the 6-digit code. The code itself is only in Kaya's reply to the owner. |
+| `created_by` | `BIGINT` | FK `shop_members`, set null | The owner who asked for it. |
+| `expires_at` | `TIMESTAMPTZ` | not null | 10 minutes after it was made. |
+| `created_at` | `TIMESTAMPTZ` | not null, default `now()` | |
+
+A code is deleted when a helper uses it, so it works once.
 
 </details>
 
@@ -406,8 +452,9 @@ Index `messages_shop` on `(shop_id, id DESC)`.
 
 - `shops.id` is the only shop key. Every other table except `pending` has its own `BIGSERIAL` id plus a `shop_id` foreign key with `ON DELETE CASCADE`.
 - Ids are global, not per shop, so every query filters by `shop_id`, and a link to another row (a customer, a product, a voice note) is only written when that row belongs to the same shop. This is done in the store, see [`internal/store/store.go`](internal/store/store.go).
-- `pending` uses `shop_id` as its primary key, so a shop has at most one open question.
-- Postgres enforces it too: `shops` and every table with a `shop_id` have row-level security forced on, with a `shop_isolation` policy for `<db>_app` (only rows whose `shop_id`, or `shops.id`, equals the transaction's `app.shop_id`) and a `system_access` policy for `<db>_system` (every row). See [Keeping shops apart](#-keeping-shops-apart).
+- `pending` uses `shop_id` as its primary key, so a shop has at most one open question, and `join_codes` does the same for helper codes.
+- A member, a code and every `member_id` link are checked to be in the same shop on write, like customers and voice notes.
+- Postgres enforces it too: `shops` and every table with a `shop_id` (including `shop_members` and `join_codes`) have row-level security forced on, with a `shop_isolation` policy for `<db>_app` (only rows whose `shop_id`, or `shops.id`, equals the transaction's `app.shop_id`) and a `system_access` policy for `<db>_system` (every row). See [Keeping shops apart](#-keeping-shops-apart).
 
 Known follow-ups:
 
@@ -494,8 +541,8 @@ Every shop lives in one shared database, so Postgres itself keeps them apart wit
   - `shop_isolation` for the app role: a row is visible and writable only when its `shop_id` (for `shops`, its `id`) equals the `app.shop_id` setting. With no shop set nothing is visible, and a write with another shop's id is refused.
   - `system_access` for the system role: every row, so cross-shop access is spelled out table by table.
 - **Per-call scope.** Each store call runs in a transaction that switches to the app role and sets `app.shop_id` for that transaction only, so a pooled connection never carries a shop into the next request.
-- **Cross-shop calls.** A few calls run as the system role: finding a shop by WhatsApp number, listing shops (dashboard, summaries and suspended shops), creating a shop, the demo seed and reset, linking a phone, the reminder queue, and starting trials for shops from before billing.
-- **Narrow grants.** The app role can read `shops` but update only `name`, `owner_name`, `lang`, `onboarded`, `paused` and the billing columns, never `is_demo`, `phone` or `id`, and it cannot create or delete shops.
+- **Cross-shop calls.** A few calls run as the system role: finding a member and their shop by WhatsApp number, joining a shop with a helper code, listing shops (dashboard, summaries and suspended shops), creating a shop, the demo seed and reset, linking a phone, the reminder queue, and starting trials for shops from before billing.
+- **Narrow grants.** The app role can read `shops` but update only `name`, `owner_name`, `lang`, `onboarded`, `paused` and the billing columns, never `is_demo`, `phone` or `id`, and it cannot create or delete shops. On `shop_members` it can only read and set `removed_at`, so it can remove a helper but never add a number, change a role or move a member; members are added as the system role.
 
 The policies are in [`internal/db/rls.sql`](internal/db/rls.sql), the roles in [`internal/db/roles.sql`](internal/db/roles.sql). Start-up leaves policies that are already right alone, so it takes no table locks once they are in place. It puts back a policy that was changed and drops any other permissive policy on a shop table, since an extra one could only let a shop see more. Restrictive policies are kept, because they can only narrow what is visible.
 
