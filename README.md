@@ -290,7 +290,7 @@ There is no balance column. A balance is credits minus payments over the custome
 | `items` | `TEXT` | not null, default `''` | What was bought, as said ("aata 10 kilo, tel"). |
 | `transcript` | `TEXT` | not null, default `''` | Exactly what was heard, kept for disputes. |
 | `audio_id` | `BIGINT` | FK `audio`, set null | The original voice note, when there was one. |
-| `source` | `TEXT` | not null, default `'web'` | `web`, `whatsapp`, or `seed` for demo data. |
+| `source` | `TEXT` | not null, default `'web'` | Where it came from: `web` (dashboard voice), `typed` or `tap` (dashboard keyboard or a tapped example), `whatsapp`, or `seed` for demo data. |
 | `created_at` | `TIMESTAMPTZ` | not null, default `now()` | |
 | `undone_at` | `TIMESTAMPTZ` | nullable | Set by "galat hai, hata do". The row stays but no longer counts. |
 
@@ -416,7 +416,7 @@ Index `entries_shop_customer` on `(shop_id, customer_id, created_at DESC)`.
 | `speak` | `TEXT` | not null, default `''` | What Kaya spoke aloud. |
 | `lang` | `TEXT` | not null, default `'hi'` | Language of the line. |
 | `audio_id` | `BIGINT` | FK `audio`, set null | The owner's voice note. |
-| `source` | `TEXT` | not null, default `'web'` | `web`, `whatsapp`, or `scheduled` for the daily summary. |
+| `source` | `TEXT` | not null, default `'web'` | `web`, `typed`, `tap` or `whatsapp` as for entries, or `scheduled` for the daily summary (the 9 pm job or **Play today's summary**). |
 | `meta` | `JSONB` | not null, default `{}` | Kaya's card, options and the understood intent, so short follow-ups ("aur cheeni?") can carry on. |
 | `created_at` | `TIMESTAMPTZ` | not null, default `now()` | |
 
