@@ -305,7 +305,7 @@ func (s *Server) voice(w http.ResponseWriter, r *http.Request) {
 }
 
 // offLine answers a suspended shop with the off line, before any speech to text, and reports
-// whether the request was answered.
+// whether the request was answered. An empty lang means the shop's own.
 func (s *Server) offLine(ctx context.Context, w http.ResponseWriter, id int64, lang string) bool {
 	shop, err := s.Store.Shop(ctx, id)
 	if err != nil {
@@ -315,6 +315,9 @@ func (s *Server) offLine(ctx context.Context, w http.ResponseWriter, id int64, l
 	if shop == nil {
 		fail(w, http.StatusNotFound, "no_shop", "shop not found")
 		return true
+	}
+	if lang == "" {
+		lang = shop.Lang
 	}
 	reply, err := s.Agent.SuspendedReply(ctx, shop, lang, "web")
 	if err != nil {
@@ -400,11 +403,10 @@ func (s *Server) summary(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	reply, err := s.Agent.DailySummary(r.Context(), id, "scheduled")
-	if errors.Is(err, agent.ErrSuspended) {
-		fail(w, http.StatusForbidden, "suspended", err.Error())
+	if s.offLine(r.Context(), w, id, "") {
 		return
 	}
+	reply, err := s.Agent.DailySummary(r.Context(), id, "scheduled")
 	if err != nil {
 		fail(w, http.StatusInternalServerError, "agent", err.Error())
 		return
