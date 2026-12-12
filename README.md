@@ -269,7 +269,7 @@ Amounts are whole rupees (`BIGINT`, no paise). Every `shop_id` is `NOT NULL` wit
 | `id` | `BIGSERIAL` | primary key | |
 | `shop_id` | `BIGINT` | FK `shops`, cascade | Owning shop. |
 | `name` | `TEXT` | not null | Full name, like "Ramesh Yadav". |
-| `aliases` | `TEXT[]` | not null, default `{}` | What the owner calls them ("ramesh bhaiya", "yadav ji"), used for fuzzy name matching. |
+| `aliases` | `TEXT[]` | not null, default `'{}'` | What the owner calls them ("ramesh bhaiya", "yadav ji"), used for fuzzy name matching. |
 | `phone` | `TEXT` | nullable | Where payment reminders go. |
 | `created_at` | `TIMESTAMPTZ` | not null, default `now()` | |
 
@@ -331,7 +331,7 @@ Index `entries_shop_customer` on `(shop_id, customer_id, created_at DESC)`.
 | `id` | `BIGSERIAL` | primary key | |
 | `shop_id` | `BIGINT` | FK `shops`, cascade | Owning shop. |
 | `name` | `TEXT` | not null | Like "Aata". |
-| `aliases` | `TEXT[]` | not null, default `{}` | Other spoken names, for matching. |
+| `aliases` | `TEXT[]` | not null, default `'{}'` | Other spoken names, for matching. |
 | `unit` | `TEXT` | not null, default `''` | Like "bori" or "kilo". |
 | `stock` | `INT` | not null, default `0` | Units on hand. Kept at zero or above. |
 | `reorder_level` | `INT` | not null, default `0` | At or below this, the item is running low. |
@@ -417,7 +417,7 @@ Index `entries_shop_customer` on `(shop_id, customer_id, created_at DESC)`.
 | `lang` | `TEXT` | not null, default `'hi'` | Language of the line. Can be `''` on an owner's line, for example one from WhatsApp. |
 | `audio_id` | `BIGINT` | FK `audio`, set null | The owner's voice note. |
 | `source` | `TEXT` | not null, default `'web'` | `web`, `typed`, `tap` or `whatsapp` as for entries, or `scheduled` for the daily summary (the 9 pm job or **Play today's summary**). |
-| `meta` | `JSONB` | not null, default `{}` | Kaya's card, options and the understood intent, so short follow-ups ("aur cheeni?") can carry on. |
+| `meta` | `JSONB` | not null, default `'{}'` | Kaya's card, options and the understood intent, so short follow-ups ("aur cheeni?") can carry on. |
 | `created_at` | `TIMESTAMPTZ` | not null, default `now()` | |
 
 Index `messages_shop` on `(shop_id, id DESC)`.
