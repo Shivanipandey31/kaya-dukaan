@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.OffsetDateTime
 
 enum class LoginError { BadPhone, TooMany, WhatsAppOff, Expired, NoSession, Network, Server }
@@ -80,6 +82,10 @@ class LoginFlow(
     val effects = _effects.receiveAsFlow()
 
     private var waitJob: Job? = null
+
+    // One status call at a time: the server hands out the session only once, so two answers in
+    // flight could let the one without it win.
+    private val polling = Mutex()
 
     fun onPhoneChange(text: String) {
         _state.update { s -> if (s is LoginState.EnterPhone) s.copy(phone = Phone.clean(text), error = null) else s }
@@ -186,7 +192,9 @@ class LoginFlow(
     }
 
     /** Asks the server once. True when the wait is over (verified or expired). */
-    private suspend fun poll(token: String): Boolean {
+    private suspend fun poll(token: String): Boolean = polling.withLock {
+        val before = _state.value as? LoginState.Waiting ?: return true
+        if (before.start.token != token) return true
         val r = auth.status(token)
         val current = _state.value as? LoginState.Waiting ?: return true
         if (current.start.token != token) return true
