@@ -233,14 +233,25 @@ All optional. See [.env.example](.env.example).
 
 ## 🔒 Keeping shops apart
 
-Every shop lives in one shared database, so Postgres itself keeps them apart with row-level security, on top of the `shop_id` filter in every store query:
+Every shop lives in one shared database, so Postgres itself keeps them apart with row-level security, on top of the `shop_id` filter in every store query.
 
-- `shops` and every table with a `shop_id` have row-level security turned on and forced, with one policy, `shop_isolation`, for the role `kaya_app`: a row is visible and writable only when its `shop_id` (for `shops`, its `id`) equals the `app.shop_id` setting. With no shop set nothing is visible, and a write with another shop's id is refused.
-- Each store call runs in a transaction that switches to `kaya_app` and sets `app.shop_id` for that transaction only, so a pooled connection never carries a shop into the next request.
-- A few calls work across shops and run as `kaya_system`, which bypasses the policies: finding a shop by WhatsApp number, listing shops (summaries and suspended shops), creating a shop, the demo seed and reset, linking a phone, the reminder queue, and starting trials for shops from before billing.
-- Both roles are created on start (`NOLOGIN`) and the database user is made a member. The policies are in [`internal/db/rls.sql`](internal/db/rls.sql).
+- **Two roles per database.** On start the app creates `<database>_app` and `<database>_system` (for the Docker setup, `dukaan_app` and `dukaan_system`), both `NOLOGIN` with no `BYPASSRLS`, and makes the database user a member of both without inheriting them. They are named after the database, so two installs on one server never share them, and connecting to the database is revoked from `PUBLIC`.
+- **Two policies per table.** `shops` and every table with a `shop_id` have row-level security turned on and forced, with:
+  - `shop_isolation` for the app role: a row is visible and writable only when its `shop_id` (for `shops`, its `id`) equals the `app.shop_id` setting. With no shop set nothing is visible, and a write with another shop's id is refused.
+  - `system_access` for the system role: every row, so cross-shop access is spelled out table by table.
+- **Per-call scope.** Each store call runs in a transaction that switches to the app role and sets `app.shop_id` for that transaction only, so a pooled connection never carries a shop into the next request.
+- **Cross-shop calls.** A few calls run as the system role: finding a shop by WhatsApp number, listing shops (dashboard, summaries and suspended shops), creating a shop, the demo seed and reset, linking a phone, the reminder queue, and starting trials for shops from before billing.
+- **Narrow grants.** The app role can read `shops` but update only `name`, `owner_name`, `lang`, `onboarded`, `paused` and the billing columns, never `is_demo`, `phone` or `id`, and it cannot create or delete shops.
 
-The Docker setup connects as a superuser, which is all this needs. With a non-superuser database user, a superuser has to create the roles once: `CREATE ROLE kaya_app NOLOGIN; CREATE ROLE kaya_system NOLOGIN BYPASSRLS; GRANT kaya_app, kaya_system TO <user>;`. Without them the app stops at start and says so, instead of running without the policies.
+The policies are in [`internal/db/rls.sql`](internal/db/rls.sql), the roles in [`internal/db/roles.sql`](internal/db/roles.sql). Start-up leaves policies that are already right alone, so it takes no table locks once they are in place.
+
+The Docker setup connects as a superuser, which is all this needs. A database user with `CREATEROLE` (as on most managed Postgres) also sets itself up. Any other user needs a superuser to run, once: `CREATE ROLE <db>_app NOLOGIN; CREATE ROLE <db>_system NOLOGIN; GRANT <db>_app, <db>_system TO <user> WITH INHERIT FALSE;`. Without that the app stops at start and says so, instead of running without the policies. Postgres 16 is what CI and Docker use. On 15 the user must be `NOINHERIT` for the same effect.
+
+### What this does not cover
+
+- **Who is asking.** There is no login yet. The web API takes the shop id from the URL and `GET /api/shops` lists every shop, so anyone who can reach the dashboard can open any shop. Row-level security only stops a query that forgets its shop filter from reading or writing another shop.
+- **SQL injection.** The app's login can leave the app role with `RESET ROLE`, so row-level security is no defence against injected SQL. Every query is parameterised.
+- **Links between shops.** A row can still point at another shop's customer or product by id. The store checks this on every write, and composite foreign keys will make Postgres check it too (a separate change).
 
 ## 🗂️ Project layout
 
@@ -278,8 +289,8 @@ Lint and vulnerability checks, as CI runs them:
 gofmt -l . && go vet ./... && golangci-lint run && govulncheck ./...
 ```
 
-- `internal/store` (with `KD_TEST_DB`): row-level security on every table: a shop sees and changes only its own rows, no shop sees nothing, writes with another shop's id are refused, `kaya_system` sees every shop, and pooled connections never keep a shop.
-- `internal/db` (with `KD_TEST_DB`): migrate twice, on a database from before row-level security, and as a plain database owner.
+- `internal/store` (with `KD_TEST_DB`): row-level security on every table: a shop sees and changes only its own rows, no shop sees nothing, writes with another shop's id are refused, a shop cannot change its own `is_demo` or `phone`, the system role sees every shop, pooled connections never keep a shop, and only `scope.go` touches the pool.
+- `internal/db` (with `KD_TEST_DB`): migrate twice (without remaking policies), on a database from before row-level security, as a `CREATEROLE` owner, without the roles, and two databases on one server that cannot reach each other.
 - `internal/billing`: trial, due and suspended status at fake times, and reading `30d` / `10m` periods.
 - `internal/agent` (with `KD_TEST_DB`): the agent end to end, including due warnings once a day, a suspended shop writing nothing, paying to come back, and the demo shop never being billed.
 - `internal/nlu`: the built-in parser on real shop phrases, spoken numbers in Hindi and English, Devanagari.
