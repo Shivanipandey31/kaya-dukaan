@@ -145,8 +145,10 @@ ON CONFLICT (shop_id) DO UPDATE SET code_hash = EXCLUDED.code_hash, created_by =
 	return "", errors.New("could not make a unique join code")
 }
 
-// Join adds phone to the shop whose live code this is, as a helper, and uses the code up. A number
-// that already belongs to a shop gets ErrPhoneTaken and the code stays live for the right phone.
+// Join adds phone to the shop whose live code this is, as a helper, and uses the code up. A shop the
+// number only started (setup not done, nothing written, as when a helper says hello first) is
+// deleted so the number can join. A number that belongs to a real shop gets ErrPhoneTaken and the
+// code stays live for the right phone.
 func (s *Store) Join(ctx context.Context, phone, code string) (*Shop, *Member, error) {
 	var shop *Shop
 	var m *Member
@@ -162,6 +164,12 @@ func (s *Store) Join(ctx context.Context, phone, code string) (*Shop, *Member, e
 			return err
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM join_codes WHERE shop_id = $1`, shopID); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `
+DELETE FROM shops s USING shop_members m
+WHERE m.phone = $1 AND m.role = 'owner' AND m.removed_at IS NULL AND s.id = m.shop_id AND s.id <> $2
+  AND NOT s.onboarded AND NOT s.is_demo AND NOT EXISTS (SELECT 1 FROM entries e WHERE e.shop_id = s.id)`, phone, shopID); err != nil {
 			return err
 		}
 		m, err = scanMember(tx.QueryRow(ctx, `INSERT INTO shop_members (shop_id, phone, role, added_by) VALUES ($1, $2, 'helper', $3) RETURNING `+memberCols,

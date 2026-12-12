@@ -330,6 +330,8 @@ var (
 	maskedRe = regexp.MustCompile(`(?i)(\d{2,})\s*[x*]{2,}\s*(\d{2,})`)
 	phoneRe  = regexp.MustCompile(`\+?\d[\d\s-]{8,}\d`)
 	codeRe   = regexp.MustCompile(`(?i)^\s*(?:code|kod|कोड)?\s*[:#-]?\s*(\d{3})[\s-]?(\d{3})\s*[.!]?\s*$`)
+	codeWord = regexp.MustCompile(`(?i)\b(code|kod)\b`)
+	digitRun = regexp.MustCompile(`\d+`)
 )
 
 // HelperRef is the helper's number in a message: "98xxxx12" as Kaya shows it, or a full number's
@@ -351,10 +353,18 @@ func HelperRef(text string) string {
 	return ""
 }
 
-// JoinCode is the 6-digit helper code when that is all a message says ("482913", "code 482 913").
+// JoinCode is the 6-digit helper code when that is all a message says ("482913", "code 482 913"),
+// or when a short message names a code and has no other number ("mera code 482913 hai", or Kaya's
+// own message forwarded).
 func JoinCode(text string) string {
-	if m := codeRe.FindStringSubmatch(Translit(text)); m != nil {
+	t := Translit(text)
+	if m := codeRe.FindStringSubmatch(t); m != nil {
 		return m[1] + m[2]
+	}
+	if len([]rune(t)) <= 200 && codeWord.MatchString(t) {
+		if runs := digitRun.FindAllString(t, -1); len(runs) == 1 && len(runs[0]) == 6 {
+			return runs[0]
+		}
 	}
 	return ""
 }
