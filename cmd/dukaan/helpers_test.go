@@ -363,8 +363,9 @@ func TestASuspendedShopsHelperGetsTheOffLine(t *testing.T) {
 	if got := h.send(helperA, "Ramesh ne 200 udhaar liya"); got != "" {
 		t.Fatalf("the off line went out again at once: %q", got)
 	}
+	h.expect(ownerA, "Ramesh ne 200 udhaar liya", "सर्विस अभी बंद है")
 	if got := h.send(ownerA, "Ramesh ne 200 udhaar liya"); got != "" {
-		t.Fatalf("the owner got a second off line right after the helper's: %q", got)
+		t.Fatalf("the owner's off line went out again at once: %q", got)
 	}
 	if entries, err := h.st.Entries(context.Background(), shopA, 5); err != nil || len(entries) != 0 {
 		t.Fatalf("a suspended shop's helper wrote %+v (err %v)", entries, err)
