@@ -242,6 +242,200 @@ erDiagram
     }
 ```
 
+Amounts are whole rupees (`BIGINT`, no paise). Every `shop_id` is `NOT NULL` with `ON DELETE CASCADE`, so deleting a shop deletes everything it owns. Open a table to see its columns.
+
+<details>
+<summary><b>shops</b>: one row per shop</summary>
+
+| Column | Type | Key / constraint | Meaning |
+| --- | --- | --- | --- |
+| `id` | `BIGSERIAL` | primary key | The shop. Every other table points here. |
+| `name` | `TEXT` | not null, default `''` | Shop name, saved as soon as setup hears it. |
+| `owner_name` | `TEXT` | not null, default `''` | What to call the owner ("Sharma ji"). Empty when skipped. |
+| `phone` | `TEXT` | `UNIQUE`, nullable | The owner's WhatsApp number. Null for a shop used only from the dashboard. |
+| `lang` | `TEXT` | not null, default `'hi'` | Reply language code, like `hi` (Hindi and Hinglish) or `en`. |
+| `onboarded` | `BOOLEAN` | not null, default `false` | Set once setup is done. |
+| `paused` | `BOOLEAN` | not null, default `false` | "Ruk jao" sets it, "Chalu karo" clears it. |
+| `is_demo` | `BOOLEAN` | not null, default `false` | The seeded demo shop. A demo reset deletes and reseeds it. |
+| `created_at` | `TIMESTAMPTZ` | not null, default `now()` | |
+
+</details>
+
+<details>
+<summary><b>customers</b>: one khata per customer</summary>
+
+| Column | Type | Key / constraint | Meaning |
+| --- | --- | --- | --- |
+| `id` | `BIGSERIAL` | primary key | |
+| `shop_id` | `BIGINT` | FK `shops`, cascade | Owning shop. |
+| `name` | `TEXT` | not null | Full name, like "Ramesh Yadav". |
+| `aliases` | `TEXT[]` | not null, default `{}` | What the owner calls them ("ramesh bhaiya", "yadav ji"), used for fuzzy name matching. |
+| `phone` | `TEXT` | nullable | Where payment reminders go. |
+| `created_at` | `TIMESTAMPTZ` | not null, default `now()` | |
+
+There is no balance column. A balance is credits minus payments over the customer's entries that are not undone.
+
+</details>
+
+<details>
+<summary><b>entries</b>: the khata itself, one credit or payment per row</summary>
+
+| Column | Type | Key / constraint | Meaning |
+| --- | --- | --- | --- |
+| `id` | `BIGSERIAL` | primary key | |
+| `shop_id` | `BIGINT` | FK `shops`, cascade | Owning shop. |
+| `customer_id` | `BIGINT` | FK `customers`, cascade | Whose khata. |
+| `kind` | `TEXT` | not null, `CHECK` in (`credit`, `payment`) | Udhaar given, or money received. |
+| `amount` | `BIGINT` | not null, `CHECK (amount > 0)` | Whole rupees. The sign comes from `kind`. |
+| `items` | `TEXT` | not null, default `''` | What was bought, as said ("aata 10 kilo, tel"). |
+| `transcript` | `TEXT` | not null, default `''` | Exactly what was heard, kept for disputes. |
+| `audio_id` | `BIGINT` | FK `audio`, set null | The original voice note, when there was one. |
+| `source` | `TEXT` | not null, default `'web'` | `web`, `whatsapp`, or `seed` for demo data. |
+| `created_at` | `TIMESTAMPTZ` | not null, default `now()` | |
+| `undone_at` | `TIMESTAMPTZ` | nullable | Set by "galat hai, hata do". The row stays but no longer counts. |
+
+Index `entries_shop_customer` on `(shop_id, customer_id, created_at DESC)`.
+
+</details>
+
+<details>
+<summary><b>audio</b>: raw voice notes</summary>
+
+| Column | Type | Key / constraint | Meaning |
+| --- | --- | --- | --- |
+| `id` | `BIGSERIAL` | primary key | |
+| `shop_id` | `BIGINT` | FK `shops`, cascade | Owning shop. |
+| `mime` | `TEXT` | not null | Audio format of the recording. |
+| `data` | `BYTEA` | not null | The recording, played back from the ledger and the chat. |
+| `created_at` | `TIMESTAMPTZ` | not null, default `now()` | |
+
+</details>
+
+<details>
+<summary><b>distributors</b>: who the shop restocks from</summary>
+
+| Column | Type | Key / constraint | Meaning |
+| --- | --- | --- | --- |
+| `id` | `BIGSERIAL` | primary key | |
+| `shop_id` | `BIGINT` | FK `shops`, cascade | Owning shop. |
+| `name` | `TEXT` | not null | Like "Gupta Traders". |
+| `phone` | `TEXT` | nullable | Where confirmed orders go on WhatsApp. |
+
+</details>
+
+<details>
+<summary><b>products</b>: stock on the shelf</summary>
+
+| Column | Type | Key / constraint | Meaning |
+| --- | --- | --- | --- |
+| `id` | `BIGSERIAL` | primary key | |
+| `shop_id` | `BIGINT` | FK `shops`, cascade | Owning shop. |
+| `name` | `TEXT` | not null | Like "Aata". |
+| `aliases` | `TEXT[]` | not null, default `{}` | Other spoken names, for matching. |
+| `unit` | `TEXT` | not null, default `''` | Like "bori" or "kilo". |
+| `stock` | `INT` | not null, default `0` | Units on hand. Kept at zero or above. |
+| `reorder_level` | `INT` | not null, default `0` | At or below this, the item is running low. |
+| `reorder_qty` | `INT` | not null, default `0` | The usual order size. |
+| `distributor_id` | `BIGINT` | FK `distributors`, set null | Who supplies it. |
+
+</details>
+
+<details>
+<summary><b>orders</b>: restock orders to distributors</summary>
+
+| Column | Type | Key / constraint | Meaning |
+| --- | --- | --- | --- |
+| `id` | `BIGSERIAL` | primary key | |
+| `shop_id` | `BIGINT` | FK `shops`, cascade | Owning shop. |
+| `distributor_id` | `BIGINT` | not null, FK `distributors`, cascade | Who the order goes to. |
+| `product_id` | `BIGINT` | FK `products`, set null | What was ordered. |
+| `qty` | `INT` | not null | How many. |
+| `unit` | `TEXT` | not null, default `''` | In what unit. |
+| `message` | `TEXT` | not null | The order text for the distributor. |
+| `status` | `TEXT` | not null, default `'confirmed'` | `confirmed` after the owner's "haan", `sent` once it went out on WhatsApp. |
+| `created_at` | `TIMESTAMPTZ` | not null, default `now()` | |
+| `undone_at` | `TIMESTAMPTZ` | nullable | Set by undo. The dashboard then shows the order as cancelled. |
+
+</details>
+
+<details>
+<summary><b>stock_moves</b>: every change to a product's stock</summary>
+
+| Column | Type | Key / constraint | Meaning |
+| --- | --- | --- | --- |
+| `id` | `BIGSERIAL` | primary key | |
+| `shop_id` | `BIGINT` | FK `shops`, cascade | Owning shop. |
+| `product_id` | `BIGINT` | FK `products`, cascade | Which product. |
+| `delta` | `INT` | not null | Units added (positive) or taken out (negative). |
+| `transcript` | `TEXT` | not null, default `''` | What was said. |
+| `created_at` | `TIMESTAMPTZ` | not null, default `now()` | |
+| `undone_at` | `TIMESTAMPTZ` | nullable | Set by undo, which also reverses the stock change. |
+
+</details>
+
+<details>
+<summary><b>reminders</b>: payment reminders to customers</summary>
+
+| Column | Type | Key / constraint | Meaning |
+| --- | --- | --- | --- |
+| `id` | `BIGSERIAL` | primary key | |
+| `shop_id` | `BIGINT` | FK `shops`, cascade | Owning shop. |
+| `customer_id` | `BIGINT` | FK `customers`, cascade | Who is reminded. |
+| `amount` | `BIGINT` | not null | The balance due when the reminder was made, in rupees. |
+| `message` | `TEXT` | not null | The reminder text. |
+| `status` | `TEXT` | not null, default `'approved'` | `approved` (owner said yes, waiting for WhatsApp), `sent`, or `no_phone`. |
+| `created_at` | `TIMESTAMPTZ` | not null, default `now()` | |
+
+</details>
+
+<details>
+<summary><b>actions</b>: the log behind "status batao" and undo</summary>
+
+| Column | Type | Key / constraint | Meaning |
+| --- | --- | --- | --- |
+| `id` | `BIGSERIAL` | primary key | |
+| `shop_id` | `BIGINT` | FK `shops`, cascade | Owning shop. |
+| `kind` | `TEXT` | not null | `entry`, `order`, `stock`, `reminder` or `customer`. |
+| `summary` | `TEXT` | not null | One readable line, like "Order: 10 bori Aata → Gupta Traders". |
+| `ref_table` | `TEXT` | not null, default `''` | Table of the row this action made. |
+| `ref_id` | `BIGINT` | not null, default `0` | Id of that row. Not a foreign key. |
+| `created_at` | `TIMESTAMPTZ` | not null, default `now()` | |
+| `undone_at` | `TIMESTAMPTZ` | nullable | Set when undone. Undo covers `entries`, `orders` and `stock_moves` within 10 minutes. |
+
+</details>
+
+<details>
+<summary><b>messages</b>: the conversation, both sides</summary>
+
+| Column | Type | Key / constraint | Meaning |
+| --- | --- | --- | --- |
+| `id` | `BIGSERIAL` | primary key | |
+| `shop_id` | `BIGINT` | FK `shops`, cascade | Owning shop. |
+| `role` | `TEXT` | not null, `CHECK` in (`owner`, `kaya`) | Who said it. |
+| `text` | `TEXT` | not null | What was shown. |
+| `speak` | `TEXT` | not null, default `''` | What Kaya spoke aloud. |
+| `lang` | `TEXT` | not null, default `'hi'` | Language of the line. |
+| `audio_id` | `BIGINT` | FK `audio`, set null | The owner's voice note. |
+| `source` | `TEXT` | not null, default `'web'` | `web`, `whatsapp`, or `scheduled` for the daily summary. |
+| `meta` | `JSONB` | not null, default `{}` | Kaya's card, options and the understood intent, so short follow-ups ("aur cheeni?") can carry on. |
+| `created_at` | `TIMESTAMPTZ` | not null, default `now()` | |
+
+Index `messages_shop` on `(shop_id, id DESC)`.
+
+</details>
+
+<details>
+<summary><b>pending</b>: the one question Kaya is waiting on</summary>
+
+| Column | Type | Key / constraint | Meaning |
+| --- | --- | --- | --- |
+| `shop_id` | `BIGINT` | primary key, FK `shops`, cascade | One open question per shop. A new question replaces the old one. |
+| `kind` | `TEXT` | not null | What Kaya asked: `onboard`, `ask_amount`, `ask_customer`, `choose_customer`, `choose_kind`, `create_customer`, `send_order` or `send_reminders`. |
+| `payload` | `JSONB` | not null | What is needed to finish once the owner answers. |
+| `created_at` | `TIMESTAMPTZ` | not null, default `now()` | Questions older than 15 minutes are ignored, except `onboard`, so setup survives a long pause. |
+
+</details>
+
 ## 🔑 Works with no keys, gets better with keys
 
 Each layer has a working default and an upgrade. The strip at the top of the dashboard shows which one is in use.
