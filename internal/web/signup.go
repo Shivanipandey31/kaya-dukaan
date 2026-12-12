@@ -1,6 +1,7 @@
 package web
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -8,6 +9,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/skip2/go-qrcode"
 
 	"github.com/dhananjay6561/kaya-dukaan/internal/agent"
 )
@@ -94,15 +97,21 @@ func (s *Server) signupStart(w http.ResponseWriter, r *http.Request) {
 	}
 	kaya := s.WA.Status().Phone
 	text := "KAYA " + st.Code
-	writeJSON(w, http.StatusOK, map[string]any{
+	link := "https://wa.me/" + kaya + "?text=" + strings.ReplaceAll(url.QueryEscape(text), "+", "%20")
+	out := map[string]any{
 		"token":       st.Token,
 		"code":        st.Code,
 		"phone":       st.Phone,
 		"expires_at":  st.Expires,
 		"kaya_number": kaya,
 		"message":     text,
-		"wa_link":     "https://wa.me/" + kaya + "?text=" + strings.ReplaceAll(url.QueryEscape(text), "+", "%20"),
-	})
+		"wa_link":     link,
+	}
+	// On a laptop the owner scans this with their phone to open the chat with the code filled in.
+	if png, err := qrcode.Encode(link, qrcode.Medium, 320); err == nil {
+		out["wa_qr"] = "data:image/png;base64," + base64.StdEncoding.EncodeToString(png)
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 // signupStatus tells the page that started a sign-up whether the code has arrived on WhatsApp.
