@@ -428,7 +428,7 @@ Index `messages_shop` on `(shop_id, id DESC)`, and `messages_member` on `(member
 | `created_at` | `TIMESTAMPTZ` | not null, default `now()` | |
 | `removed_at` | `TIMESTAMPTZ` | nullable | Set when the owner removes a helper. The row stays so the helper's entries still say who wrote them, and the number is free: its next message starts a shop of its own. |
 
-Unique indexes `shop_members_phone` on `(phone)` and `shop_members_one_owner` on `(shop_id) WHERE role = 'owner'`, both only over rows with no `removed_at`. Index `shop_members_shop` on `(shop_id)`.
+Unique indexes `shop_members_phone` on `(phone)` and `shop_members_one_owner` on `(shop_id) WHERE role = 'owner'`, both only over rows with no `removed_at`. Index `shop_members_shop` on `(shop_id)`, and `shop_members_added_by` on `(added_by)`.
 
 Every new shop gets its owner row in the same transaction. On start, a shop with a `phone` and no owner row (one from before members) gets one, unless the number already belongs to another shop's member; running it again changes nothing.
 
@@ -445,7 +445,7 @@ Every new shop gets its owner row in the same transaction. On start, a shop with
 | `expires_at` | `TIMESTAMPTZ` | not null | 10 minutes after it was made. |
 | `created_at` | `TIMESTAMPTZ` | not null, default `now()` | |
 
-A code is deleted when a helper uses it, so it works once.
+A code is deleted when a helper uses it, so it works once. Index `join_codes_created_by` on `(created_by)`.
 
 </details>
 
