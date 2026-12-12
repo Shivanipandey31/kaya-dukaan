@@ -617,11 +617,11 @@ func (s *Store) SaveAudio(ctx context.Context, shopID int64, mime string, data [
 	return id, err
 }
 
-func (s *Store) Audio(ctx context.Context, id int64) (string, []byte, error) {
+func (s *Store) Audio(ctx context.Context, shopID, id int64) (string, []byte, error) {
 	var mime string
 	var data []byte
-	err := s.pool.QueryRow(ctx, `SELECT mime, data FROM audio WHERE id = $1`, id).Scan(&mime, &data)
-	return mime, data, err
+	err := s.pool.QueryRow(ctx, `SELECT mime, data FROM audio WHERE id = $2 AND shop_id = $1`, shopID, id).Scan(&mime, &data)
+	return mime, data, found(err)
 }
 
 func (s *Store) AddMessage(ctx context.Context, shopID int64, m Message) (*Message, error) {
