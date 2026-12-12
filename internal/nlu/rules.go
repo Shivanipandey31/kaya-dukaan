@@ -214,7 +214,7 @@ func (Rules) Parse(ctx context.Context, text, langHint string, c Context) (Inten
 			}
 			for _, n := range Numbers(toks) {
 				if n.End < len(toks) && (unitWords[Canon(toks[n.End])] || n.End == products[0].Start) {
-					in.Qty = int(n.Int())
+					in.Qty = n.Value
 					if unitWords[Canon(toks[n.End])] {
 						in.Unit = toks[n.End]
 					}
@@ -238,7 +238,7 @@ func (Rules) Parse(ctx context.Context, text, langHint string, c Context) (Inten
 			in.Product = products[0].Name
 			for _, n := range Numbers(toks) {
 				if n.End < len(toks) && (unitWords[Canon(toks[n.End])] || n.End == products[0].Start) {
-					in.Qty = int(n.Int())
+					in.Qty = n.Value
 					in.Unit = toks[n.End]
 					if !unitWords[Canon(in.Unit)] {
 						in.Unit = ""

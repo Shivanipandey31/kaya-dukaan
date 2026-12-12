@@ -1,6 +1,7 @@
 package nlu
 
 import (
+	"math"
 	"regexp"
 	"strings"
 	"unicode"
@@ -69,9 +70,10 @@ func Sanitize(in *Intent) {
 	if in.Amount < 0 || in.Amount > maxAmount {
 		in.Amount, in.AmountSaid = 0, ""
 	}
-	if in.Qty < 0 || in.Qty > maxQty {
+	if !(in.Qty >= 0 && in.Qty <= maxQty) {
 		in.Qty = 0
 	}
+	in.Qty = math.Round(in.Qty*1000) / 1000
 	if in.Confidence < 0 || in.Confidence > 1 {
 		in.Confidence = 0
 	}

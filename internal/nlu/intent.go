@@ -47,7 +47,7 @@ type Intent struct {
 	AmountSaid string  `json:"amount_words,omitempty"`
 	Items      string  `json:"items,omitempty"`
 	Product    string  `json:"product,omitempty"`
-	Qty        int     `json:"qty,omitempty"`
+	Qty        float64 `json:"qty,omitempty"`
 	Unit       string  `json:"unit,omitempty"`
 	Lang       string  `json:"lang,omitempty"`
 	Confidence float64 `json:"confidence"`

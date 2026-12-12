@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"regexp"
 	"strings"
 	"sync"
@@ -14,6 +15,7 @@ import (
 	"github.com/dhananjay6561/kaya-dukaan/internal/billing"
 	"github.com/dhananjay6561/kaya-dukaan/internal/nlu"
 	"github.com/dhananjay6561/kaya-dukaan/internal/store"
+	"github.com/dhananjay6561/kaya-dukaan/internal/units"
 )
 
 const (
@@ -555,12 +557,12 @@ type pendingOpt struct {
 }
 
 type pendingOrder struct {
-	DistributorID int64  `json:"distributor_id"`
-	Distributor   string `json:"distributor"`
-	ProductID     int64  `json:"product_id"`
-	Product       string `json:"product"`
-	Qty           int    `json:"qty"`
-	Unit          string `json:"unit"`
+	DistributorID int64   `json:"distributor_id"`
+	Distributor   string  `json:"distributor"`
+	ProductID     int64   `json:"product_id"`
+	Product       string  `json:"product"`
+	Qty           float64 `json:"qty"`
+	Unit          string  `json:"unit"`
 }
 
 var honorificRe = regexp.MustCompile(`(?i)\b(ji|bhaiya|bhai|didi|aunty|uncle|akka|anna|sahab|seth|bhabhi|chacha)\b`)
@@ -892,7 +894,7 @@ func (t *turn) reorder(ctx context.Context) (*Reply, error) {
 	}
 	if len(valid) == 1 {
 		o := valid[0]
-		ask := lOrderAsk.f(o.Distributor, o.Qty, o.Unit, o.Product)
+		ask := lOrderAsk.fl(same(o.Distributor), amt(o.Qty, o.Unit, nil), same(o.Product))
 		if p := t.product(o.ProductID); p != nil {
 			ask = t.stockStatus(p).join(ask)
 		}
@@ -908,9 +910,10 @@ func (t *turn) reorder(ctx context.Context) (*Reply, error) {
 			sp = append(sp, o.Product+" खत्म")
 			en = append(en, o.Product+" out of stock")
 		case p != nil:
-			hi = append(hi, fmt.Sprintf("%s sirf %d %s", o.Product, p.Stock, p.Unit))
-			sp = append(sp, fmt.Sprintf("%s सिर्फ़ %d %s", o.Product, p.Stock, p.Unit))
-			en = append(en, fmt.Sprintf("%s only %d %s", o.Product, p.Stock, p.Unit))
+			left := amt(p.Stock, p.Unit, p.Packs)
+			hi = append(hi, o.Product+" sirf "+left.hi)
+			sp = append(sp, o.Product+" सिर्फ़ "+left.hiSpeak)
+			en = append(en, o.Product+" only "+left.en)
 		}
 		if !seen[o.Distributor] {
 			seen[o.Distributor] = true
@@ -935,24 +938,47 @@ func (t *turn) stock(ctx context.Context) (*Reply, error) {
 	if prod == nil {
 		return t.say(lWhichProduct).with("ask", nil), nil
 	}
-	data := map[string]any{"product": prod.Name, "stock": prod.Stock, "unit": prod.Unit, "reorder_level": prod.ReorderLevel}
+	data := stockCard(prod, prod.Stock, 0)
+	name, left := same(prod.Name), amt(prod.Stock, prod.Unit, prod.Packs)
 	if prod.Stock > prod.ReorderLevel {
-		return t.say(lStockLeft.f(prod.Name, prod.Stock, prod.Unit)).with("stock", data), nil
+		return t.say(lStockLeft.fl(name, left)).with("stock", data), nil
 	}
 	o := t.orderFor(prod, 0, "")
 	if o.DistributorID == 0 || t.member.IsHelper() {
 		if prod.Stock == 0 {
 			return t.say(lStockOut.f(prod.Name)).with("stock", data), nil
 		}
-		return t.say(lStockStatusLo.f(prod.Name, prod.Stock, prod.Unit)).with("stock", data), nil
+		return t.say(lStockStatusLo.fl(name, left)).with("stock", data), nil
 	}
 	if err := t.setPending(ctx, "send_order", pendingEntry{Orders: []pendingOrder{o}, Said: t.text}); err != nil {
 		return nil, err
 	}
+	order := amt(o.Qty, o.Unit, nil)
 	if prod.Stock == 0 {
-		return t.say(lStockOutAsk.f(prod.Name, o.Distributor, o.Qty, o.Unit)).with("order_confirm", []pendingOrder{o}, "Haan, bhej do", "Nahi"), nil
+		return t.say(lStockOutAsk.fl(name, same(o.Distributor), order)).with("order_confirm", []pendingOrder{o}, "Haan, bhej do", "Nahi"), nil
 	}
-	return t.say(lStockLowAsk.f(prod.Name, prod.Stock, prod.Unit, o.Distributor, o.Qty, o.Unit)).with("order_confirm", []pendingOrder{o}, "Haan, bhej do", "Nahi"), nil
+	return t.say(lStockLowAsk.fl(name, left, same(o.Distributor), order)).with("order_confirm", []pendingOrder{o}, "Haan, bhej do", "Nahi"), nil
+}
+
+// stockCard is the dashboard card for a product's stock, with the amounts already said.
+func stockCard(p *store.Product, now, delta float64) map[string]any {
+	data := map[string]any{"product": p.Name, "stock": now, "unit": p.Unit, "reorder_level": p.ReorderLevel,
+		"stock_text": amt(now, p.Unit, p.Packs).hi, "reorder_text": amt(p.ReorderLevel, p.Unit, p.Packs).hi}
+	if delta != 0 {
+		data["delta"], data["delta_text"] = delta, amt(math.Abs(delta), p.Unit, nil).hi
+	}
+	return data
+}
+
+// amt is a quantity said in each language of a reply line, with the product's packs if given.
+func amt(qty float64, unit string, packs units.Packs) line {
+	t := units.Format(qty, unit, packs)
+	return line{t.Hi, t.HiSpeak, t.En}
+}
+
+// same is a name, the same in every language of a reply line.
+func same(s string) line {
+	return line{s, s, s}
 }
 
 // moveStock handles "aate ki 10 bori aa gayi" and "2 bori cheeni bik gayi". It reads the new count
@@ -973,7 +999,7 @@ func (t *turn) moveStock(ctx context.Context) (*Reply, error) {
 	if in.Type == nlu.StockOut {
 		delta = -in.Qty
 	}
-	moveID, now, err := t.a.Store.MoveStock(ctx, t.shop.ID, prod.ID, delta, t.text)
+	moveID, now, moved, err := t.a.Store.MoveStock(ctx, t.shop.ID, prod.ID, delta, t.text)
 	if err != nil {
 		return nil, err
 	}
@@ -981,18 +1007,23 @@ func (t *turn) moveStock(ctx context.Context) (*Reply, error) {
 	if delta < 0 {
 		verb = "gaya"
 	}
-	summary := fmt.Sprintf("Stock: %+d %s %s (%s)", delta, prod.Unit, prod.Name, verb)
+	sign := "+"
+	if moved < 0 {
+		sign = "-"
+	}
+	summary := fmt.Sprintf("Stock: %s%s %s %s (%s)", sign, units.Num(math.Abs(moved)), prod.Unit, prod.Name, verb)
 	if err := t.record(ctx, "stock", summary, "stock_moves", moveID); err != nil {
 		return nil, err
 	}
-	data := map[string]any{"product": prod.Name, "stock": now, "unit": prod.Unit, "reorder_level": prod.ReorderLevel, "delta": delta}
+	data := stockCard(prod, now, moved)
+	name, said, left := same(prod.Name), amt(in.Qty, prod.Unit, nil), amt(now, prod.Unit, prod.Packs)
 	var l line
 	if delta > 0 {
-		l = lStockAdded.f(prod.Name, in.Qty, prod.Unit, now, prod.Unit)
+		l = lStockAdded.fl(name, said, left)
 	} else if now == 0 {
-		l = lStockNowOut.f(prod.Name, in.Qty, prod.Unit, prod.Name)
+		l = lStockNowOut.fl(name, said, name)
 	} else {
-		l = lStockRemoved.f(prod.Name, in.Qty, prod.Unit, now, prod.Unit)
+		l = lStockRemoved.fl(name, said, left)
 	}
 	opts := []string{"Galat hai, hata do"}
 	if delta < 0 && now <= prod.ReorderLevel && !t.member.IsHelper() {
@@ -1001,9 +1032,9 @@ func (t *turn) moveStock(ctx context.Context) (*Reply, error) {
 				return nil, err
 			}
 			if now == 0 {
-				l = l.join(lOrderAskShort.f(o.Distributor, o.Qty, o.Unit))
+				l = l.join(lOrderAskShort.fl(same(o.Distributor), amt(o.Qty, o.Unit, nil)))
 			} else {
-				l = l.join(lStockNowLow.f(o.Distributor, o.Qty, o.Unit))
+				l = l.join(lStockNowLow.fl(same(o.Distributor), amt(o.Qty, o.Unit, nil)))
 			}
 			opts = []string{"Haan, bhej do", "Nahi"}
 		}
@@ -1028,9 +1059,9 @@ func (t *turn) stockStatus(p *store.Product) line {
 	case p.Stock == 0:
 		return lStockOut.f(p.Name)
 	case p.Stock <= p.ReorderLevel:
-		return lStockStatusLo.f(p.Name, p.Stock, p.Unit)
+		return lStockStatusLo.fl(same(p.Name), amt(p.Stock, p.Unit, p.Packs))
 	}
-	return lStockStatusOK.f(p.Name, p.Stock, p.Unit)
+	return lStockStatusOK.fl(same(p.Name), amt(p.Stock, p.Unit, p.Packs))
 }
 
 func (t *turn) findProduct(said string) *store.Product {
@@ -1053,9 +1084,11 @@ func (t *turn) findProduct(said string) *store.Product {
 	return nil
 }
 
-func (t *turn) orderFor(p *store.Product, qty int, unit string) pendingOrder {
+// orderFor drafts an order for p: what was said, or else its reorder quantity in the biggest pack
+// it fills, so 500 kilo goes out as 10 bori.
+func (t *turn) orderFor(p *store.Product, qty float64, unit string) pendingOrder {
 	if qty <= 0 {
-		qty = p.ReorderQty
+		qty, unit = units.Bulk(p.ReorderQty, p.Unit, p.Packs)
 	}
 	if unit == "" {
 		unit = p.Unit
@@ -1086,7 +1119,7 @@ func (t *turn) placeOrders(ctx context.Context, orders []pendingOrder) (*Reply, 
 		dist := t.data.distributor(&did)
 		var lines []string
 		for _, o := range list {
-			lines = append(lines, fmt.Sprintf("• %s: %d %s", o.Product, o.Qty, o.Unit))
+			lines = append(lines, fmt.Sprintf("• %s: %s %s", o.Product, units.Num(o.Qty), o.Unit))
 		}
 		msg := fmt.Sprintf("Namaste %s ji, %s se naya order:\n%s\nKripya jaldi bhej dijiye. Dhanyavaad!", dist.Name, t.shop.Name, strings.Join(lines, "\n"))
 		sent := false
@@ -1106,7 +1139,7 @@ func (t *turn) placeOrders(ctx context.Context, orders []pendingOrder) (*Reply, 
 			if sent {
 				_ = t.a.Store.SetOrderStatus(ctx, t.shop.ID, id, "sent")
 			}
-			summary := fmt.Sprintf("Order: %d %s %s → %s", o.Qty, o.Unit, o.Product, dist.Name)
+			summary := fmt.Sprintf("Order: %s %s %s → %s", units.Num(o.Qty), o.Unit, o.Product, dist.Name)
 			if err := t.record(ctx, "order", summary, "orders", id); err != nil {
 				return nil, err
 			}
@@ -1276,7 +1309,7 @@ func (t *turn) undo(ctx context.Context) (*Reply, error) {
 	// An order that already reached the distributor needs a cancel message, not just a khata change.
 	if act.RefTable == "orders" {
 		if o, err := t.a.Store.OrderInfo(ctx, t.shop.ID, act.RefID); err == nil && o.Status == "sent" {
-			msg := fmt.Sprintf("Namaste %s ji, %s ka pichla order cancel hai: %s, %d %s. Kripya na bhejein. Dhanyavaad!", o.Distributor, t.shop.Name, o.Product, o.Qty, o.Unit)
+			msg := fmt.Sprintf("Namaste %s ji, %s ka pichla order cancel hai: %s, %s %s. Kripya na bhejein. Dhanyavaad!", o.Distributor, t.shop.Name, o.Product, units.Num(o.Qty), o.Unit)
 			if t.a.Sender != nil && t.a.Sender.Connected() && o.Phone != "" && t.a.Sender.SendText(ctx, o.Phone, msg) == nil {
 				l = l.join(lCancelSent.f(o.Distributor))
 			} else {

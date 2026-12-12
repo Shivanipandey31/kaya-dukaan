@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/dhananjay6561/kaya-dukaan/internal/billing"
+	"github.com/dhananjay6561/kaya-dukaan/internal/units"
 )
 
 type Store struct {
@@ -94,18 +95,23 @@ type Product struct {
 	Name            string   `json:"name"`
 	Aliases         []string `json:"aliases"`
 	Unit            string   `json:"unit"`
-	Stock           int      `json:"stock"`
-	ReorderLevel    int      `json:"reorder_level"`
-	ReorderQty      int      `json:"reorder_qty"`
+	Stock           float64  `json:"stock"`
+	ReorderLevel    float64  `json:"reorder_level"`
+	ReorderQty      float64  `json:"reorder_qty"`
 	DistributorID   *int64   `json:"distributor_id,omitempty"`
 	DistributorName string   `json:"distributor_name"`
+	// Packs is how many of Unit each pack holds ({"bori": 50}). StockText and ReorderText say the
+	// amounts with them, like "1 bori 48 kilo".
+	Packs       units.Packs `json:"packs"`
+	StockText   string      `json:"stock_text"`
+	ReorderText string      `json:"reorder_text"`
 }
 
 type Order struct {
 	ID              int64     `json:"id"`
 	DistributorName string    `json:"distributor_name"`
 	ProductName     string    `json:"product_name"`
-	Qty             int       `json:"qty"`
+	Qty             float64   `json:"qty"`
 	Unit            string    `json:"unit"`
 	Message         string    `json:"message"`
 	Status          string    `json:"status"`
@@ -369,21 +375,31 @@ func (s *Store) Distributors(ctx context.Context, shopID int64) ([]Distributor, 
 
 func (s *Store) Products(ctx context.Context, shopID int64) ([]Product, error) {
 	return query(ctx, s.shop(shopID), `
-SELECT p.id, p.name, p.aliases, p.unit, p.stock, p.reorder_level, p.reorder_qty, p.distributor_id, COALESCE(d.name, '')
+SELECT p.id, p.name, p.aliases, p.unit, p.stock, p.reorder_level, p.reorder_qty, p.distributor_id, COALESCE(d.name, ''), p.packs
 FROM products p LEFT JOIN distributors d ON d.id = p.distributor_id AND d.shop_id = p.shop_id
 WHERE p.shop_id = $1
 ORDER BY (p.stock <= p.reorder_level) DESC, p.name`, []any{shopID}, func(r pgx.CollectableRow) (Product, error) {
 		var p Product
-		err := r.Scan(&p.ID, &p.Name, &p.Aliases, &p.Unit, &p.Stock, &p.ReorderLevel, &p.ReorderQty, &p.DistributorID, &p.DistributorName)
+		err := r.Scan(&p.ID, &p.Name, &p.Aliases, &p.Unit, &p.Stock, &p.ReorderLevel, &p.ReorderQty, &p.DistributorID, &p.DistributorName, &p.Packs)
+		if p.Packs == nil {
+			p.Packs = units.Packs{}
+		}
+		p.StockText = units.Format(p.Stock, p.Unit, p.Packs).Hi
+		p.ReorderText = units.Format(p.ReorderLevel, p.Unit, p.Packs).Hi
 		return p, err
 	})
 }
 
-func (s *Store) CreateOrder(ctx context.Context, shopID, distributorID int64, productID *int64, qty int, unit, message string) (int64, error) {
+// SetPacks saves a product's pack sizes, each as how many of its stock unit one pack holds.
+func (s *Store) SetPacks(ctx context.Context, shopID, productID int64, packs units.Packs) error {
+	return changed(s.shop(shopID).exec(ctx, `UPDATE products SET packs = $3 WHERE id = $2 AND shop_id = $1`, shopID, productID, packs))
+}
+
+func (s *Store) CreateOrder(ctx context.Context, shopID, distributorID int64, productID *int64, qty float64, unit, message string) (int64, error) {
 	var id int64
 	err := s.shop(shopID).row(ctx, `
 INSERT INTO orders (shop_id, distributor_id, product_id, qty, unit, message)
-SELECT $1, d.id, p.id, $4::int, $5, $6
+SELECT $1, d.id, p.id, $4::numeric, $5, $6
 FROM distributors d LEFT JOIN products p ON p.id = $3 AND p.shop_id = $1
 WHERE d.id = $2 AND d.shop_id = $1 AND ($3::bigint IS NULL OR p.id IS NOT NULL)
 RETURNING id`, shopID, distributorID, productID, qty, unit, message).Scan(&id)
@@ -414,7 +430,7 @@ type OrderInfo struct {
 	Distributor string
 	Phone       string
 	Product     string
-	Qty         int
+	Qty         float64
 	Unit        string
 }
 
@@ -492,14 +508,16 @@ FROM actions a`+fmt.Sprintf(writerJoin, "a")+` WHERE a.shop_id = $1 ORDER BY a.i
 	})
 }
 
-// MoveStock adds delta to a product's stock (never below zero) and records the move so it can be undone.
-func (s *Store) MoveStock(ctx context.Context, shopID, productID int64, delta int, transcript string) (moveID int64, stock int, err error) {
+// MoveStock adds delta to a product's stock (never below zero) and records the move so it can be
+// undone. moved is the change made, less than asked when more was taken out than there was.
+func (s *Store) MoveStock(ctx context.Context, shopID, productID int64, delta float64, transcript string) (moveID int64, stock, moved float64, err error) {
+	delta = units.Round(delta)
 	err = s.inShop(ctx, shopID, func(tx pgx.Tx) error {
-		var before int
+		var before float64
 		if err := tx.QueryRow(ctx, `SELECT stock FROM products WHERE id = $1 AND shop_id = $2 FOR UPDATE`, productID, shopID).Scan(&before); err != nil {
 			return found(err)
 		}
-		stock = before + delta
+		stock = units.Round(before + delta)
 		if stock < 0 {
 			stock, delta = 0, -before
 		}
@@ -511,9 +529,9 @@ INSERT INTO stock_moves (shop_id, product_id, delta, transcript) VALUES ($1, $2,
 			shopID, productID, delta, transcript).Scan(&moveID)
 	})
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, 0, err
 	}
-	return moveID, stock, nil
+	return moveID, stock, delta, nil
 }
 
 var (
