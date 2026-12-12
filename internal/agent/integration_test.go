@@ -2,18 +2,15 @@ package agent
 
 import (
 	"context"
-	"fmt"
 	"io"
 	"log/slog"
-	"math/rand"
-	"os"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/dhananjay6561/kaya-dukaan/internal/db"
+	"github.com/dhananjay6561/kaya-dukaan/internal/dbtest"
 	"github.com/dhananjay6561/kaya-dukaan/internal/nlu"
 	"github.com/dhananjay6561/kaya-dukaan/internal/store"
 )
@@ -61,39 +58,15 @@ type rig struct {
 	t      *testing.T
 	a      *Agent
 	st     *store.Store
-	pool   *pgxpool.Pool
 	shop   int64
 	sender *fakeSender
+	pool   *pgxpool.Pool
 }
 
 func newRig(t *testing.T) *rig {
 	t.Helper()
-	admin := os.Getenv("KD_TEST_DB")
-	if admin == "" {
-		t.Skip("set KD_TEST_DB to run agent integration tests against Postgres")
-	}
 	ctx := context.Background()
-	adminPool, err := pgxpool.New(ctx, admin)
-	if err != nil {
-		t.Fatal(err)
-	}
-	name := fmt.Sprintf("kd_test_%d", rand.Int63())
-	if _, err := adminPool.Exec(ctx, "CREATE DATABASE "+name); err != nil {
-		t.Fatal(err)
-	}
-	url := strings.Replace(admin, "/postgres?", "/"+name+"?", 1)
-	pool, err := pgxpool.New(ctx, url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() {
-		pool.Close()
-		_, _ = adminPool.Exec(context.Background(), "DROP DATABASE IF EXISTS "+name+" WITH (FORCE)")
-		adminPool.Close()
-	})
-	if err := db.Migrate(ctx, pool); err != nil {
-		t.Fatal(err)
-	}
+	pool := dbtest.New(t)
 	st := store.New(pool)
 	if err := st.SeedDemo(ctx); err != nil {
 		t.Fatal(err)

@@ -240,7 +240,7 @@ func TestListingsIgnoreRowsLinkedAcrossShops(t *testing.T) {
 	if rs := r.reminders(); len(rs) != 0 {
 		t.Fatalf("demo shop lists reminders for another shop's customer: %+v", rs)
 	}
-	if q, _ := r.st.QueuedReminders(ctx, 50); len(q) != 0 {
+	if q, _ := r.st.QueuedReminders(ctx, 50, nil); len(q) != 0 {
 		t.Fatalf("queued a reminder to another shop's customer: %+v", q)
 	}
 	ords := r.orders()
