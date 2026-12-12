@@ -288,6 +288,16 @@ function setLive(on) {
   $("#liveText").textContent = on ? "Live" : "Reconnecting";
 }
 
+let backoff = 1000;
+let retryTimer = null;
+
+function retry() {
+  const wait = backoff;
+  backoff = Math.min(backoff * 2, 30000);
+  $("#liveText").textContent = `Reconnecting in ${Math.round(wait / 1000)}s`;
+  retryTimer = setTimeout(() => { retryTimer = null; if (loaded || !$("#app").hidden) listen(); }, wait);
+}
+
 function listen() {
   if (events) events.close();
   let first = true;
@@ -296,6 +306,7 @@ function listen() {
     const m = JSON.parse(e.data);
     if (m.type === "hello") {
       setLive(true);
+      backoff = 1000;
       if (!first) load().catch(() => {});
       first = false;
     } else if (m.type === "admin_shop") {
@@ -311,16 +322,18 @@ function listen() {
       render();
     }
   };
-  events.onerror = () => {
+  events.onerror = async () => {
     setLive(false);
-    if (events.readyState === EventSource.CLOSED) {
-      api("/api/admin/session").then(() => setTimeout(listen, 2000)).catch(() => {});
-    }
+    if (events.readyState !== EventSource.CLOSED) return;
+    const res = await fetch("/api/admin/session", { credentials: "same-origin" }).catch(() => null);
+    if (res && res.status === 401) showLogin();
+    else retry();
   };
 }
 
 function showLogin() {
   if (events) { events.close(); events = null; }
+  if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
   loaded = false;
   $("#app").hidden = true;
   $("#login").hidden = false;
