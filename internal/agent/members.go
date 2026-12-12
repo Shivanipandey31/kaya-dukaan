@@ -352,20 +352,14 @@ func (a *Agent) Join(ctx context.Context, phone, text string, fromShop int64) (r
 	return r, true, nil
 }
 
-// startedBeforeJoining is the shop a number was still setting up, which joining deletes, and the
-// entries said during that setup, so the helper can be told to say them again and the dashboards
-// can drop the shop.
+// startedBeforeJoining is the number's only shop when it was still setting it up, which joining
+// deletes, and the entries said during that setup, so the helper can be told to say them again and
+// the dashboards can drop the shop.
 func (a *Agent) startedBeforeJoining(ctx context.Context, shops []store.Membership) (shopID int64, held int, err error) {
-	var shop *store.Shop
-	for _, m := range shops {
-		if m.Member.IsOwner() && !m.Shop.Onboarded {
-			shop = m.Shop
-			break
-		}
-	}
-	if shop == nil {
+	if len(shops) != 1 || !shops[0].Member.IsOwner() || shops[0].Shop.Onboarded {
 		return 0, 0, nil
 	}
+	shop := shops[0].Shop
 	p, err := a.Store.GetPending(ctx, shop.ID)
 	if err != nil || p == nil || p.Kind != "onboard" {
 		return shop.ID, 0, err

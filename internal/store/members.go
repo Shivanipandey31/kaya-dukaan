@@ -190,9 +190,10 @@ ON CONFLICT (shop_id) DO UPDATE SET code_hash = EXCLUDED.code_hash, created_by =
 }
 
 // Join adds phone to the shop whose live code this is, as a helper, makes it the number's active
-// shop, and uses the code up. The number may belong to other shops too. A shop the number only
-// started (setup not done, nothing written, as when a helper says hello first) is deleted. A number
-// already in the shop gets ErrAlreadyMember and the code stays live for the right phone.
+// shop, and uses the code up. The number may belong to other shops too. When the number's only shop
+// is one it just started (setup not done, nothing written, as when a helper says hello first), that
+// shop is deleted. A number already in the shop gets ErrAlreadyMember and the code stays live for
+// the right phone.
 func (s *Store) Join(ctx context.Context, phone, code string) (*Shop, *Member, error) {
 	var shop *Shop
 	var m *Member
@@ -213,7 +214,8 @@ func (s *Store) Join(ctx context.Context, phone, code string) (*Shop, *Member, e
 		if _, err := tx.Exec(ctx, `
 DELETE FROM shops s USING shop_members m
 WHERE m.phone = $1 AND m.role = 'owner' AND m.removed_at IS NULL AND s.id = m.shop_id AND s.id <> $2
-  AND NOT s.onboarded AND NOT s.is_demo AND s.paid_until IS NULL AND NOT EXISTS (SELECT 1 FROM entries e WHERE e.shop_id = s.id)`, phone, shopID); err != nil {
+  AND NOT s.onboarded AND NOT s.is_demo AND s.paid_until IS NULL AND NOT EXISTS (SELECT 1 FROM entries e WHERE e.shop_id = s.id)
+  AND NOT EXISTS (SELECT 1 FROM shop_members o WHERE o.phone = $1 AND o.removed_at IS NULL AND o.shop_id <> s.id)`, phone, shopID); err != nil {
 			return err
 		}
 		m, err = scanMember(tx.QueryRow(ctx, `INSERT INTO shop_members (shop_id, phone, role, added_by, active_at) VALUES ($1, $2, 'helper', $3, clock_timestamp()) RETURNING `+memberCols,
