@@ -94,7 +94,7 @@ func Translit(s string) string {
 }
 
 func isDevLetter(r rune) bool {
-	return r >= 0x0900 && r <= 0x097F && r != devDanda && r != '॥' && !(r >= devDigit0 && r <= devDigit0+9)
+	return r >= 0x0900 && r <= 0x097F && r != devDanda && r != '॥' && (r < devDigit0 || r > devDigit0+9)
 }
 
 func translitWord(w []rune) string {

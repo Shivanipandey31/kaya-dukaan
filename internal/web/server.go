@@ -76,7 +76,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/whatsapp/qr.png", s.qr)
 	mux.HandleFunc("POST /api/whatsapp/repair", s.repair)
 	mux.HandleFunc("POST /api/whatsapp/pair-code", s.pairCode)
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("ok")) })
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
 	return logRequests(s.Log, mux)
 }
 
@@ -416,7 +416,7 @@ func (s *Server) audio(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", mime)
 	w.Header().Set("Cache-Control", "private, max-age=86400")
-	w.Write(data)
+	_, _ = w.Write(data)
 }
 
 func (s *Server) tts(w http.ResponseWriter, r *http.Request) {
@@ -438,7 +438,7 @@ func (s *Server) tts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "audio/mpeg")
-	w.Write(audio)
+	_, _ = w.Write(audio)
 }
 
 func (s *Server) events(w http.ResponseWriter, r *http.Request) {
@@ -526,7 +526,7 @@ func (s *Server) qr(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "image/png")
 	w.Header().Set("Cache-Control", "no-store")
-	w.Write(png)
+	_, _ = w.Write(png)
 }
 
 func (s *Server) repair(w http.ResponseWriter, r *http.Request) {

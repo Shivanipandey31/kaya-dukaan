@@ -425,7 +425,7 @@ func (s *Store) MoveStock(ctx context.Context, shopID, productID int64, delta in
 	if err != nil {
 		return 0, 0, err
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 	var before int
 	if err = tx.QueryRow(ctx, `SELECT stock FROM products WHERE id = $1 AND shop_id = $2 FOR UPDATE`, productID, shopID).Scan(&before); err != nil {
 		return 0, 0, err
@@ -453,7 +453,7 @@ func (s *Store) UndoLast(ctx context.Context, shopID int64, window time.Duration
 	if err != nil {
 		return nil, err
 	}
-	defer tx.Rollback(ctx)
+	defer func() { _ = tx.Rollback(ctx) }()
 
 	var a Action
 	err = tx.QueryRow(ctx, `
