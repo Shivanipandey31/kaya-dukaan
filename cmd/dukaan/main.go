@@ -216,7 +216,7 @@ func handleWhatsApp(ctx context.Context, srv *web.Server, ag *agent.Agent, st *s
 		return nil, err
 	}
 	if len(in.Audio) == 0 {
-		r, handled, err := ag.VerifySignup(ctx, in.Phone, in.Text, shop)
+		r, handled, err := ag.VerifySignup(ctx, in.Phone, in.Text, shop, member)
 		if err != nil {
 			return nil, err
 		}

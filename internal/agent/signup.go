@@ -42,11 +42,13 @@ type SignupStart struct {
 }
 
 // SignupState is how a sign-up stands: waiting for the code on WhatsApp, verified (with the shop
-// it signed in to, and whether that shop was just made), or expired.
+// and the member it signed in as, and whether that shop was just made), or expired.
 type SignupState struct {
-	Status string `json:"status"`
-	ShopID int64  `json:"shop_id,omitempty"`
-	New    bool   `json:"new,omitempty"`
+	Status   string `json:"status"`
+	ShopID   int64  `json:"shop_id,omitempty"`
+	MemberID int64  `json:"member_id,omitempty"`
+	Role     string `json:"role,omitempty"`
+	New      bool   `json:"new,omitempty"`
 }
 
 type signup struct {
@@ -54,6 +56,8 @@ type signup struct {
 	codeHash string
 	expires  time.Time
 	shopID   int64
+	memberID int64
+	role     string
 	isNew    bool
 	doneAt   time.Time
 	claimed  bool
@@ -179,7 +183,7 @@ func (a *Agent) SignupStatus(token string, now time.Time) SignupState {
 	case su.doneAt.IsZero():
 		return SignupState{Status: "waiting"}
 	}
-	return SignupState{Status: "verified", ShopID: su.shopID, New: su.isNew}
+	return SignupState{Status: "verified", ShopID: su.shopID, MemberID: su.memberID, Role: su.role, New: su.isNew}
 }
 
 var kayaWord = regexp.MustCompile(`(?i)^\s*kaa?yaa?\b[\s:,.-]*`)
@@ -211,7 +215,7 @@ func (s *signups) waiting(phone, code string, now time.Time) (string, *signup) {
 // gets a new one and starts setup here; a number that has one is signed in to it. handled is false
 // when the message is not this number's sign-up code, so a helper code or a 6-digit message from a
 // known owner goes on as usual even while a sign-up waits.
-func (a *Agent) VerifySignup(ctx context.Context, phone, text string, shop *store.Shop) (r *Reply, handled bool, err error) {
+func (a *Agent) VerifySignup(ctx context.Context, phone, text string, shop *store.Shop, member *store.Member) (r *Reply, handled bool, err error) {
 	code, named := signupCode(text)
 	if code == "" {
 		return nil, false, nil
@@ -260,9 +264,15 @@ func (a *Agent) VerifySignup(ctx context.Context, phone, text string, shop *stor
 			s.mu.Unlock()
 			return nil, false, err
 		}
+		if member, err = a.Store.Owner(ctx, shop.ID); err != nil {
+			return nil, false, err
+		}
 	}
 	s.mu.Lock()
 	su.shopID, su.isNew, su.doneAt = shop.ID, isNew, now
+	if member != nil {
+		su.memberID, su.role = member.ID, member.Role
+	}
 	for _, k := range s.byPhone[phone] {
 		if k != key {
 			delete(s.byToken, k)
