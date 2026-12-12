@@ -28,3 +28,17 @@ func (a *Agent) warnDue(ctx context.Context, shop *store.Shop, r *Reply) error {
 	r.Speak = strings.TrimSpace(r.Speak + " " + speak)
 	return nil
 }
+
+func (a *Agent) suspendedShops(ctx context.Context) ([]int64, error) {
+	shops, err := a.Store.Shops(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var ids []int64
+	for _, sh := range shops {
+		if sh.Billing.Status == billing.Suspended {
+			ids = append(ids, sh.ID)
+		}
+	}
+	return ids, nil
+}

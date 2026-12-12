@@ -1116,7 +1116,11 @@ func (a *Agent) FlushReminders(ctx context.Context) (int, error) {
 	if a.Sender == nil || !a.Sender.Connected() {
 		return 0, nil
 	}
-	queued, err := a.Store.QueuedReminders(ctx, 50)
+	skip, err := a.suspendedShops(ctx)
+	if err != nil {
+		return 0, err
+	}
+	queued, err := a.Store.QueuedReminders(ctx, 50, skip)
 	if err != nil {
 		return 0, err
 	}

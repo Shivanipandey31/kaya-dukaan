@@ -365,10 +365,11 @@ type QueuedReminder struct {
 	Message string
 }
 
-func (s *Store) QueuedReminders(ctx context.Context, limit int) ([]QueuedReminder, error) {
+// QueuedReminders lists reminders waiting to go out, leaving out the shops in skip.
+func (s *Store) QueuedReminders(ctx context.Context, limit int, skip []int64) ([]QueuedReminder, error) {
 	rows, err := s.pool.Query(ctx, `
 SELECT r.id, r.shop_id, c.phone, r.message FROM reminders r JOIN customers c ON c.id = r.customer_id
-WHERE r.status = 'approved' AND COALESCE(c.phone, '') <> '' ORDER BY r.id LIMIT $1`, limit)
+WHERE r.status = 'approved' AND COALESCE(c.phone, '') <> '' AND r.shop_id <> ALL(COALESCE($2::bigint[], '{}')) ORDER BY r.id LIMIT $1`, limit, skip)
 	if err != nil {
 		return nil, err
 	}
