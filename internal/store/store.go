@@ -57,15 +57,17 @@ type Shop struct {
 }
 
 type Customer struct {
-	ID          int64      `json:"id"`
-	Name        string     `json:"name"`
-	Aliases     []string   `json:"aliases"`
-	Phone       string     `json:"phone,omitempty"`
-	Balance     int64      `json:"balance"`
-	LastPayment *time.Time `json:"last_payment,omitempty"`
-	LastEntry   *time.Time `json:"last_entry,omitempty"`
-	FirstEntry  *time.Time `json:"first_entry,omitempty"`
-	Overdue     bool       `json:"overdue"`
+	ID           int64      `json:"id"`
+	Name         string     `json:"name"`
+	Aliases      []string   `json:"aliases"`
+	Phone        string     `json:"phone,omitempty"`
+	Balance      int64      `json:"balance"`
+	LastPayment  *time.Time `json:"last_payment,omitempty"`
+	LastEntry    *time.Time `json:"last_entry,omitempty"`
+	FirstEntry   *time.Time `json:"first_entry,omitempty"`
+	Overdue      bool       `json:"overdue"`
+	RemindersOff bool       `json:"reminders_off"`
+	Replied      bool       `json:"replied"`
 }
 
 type Entry struct {
@@ -279,7 +281,8 @@ SELECT c.id, c.name, c.aliases, COALESCE(c.phone, ''),
        COALESCE(SUM(CASE WHEN e.kind = 'credit' THEN e.amount ELSE -e.amount END) FILTER (WHERE e.undone_at IS NULL), 0)::BIGINT,
        MAX(e.created_at) FILTER (WHERE e.kind = 'payment' AND e.undone_at IS NULL),
        MAX(e.created_at) FILTER (WHERE e.undone_at IS NULL),
-       MIN(e.created_at) FILTER (WHERE e.kind = 'credit' AND e.undone_at IS NULL)
+       MIN(e.created_at) FILTER (WHERE e.kind = 'credit' AND e.undone_at IS NULL),
+       c.reminders_off_at IS NOT NULL, c.replied_at IS NOT NULL
 FROM customers c
 LEFT JOIN entries e ON e.customer_id = c.id AND e.shop_id = c.shop_id
 WHERE c.shop_id = $1 %s
@@ -288,7 +291,7 @@ ORDER BY 5 DESC, c.name`
 
 func scanCustomer(r pgx.CollectableRow) (Customer, error) {
 	var c Customer
-	err := r.Scan(&c.ID, &c.Name, &c.Aliases, &c.Phone, &c.Balance, &c.LastPayment, &c.LastEntry, &c.FirstEntry)
+	err := r.Scan(&c.ID, &c.Name, &c.Aliases, &c.Phone, &c.Balance, &c.LastPayment, &c.LastEntry, &c.FirstEntry, &c.RemindersOff, &c.Replied)
 	cutoff := time.Now().Add(-OverdueAfter)
 	c.Overdue = c.Balance > 0 && c.FirstEntry != nil && c.FirstEntry.Before(cutoff) && (c.LastPayment == nil || c.LastPayment.Before(cutoff))
 	return c, err
@@ -391,7 +394,8 @@ RETURNING id`, shopID, distributorID, productID, qty, unit, message).Scan(&id)
 }
 
 func (s *Store) SetOrderStatus(ctx context.Context, shopID, id int64, status string) error {
-	return changed(s.shop(shopID).exec(ctx, `UPDATE orders SET status = $3 WHERE id = $2 AND shop_id = $1`, shopID, id, status))
+	return changed(s.shop(shopID).exec(ctx, `UPDATE orders SET status = $3, sent_at = CASE WHEN $3 = 'sent' THEN now() ELSE sent_at END
+WHERE id = $2 AND shop_id = $1`, shopID, id, status))
 }
 
 func (s *Store) Orders(ctx context.Context, shopID int64, limit int) ([]Order, error) {
@@ -436,11 +440,12 @@ type QueuedReminder struct {
 	Message string
 }
 
-// QueuedReminders lists reminders waiting to go out, leaving out the shops in skip.
+// QueuedReminders lists reminders waiting to go out, leaving out the shops in skip and customers
+// who turned reminders off.
 func (s *Store) QueuedReminders(ctx context.Context, limit int, skip []int64) ([]QueuedReminder, error) {
 	return query(ctx, s.system(), `
 SELECT r.id, r.shop_id, c.phone, r.message FROM reminders r JOIN customers c ON c.id = r.customer_id AND c.shop_id = r.shop_id
-WHERE r.status = 'approved' AND COALESCE(c.phone, '') <> '' AND r.shop_id <> ALL(COALESCE($2::bigint[], '{}')) ORDER BY r.id LIMIT $1`, []any{limit, skip}, func(r pgx.CollectableRow) (QueuedReminder, error) {
+WHERE r.status = 'approved' AND COALESCE(c.phone, '') <> '' AND c.reminders_off_at IS NULL AND r.shop_id <> ALL(COALESCE($2::bigint[], '{}')) ORDER BY r.id LIMIT $1`, []any{limit, skip}, func(r pgx.CollectableRow) (QueuedReminder, error) {
 		var q QueuedReminder
 		err := r.Scan(&q.ID, &q.ShopID, &q.Phone, &q.Message)
 		return q, err
@@ -448,14 +453,15 @@ WHERE r.status = 'approved' AND COALESCE(c.phone, '') <> '' AND r.shop_id <> ALL
 }
 
 func (s *Store) SetReminderStatus(ctx context.Context, shopID, id int64, status string) error {
-	return changed(s.shop(shopID).exec(ctx, `UPDATE reminders SET status = $3 WHERE id = $2 AND shop_id = $1`, shopID, id, status))
+	return changed(s.shop(shopID).exec(ctx, `UPDATE reminders SET status = $3, sent_at = CASE WHEN $3 = 'sent' THEN now() ELSE sent_at END
+WHERE id = $2 AND shop_id = $1`, shopID, id, status))
 }
 
 func (s *Store) CreateReminder(ctx context.Context, shopID, customerID, amount int64, message, status string) (int64, error) {
 	var id int64
 	err := s.shop(shopID).row(ctx, `
-INSERT INTO reminders (shop_id, customer_id, amount, message, status)
-SELECT $1, c.id, $3::bigint, $4, $5 FROM customers c WHERE c.id = $2 AND c.shop_id = $1
+INSERT INTO reminders (shop_id, customer_id, amount, message, status, sent_at)
+SELECT $1, c.id, $3::bigint, $4, $5, CASE WHEN $5 = 'sent' THEN now() END FROM customers c WHERE c.id = $2 AND c.shop_id = $1
 RETURNING id`, shopID, customerID, amount, message, status).Scan(&id)
 	return id, found(err)
 }
