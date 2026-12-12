@@ -816,10 +816,22 @@ function bindMic() {
 
 /* ---------- UI ---------- */
 
+const FONT = { "kn-IN": "Anek+Kannada", "ta-IN": "Anek+Tamil" };
+
+function loadFont(lang) {
+  if (!FONT[lang] || document.querySelector(`link[data-font="${lang}"]`)) return;
+  const l = document.createElement("link");
+  l.rel = "stylesheet";
+  l.dataset.font = lang;
+  l.href = `https://fonts.googleapis.com/css2?family=${FONT[lang]}:wght@400;500;600&display=swap`;
+  document.head.append(l);
+}
+
 function setLang(lang, save) {
   if (!T[lang]) lang = "hi-IN";
   S.lang = lang;
   store.set("kd.lang", lang);
+  loadFont(lang);
   document.querySelectorAll("#langs button").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.lang === lang)));
   applyLang();
   if (S.data) {
