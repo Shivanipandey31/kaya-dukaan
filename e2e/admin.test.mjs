@@ -104,15 +104,14 @@ test("the admin page fits a 360px phone", { skip: !PASSWORD && "set KD_ADMIN_PAS
   assert.deepEqual(errors, []);
 });
 
-test("a shop name with markup is shown as text", { skip: (!PASSWORD || !DB_EXEC) && "set KD_ADMIN_PASSWORD and KD_DB_EXEC" }, async () => {
+test("a shop name with markup is shown as text", { skip: (!PASSWORD || !DB_EXEC) && "set KD_ADMIN_PASSWORD and KD_DB_EXEC" }, async (t) => {
   const name = `<img src=x onerror="window.__xss=1">Markup Kirana`;
   const owner = `<b onmouseover="window.__xss=2">Bold</b> ji`;
   const q = (v) => "'" + v.replaceAll("'", "''") + "'";
-  execSync(DB_EXEC, {
-    input: `INSERT INTO shops (name, owner_name, phone, onboarded) VALUES (${q(name)}, ${q(owner)}, '919800000999', TRUE)
-            ON CONFLICT (phone) DO UPDATE SET name = EXCLUDED.name, owner_name = EXCLUDED.owner_name;`,
-    stdio: ["pipe", "ignore", "inherit"],
-  });
+  const sql = (input) => execSync(DB_EXEC, { input, stdio: ["pipe", "ignore", "inherit"] });
+  sql(`INSERT INTO shops (name, owner_name, phone, onboarded) VALUES (${q(name)}, ${q(owner)}, '919800000999', TRUE)
+       ON CONFLICT (phone) DO UPDATE SET name = EXCLUDED.name, owner_name = EXCLUDED.owner_name;`);
+  t.after(() => sql(`DELETE FROM shops WHERE phone = '919800000999';`));
   const page = await openAdmin();
   await logIn(page);
   const row = await page.waitForFunction((n) => [...document.querySelectorAll("#rows tr")].find((r) => r.querySelector(".shop-name")?.textContent === n), { timeout: WAIT }, name);
