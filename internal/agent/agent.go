@@ -1125,7 +1125,11 @@ func (a *Agent) FlushReminders(ctx context.Context) (int, error) {
 			a.Log.Warn("queued reminder failed", "err", err)
 			continue
 		}
-		if err := a.Store.SetReminderStatus(ctx, q.ShopID, q.ID, "sent"); err != nil {
+		err := a.Store.SetReminderStatus(ctx, q.ShopID, q.ID, "sent")
+		if errors.Is(err, store.ErrNotFound) {
+			continue
+		}
+		if err != nil {
 			return sent, err
 		}
 		sent++
