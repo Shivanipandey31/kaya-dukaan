@@ -42,6 +42,9 @@ func (r *rig) customers() []store.Customer {
 // spoken text goes to the voice, so it must read as plain words.
 func checkSpeakable(t *testing.T, r *Reply) {
 	t.Helper()
+	if strings.Contains(r.Speak, "%!") || strings.Contains(r.Text, "%!") {
+		t.Fatalf("a reply line was formatted with the wrong arguments:\n%q\n%q", r.Text, r.Speak)
+	}
 	for _, c := range r.Speak {
 		if c > 0x2000 && !unicode.In(c, unicode.Devanagari) || c == '`' || c == '*' {
 			t.Fatalf("spoken text has %q: %q", c, r.Speak)

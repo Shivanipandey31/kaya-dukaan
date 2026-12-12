@@ -224,6 +224,7 @@ func TestStockTipNamesTheShopsProduct(t *testing.T) {
 	if !strings.Contains(r.Text, `📦 "Aata कितना बचा है?"`) {
 		t.Fatalf("stock tip: %q", r.Text)
 	}
+	checkSpeakable(t, r)
 }
 
 type fakeTranslator struct{ text string }

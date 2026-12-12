@@ -113,6 +113,9 @@ func (r *rig) say(text string) *Reply {
 	if err != nil {
 		r.t.Fatalf("%q: %v", text, err)
 	}
+	if strings.Contains(rep.Text+rep.Speak, "%!") {
+		r.t.Fatalf("%q: a reply line was formatted with the wrong arguments:\n%q\n%q", text, rep.Text, rep.Speak)
+	}
 	return rep
 }
 
