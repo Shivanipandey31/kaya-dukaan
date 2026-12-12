@@ -373,8 +373,8 @@ function ideaGroups() {
   const shop = S.data.shop;
   if (!shop.onboarded)
     return S.lang === "en-IN"
-      ? [["Set up the shop", ["Namaste", "My shop is called Shree Ganesh Kirana, language Hindi"]]]
-      : [["दुकान सेट करें", ["नमस्ते", "मेरी दुकान का नाम श्री गणेश किराना है, भाषा हिंदी"]]];
+      ? [["Set up the shop", ["Namaste", "Shree Ganesh Kirana", "Sharma ji"]]]
+      : [["दुकान सेट करें", ["नमस्ते", "श्री गणेश किराना", "शर्मा जी"]]];
   if (S.lang === "kn-IN" && S.cfg.keys.groq)
     return [
       ["ಖಾತೆ", ["ರಮೇಶ್ ಭಯ್ಯ 260 ರೂಪಾಯಿ ಸಾಲ ತಗೊಂಡ್ರು", "ಶರ್ಮಾ ಜೀ 500 ರೂಪಾಯಿ ಕೊಟ್ರು", "ಶರ್ಮಾ ಜೀ ಎಷ್ಟು ಬಾಕಿ ಇದೆ?"]],
