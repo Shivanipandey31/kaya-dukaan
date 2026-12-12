@@ -763,11 +763,13 @@ Setup notes:
 
 A native app in [`android/`](android/): Kotlin, Jetpack Compose and Material 3, talking to the same Go server as the dashboard and WhatsApp.
 
-- **Splash:** "Awaaz se khata" in under 2 seconds: a mic pops in, sound rings and a waveform play, the voice turns into ₹ and then a khata page that ticks itself, and the wordmark rises. Later opens play a short version, a tap skips it, and with animations turned off in Android settings it shows the last frame.
-- **Language:** हिंदी, English, ಕನ್ನಡ or தமிழ் on first open, picked from the phone's language. Every screen is in all four (`res/values`, `values-hi`, `values-kn`, `values-ta`; a test checks none is missing a string), Settings can switch it, and sign-up sends it as `lang`.
-- **Sign-up with WhatsApp:** type a mobile number (10 digits from 6 to 9, with or without +91), tap **Send on WhatsApp**, and WhatsApp opens with `KAYA <code>` typed to Kaya. The app checks `/api/auth/whatsapp/status` every 2 seconds, shows the 10-minute countdown, and offers a new code or another number. Each error has its own message: a wrong number, too many codes, Kaya's WhatsApp being off, an expired code, and no internet. Only one status check is open at a time, because the server sends the session in the first `verified` answer only.
-- **Home:** the shop's total due, today's credit and payments, the khata (customers, balances, 14+ day dues), the ledger and the chat with Kaya, from `GET /api/shops/{id}/state`. It reloads live from `/api/events`, so an entry from WhatsApp or the website shows within a second; a dropped stream reconnects after 2 seconds, waiting longer up to 30 while the server is away, and a refused one (401, 403) stops. Type an entry, or tap the mic: with `GROQ_API_KEY` on the server the note goes to `/voice` as `.m4a`, and without it the phone's own speech recognition turns it into text for `/say`, like the dashboard does in the browser.
-- **Settings:** language, logged-in devices, logout, and (debug builds only) the server URL.
+It follows the website's design: the same green, haldi and udhaar-red tokens as `app.css`, the Anek fonts in each script (bundled in `res/font`, with their SIL Open Font License in `res/raw/anek_ofl.txt` and under **Fonts and licences** in Settings), and the sign-in page's scene of a mic, sound bars and a khata page with a tick. The app is light only.
+
+- **Splash:** the sign-in page's scene played once on the deep green panel: the mic listens, the sound bars move, the khata page arrives with its lines, ₹ and a tick, and "You speak. Kaya writes." rises below. Later opens play a short version, a tap skips it, and with animations turned off in Android settings it shows the last frame.
+- **Language:** हिंदी, English, ಕನ್ನಡ or தமிழ் on first open, as four tiles each in its own script, picked from the phone's language; the heading switches to the tapped language at once. Every screen is in all four (`res/values`, `values-hi`, `values-kn`, `values-ta`; a test checks none is missing a string), Settings and the sign-in page can switch it, and sign-up sends it as `lang`.
+- **Sign-up with WhatsApp:** the website's layout: the green panel with the scene on top, then the number. Type a mobile number (10 digits from 6 to 9, with or without +91), tap **Send on WhatsApp**, and WhatsApp opens with `KAYA <code>` typed to Kaya; the code is shown in a turmeric chip. The app checks `/api/auth/whatsapp/status` every 2 seconds, shows a live dot and the 10-minute countdown, and offers a new code or another number. Each error has its own message: a wrong number, too many codes, Kaya's WhatsApp being off, an expired code, and no internet. Only one status check is open at a time, because the server sends the session in the first `verified` answer only. A new shop sees "Your shop is ready 🎉" and opens it with a tap, after reading that Kaya has asked its name on WhatsApp.
+- **Home:** a khata page: the shop's total due large, then today's credit in red and payments in green, the khata (customers with initials, balances, 14+ day dues), the ledger and the chat with Kaya, from `GET /api/shops/{id}/state`. It reloads live from `/api/events`, so an entry from WhatsApp or the website shows within a second; a dropped stream reconnects after 2 seconds, waiting longer up to 30 while the server is away, and a refused one (401, 403) stops. The big mic at the bottom is the main action (the keyboard button beside it types instead): with `GROQ_API_KEY` on the server the note goes to `/voice` as `.m4a`, and without it the phone's own speech recognition turns it into text for `/say`, like the dashboard does in the browser.
+- **Settings:** the shop and your role, language, logged-in devices (helpers' devices are tagged, and any other device can be logged out), logout after a confirmation, the font licence, and (debug builds only) the server URL.
 
 The session is kept with DataStore, encrypted with an AES key in the Android Keystore, and never logged. The app sends it as `Authorization: Bearer` on every call, `/api/events` included.
 
@@ -810,6 +812,14 @@ Build with `-Pkaya.sessionsApi=true` against a server that has the sessions API 
 - When Home opens it asks `/api/me`, so a session ended from another device is noticed even with `WEB_LOGIN=open`. A 401 from any call made with the current session forgets it on the phone and goes back to the login screen, with nothing to go back to.
 - **Logged-in devices** lists `/api/auth/sessions` and can end any of them; **Logout** calls `/api/auth/logout` and forgets the session even when the server cannot be reached.
 - With `WEB_LOGIN=required`, another shop's routes answer `403 not_your_shop`, which Home shows as a message.
+
+**Checking the signed-in screens without WhatsApp** (debug builds only): make a session for a test shop on the server (a `sessions` row whose `token_hash` is the SHA-256 hex of `kaya-session:<token>`, with `client` `app`), then hand the token to the app through its private storage, which only `adb shell run-as` can write and only for a debuggable build:
+
+```bash
+adb shell "run-as com.kayadukaan.app sh -c 'mkdir -p files && echo <token> <shop id> <member id> owner > files/debug-session'"
+```
+
+The next time a screen opens, `DebugSessionProvider` (in `app/src/debug`, so not in a release build) signs in with it and deletes the file.
 
 Without the flag the app uses `MockSessionRepository`, for tests and for a server without the sessions API: the sign-up still runs for real, the session is made up on the phone and never sent to the server, **Logged-in devices** shows only this phone, and **Logout** only forgets it here.
 
