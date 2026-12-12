@@ -54,7 +54,7 @@ func (a *Agent) warnDue(ctx context.Context, shop *store.Shop, r *Reply) {
 		return
 	}
 	text, speak := lPlanDue.fill(timeLeft(time.Until(*b.SuspendsAt), b.DaysLeft)).in(r.Lang)
-	r.Text = strings.TrimSpace(r.Text + " " + text)
+	r.Text = strings.TrimSpace(r.Text + "\n" + text)
 	r.Speak = strings.TrimSpace(r.Speak + " " + speak)
 }
 
