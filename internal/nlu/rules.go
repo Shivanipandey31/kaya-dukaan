@@ -312,8 +312,8 @@ func (Rules) Parse(ctx context.Context, text, langHint string, c Context) (Inten
 
 var (
 	helperWords = set("helper helpers helpar madadgar")
-	entryWords  = set("entry entri entries likha likhi likhe galat galti last pichhli pichla pichli")
-	moneyWords  = set("udhar udhaar credit rupaye rupees rs jama chukaya paid payment")
+	entryWords  = set("entry entri entries likha likhi likhe galat galti")
+	moneyWords  = set("udhar udhaar credit rupaye rupees rs")
 )
 
 // helperIntent reads "Helper add karo", "Helpers dikhao", "helper hatao" and "98xxxx12 ko hatao".
@@ -322,10 +322,10 @@ var (
 func helperIntent(toks, canon []string, text string, c Context) string {
 	named := countIn(canon, helperWords) > 0
 	ref := HelperRef(text)
-	if !named && ref == "" || countIn(canon, entryWords)+countIn(canon, moneyWords)+countIn(canon, strongPay) > 0 || len(FindNames(toks, c.Customers)) > 0 {
+	if !named && ref == "" || countIn(canon, entryWords)+countIn(canon, moneyWords) > 0 || len(FindNames(toks, c.Customers)) > 0 {
 		return ""
 	}
-	if ref == "" && slices.ContainsFunc(toks, isDigitStr) {
+	if ref == "" && slices.ContainsFunc(Numbers(toks), func(n Number) bool { return n.Int() >= 10 }) {
 		return ""
 	}
 	switch {
