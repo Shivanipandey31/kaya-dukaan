@@ -472,7 +472,13 @@ There is no payment gateway yet. Every new shop starts on a free trial (`TRIAL_P
 - **Due** (paid time is over): Kaya still works, and once a day (IST) adds one line to a reply or the 9 pm summary, like "आपका प्लान खत्म हो गया है, 7 दिन में सर्विस रुक जाएगी।"
 - **Suspended** (`GRACE_PERIOD` after it fell due, 7 days by default, or paused by the admin): Kaya only replies "सर्विस अभी बंद है। दोबारा चालू करने के लिए एडमिन से संपर्क करें।" She writes nothing and finishes no open question, voice notes are answered before any speech to text, and the 9 pm summary and queued reminders are held. The khata is kept.
 
-Marking a shop paid adds the time to the end of its paid time while it is still in its grace, so the grace days are not free, and counts from now once it was suspended. Paying does not lift an admin pause: that stays until the admin lifts it. Reminders held while a shop was suspended are dropped when it pays, or when the admin lifts the pause, so no old balance goes out late.
+Marking a shop paid (30 days from the admin page) counts from:
+
+- **Now, during a trial.** A trial is free access, not paid time, so the days left in it are not added on.
+- **The end of its paid time, for a paid shop paying early or a due shop in its grace.** So paying early loses nothing, and the grace days are not free.
+- **Now, once it was suspended.**
+
+Paying does not lift an admin pause: that stays until the admin lifts it. Reminders held while a shop was suspended are dropped when it pays, or when the admin lifts the pause, so no old balance goes out late.
 
 The status is worked out from `paid_until` on every read and shows on each shop as `billing` (`status`, `paid_until`, `days_left`) in `GET /api/shops/{id}/state`. It is separate from the owner's own "ruk jao" / "chalu karo", so no owner message can lift it. The demo shop is never billed.
 
@@ -485,7 +491,7 @@ Both periods take `30d` or a Go duration, so a live demo can run with `TRIAL_PER
 - **Off until you set `ADMIN_PASSWORD`.** Without it `/admin` only says how to turn it on, and every `/api/admin/*` call answers 404.
 - **Login.** The password is compared in constant time. Five wrong tries from one address lock that address out for 15 minutes. A good login sets an HMAC-signed `HttpOnly`, `SameSite=Strict` cookie for 12 hours (`Secure` behind https), signed with `ADMIN_SESSION_KEY`, or a random key per start when that is unset. Log out ends the session; changing the password ends them all.
 - **The table.** Name, owner, phone (masked like `98xxxx12`, click for the full number), joined, last active (the owner's last message), entries in the last 7 days, billing status with plan and days left or the suspension date, paused by the admin, in setup, and the demo flag. Sort by a column and filter by status. Counts at the top leave out the demo shop.
-- **Actions.** Mark paid (30 more days), make overdue and make suspended (to show billing in a demo), and pause or resume. Each asks first and shows its result in the row. The demo shop's are disabled and refused by the server.
+- **Actions.** Mark paid (30 days, counted as in [Trial, due and paused shops](#-trial-due-and-paused-shops)), make overdue and make suspended (to show billing in a demo), and pause or resume. Each asks first and shows its result in the row. The demo shop's are disabled and refused by the server.
 - **Live.** A shop that messages Kaya for the first time shows up at once, and rows update on every message and billing change. These rows go over their own stream, `/api/admin/events`, which needs the admin login; the shopkeeper stream never carries them.
 - **Audit log.** Every login, logout and action is written to `admin_audit` and the last 50 show at the bottom.
 - **Cross-site calls are refused.** Every change must come from the admin page itself (`Sec-Fetch-Site: same-origin`, or an `Origin` matching the host).
