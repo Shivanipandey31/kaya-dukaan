@@ -436,13 +436,13 @@ func (s *Store) MoveStock(ctx context.Context, shopID, productID int64, delta in
 	defer tx.Rollback(ctx)
 	var before int
 	if err = tx.QueryRow(ctx, `SELECT stock FROM products WHERE id = $1 AND shop_id = $2 FOR UPDATE`, productID, shopID).Scan(&before); err != nil {
-		return 0, 0, err
+		return 0, 0, found(err)
 	}
 	stock = before + delta
 	if stock < 0 {
 		stock, delta = 0, -before
 	}
-	if _, err = tx.Exec(ctx, `UPDATE products SET stock = $2 WHERE id = $1`, productID, stock); err != nil {
+	if _, err = tx.Exec(ctx, `UPDATE products SET stock = $2 WHERE id = $1 AND shop_id = $3`, productID, stock, shopID); err != nil {
 		return 0, 0, err
 	}
 	if err = tx.QueryRow(ctx, `
