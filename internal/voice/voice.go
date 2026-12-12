@@ -159,7 +159,9 @@ func Duration(ctx context.Context, audio []byte) uint32 {
 		return 0
 	}
 	var secs float64
-	fmt.Sscanf(string(bytes.TrimSpace(out)), "%f", &secs)
+	if _, err := fmt.Sscanf(string(bytes.TrimSpace(out)), "%f", &secs); err != nil {
+		return 0
+	}
 	return uint32(secs + 0.5)
 }
 
