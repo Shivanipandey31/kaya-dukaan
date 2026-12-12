@@ -184,62 +184,6 @@ erDiagram
     distributors ||--o{ orders : receives
     products |o--o{ orders : "ordered in"
     products ||--o{ stock_moves : "moved by"
-
-    shops {
-        bigint id PK
-        text phone UK
-    }
-    customers {
-        bigint id PK
-        bigint shop_id FK
-    }
-    entries {
-        bigint id PK
-        bigint shop_id FK
-        bigint customer_id FK
-        bigint audio_id FK
-    }
-    audio {
-        bigint id PK
-        bigint shop_id FK
-    }
-    distributors {
-        bigint id PK
-        bigint shop_id FK
-    }
-    products {
-        bigint id PK
-        bigint shop_id FK
-        bigint distributor_id FK
-    }
-    orders {
-        bigint id PK
-        bigint shop_id FK
-        bigint distributor_id FK
-        bigint product_id FK
-    }
-    stock_moves {
-        bigint id PK
-        bigint shop_id FK
-        bigint product_id FK
-    }
-    reminders {
-        bigint id PK
-        bigint shop_id FK
-        bigint customer_id FK
-    }
-    actions {
-        bigint id PK
-        bigint shop_id FK
-    }
-    messages {
-        bigint id PK
-        bigint shop_id FK
-        bigint audio_id FK
-    }
-    pending {
-        bigint shop_id PK, FK
-    }
 ```
 
 Amounts are whole rupees (`BIGINT`, no paise). Every `shop_id` is `NOT NULL` with `ON DELETE CASCADE`, so deleting a shop deletes everything it owns. When WhatsApp is on, the WhatsApp library also keeps its linked-device session in its own `whatsmeow_*` tables in the same database; those are not part of this schema. Open a table to see its columns.
