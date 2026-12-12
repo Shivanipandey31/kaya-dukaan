@@ -76,6 +76,7 @@ func TestSendTellsAGoneTokenFromOtherErrors(t *testing.T) {
 		gone   bool
 	}{
 		{"unregistered", 404, `{"error":{"code":404,"status":"NOT_FOUND","message":"Requested entity was not found.","details":[{"@type":"type.googleapis.com/google.firebase.fcm.v1.FcmError","errorCode":"UNREGISTERED"}]}}`, true},
+		{"unregistered without a status", 404, `{"error":{"code":404,"details":[{"errorCode":"UNREGISTERED"}]}}`, true},
 		{"not found", 404, `{"error":{"code":404,"status":"NOT_FOUND","details":[{"@type":"type.googleapis.com/google.firebase.fcm.v1.FcmError","errorCode":"NOT_FOUND"}]}}`, true},
 		{"a bare 404, like a wrong project", 404, `{"error":{"code":404,"status":"NOT_FOUND","message":"Requested entity was not found."}}`, false},
 		{"a 404 page", 404, `not found`, false},

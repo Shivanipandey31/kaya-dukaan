@@ -176,17 +176,22 @@ func TestNothingIsSentWhenPushIsOff(t *testing.T) {
 func TestAFullQueueDropsInsteadOfWaiting(t *testing.T) {
 	tokens := &fakeTokens{tokens: map[int64][]store.PushToken{}}
 	p := New(&fakeSender{}, tokens, quiet())
-	start := time.Now()
-	queued := 0
-	for i := range queueSize + 50 {
-		if p.Notify(int64(i), Summary) {
-			queued++
+	queued := make(chan int)
+	go func() {
+		n := 0
+		for i := range queueSize + 50 {
+			if p.Notify(int64(i), Summary) {
+				n++
+			}
 		}
-	}
-	if queued != queueSize {
-		t.Fatalf("queued %d, want %d", queued, queueSize)
-	}
-	if time.Since(start) > time.Second {
+		queued <- n
+	}()
+	select {
+	case n := <-queued:
+		if n != queueSize {
+			t.Fatalf("queued %d, want %d", n, queueSize)
+		}
+	case <-time.After(2 * time.Second):
 		t.Fatal("a full queue held up the caller")
 	}
 }
