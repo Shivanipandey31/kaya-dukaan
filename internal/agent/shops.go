@@ -26,7 +26,7 @@ func (a *Agent) ShopCommand(ctx context.Context, phone, text string, heard float
 	cmd := nlu.ReadShopCommand(text, shopCands(shops))
 	target := findShop(shops, cmd.ShopID)
 	if cmd.At {
-		if target == nil || target.Shop.ID == active.Shop.ID || !active.Shop.Onboarded {
+		if target == nil || target.Shop.ID == active.Shop.ID || !target.Shop.Onboarded {
 			return nil, nil, nil
 		}
 		if err := a.Store.SetActive(ctx, phone, target.Shop.ID); err != nil {
@@ -34,8 +34,7 @@ func (a *Agent) ShopCommand(ctx context.Context, phone, text string, heard float
 		}
 		return nil, target, nil
 	}
-	// While a new shop is being set up, what the owner says is its name, unless they go to a shop by name.
-	if cmd.Kind == "" || !active.Shop.Onboarded && (cmd.Kind != nlu.SwitchShop || target == nil) {
+	if cmd.Kind == "" {
 		return nil, nil, nil
 	}
 	lang := replyLang(active.Shop.Lang, text)

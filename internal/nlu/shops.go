@@ -20,12 +20,13 @@ var (
 	switchFill   = set("pe par mein me main men ki ka ke ko do de karo kar khata ab abhi ji please plz wali vali to on go")
 	otherWords   = set("dusri dusra doosri doosra other second")
 	createVerbs  = set("jodo jod joro add banao bana banani create register shuru start")
-	listWords    = set("sab sabhi saari sari kitni list all my")
 	summaryWords = set("hisab hisaab summary total kul")
 
 	newShopPhrases = []string{"nayi dukaan", "nai dukaan", "naya dukaan", "new dukaan", "new shop", "new store", "another shop", "another store",
 		"ek aur dukaan", "aur ek dukaan", "dukaan jodo", "dukaan jod do", "dukaan add", "add dukaan", "add shop", "add a shop", "dukaan banao", "create shop", "register shop"}
 	switchPhrases = []string{"dukaan badlo", "dukaan badal do", "dukaan change", "shop badlo", "change shop", "switch shop", "change store", "switch store", "change the shop", "switch the shop"}
+	listPhrases   = []string{"kitni dukaan", "sab dukaan", "sabhi dukaan", "saari dukaan", "dukaan list", "dukaan dikhao", "my shops", "my stores", "list shops", "list my shops",
+		"all shops", "all my shops", "show shops", "show my shops", "which shops"}
 )
 
 // ShopCmd is what a message says about the sender's shops.
@@ -76,7 +77,7 @@ func ReadShopCommand(text string, shops []Candidate) ShopCmd {
 		return ShopCmd{Kind: NewShop}
 	case other || anyOf(canon, switchPhrases...):
 		return ShopCmd{Kind: SwitchShop}
-	case countIn(canon, hindiPlural) > 0 || countIn(canon, listWords) > 0:
+	case countIn(canon, hindiPlural) > 0 || anyOf(canon, listPhrases...):
 		return ShopCmd{Kind: ListShops}
 	}
 	return ShopCmd{}
