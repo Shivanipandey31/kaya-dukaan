@@ -73,8 +73,7 @@ func TestFirstEntryShowsTheKhataCardOnce(t *testing.T) {
 	r.say("hi")
 	r.say("Shree Ganesh Kirana")
 	r.say("Sharma ji")
-	r.expect("Ramesh ne 200 ka udhaar liya", "नया खाता खोलूँ")
-	rep := r.expect("haan", "✅ लिख दिया!\n🎉 आपका पहला खाता बन गया!")
+	rep := r.expect("Ramesh ne 200 ka udhaar liya", "✅ लिख दिया!\n🎉 आपका पहला खाता बन गया!")
 	for _, want := range []string{`💰 "Ramesh ने 100 दिए"`, "↩️", "रोज़ रात 9 बजे"} {
 		if !strings.Contains(rep.Text, want) {
 			t.Errorf("first entry reply is missing %q: %q", want, rep.Text)
@@ -124,8 +123,7 @@ func TestOtherQuestionsDoNotBlockTheFirstEntry(t *testing.T) {
 	if rep := r.say("Ramesh ka kitna baaki hai?"); strings.Contains(rep.Text, "🎉") || strings.Contains(rep.Text, "①") {
 		t.Fatalf("a question after setup: %q", rep.Text)
 	}
-	r.say("Ramesh ne 200 ka udhaar liya")
-	r.expect("haan", "🎉")
+	r.expect("Ramesh ne 200 ka udhaar liya", "🎉")
 }
 
 func TestEntryBeforeSetupIsWrittenAfterIt(t *testing.T) {
@@ -139,8 +137,7 @@ func TestEntryBeforeSetupIsWrittenAfterIt(t *testing.T) {
 		t.Fatal("an entry was written before setup")
 	}
 	r.expect("Shree Ganesh Kirana", "②")
-	r.expect("Sharma ji", "ठीक है Sharma ji 🙂\nRamesh नया ग्राहक है। नया खाता खोलूँ?")
-	r.expect("haan", "🎉")
+	r.expect("Sharma ji", "ठीक है Sharma ji 🙂\n✅ लिख दिया!\n🎉")
 	c := r.customers()
 	if len(c) != 1 || c[0].Name != "Ramesh" || c[0].Balance != 200 {
 		t.Fatalf("held entry: %+v", c)
@@ -155,11 +152,10 @@ func TestEntryAtTheOwnerQuestionFinishesSetup(t *testing.T) {
 	r := newShopRig(t)
 	r.say("hi")
 	r.say("Shree Ganesh Kirana")
-	r.expect("Ramesh ne 200 ka udhaar liya", "नया खाता खोलूँ")
+	r.expect("Ramesh ne 200 ka udhaar liya", "🎉")
 	if s := r.shopNow(); !s.Onboarded || s.OwnerName != "" {
 		t.Fatalf("shop: %+v", s)
 	}
-	r.expect("haan", "🎉")
 }
 
 func TestSetupInEnglish(t *testing.T) {
@@ -173,8 +169,7 @@ func TestSetupInEnglish(t *testing.T) {
 	if s := r.shopNow(); s.Lang != "en" {
 		t.Fatalf("shop language %q, want en", s.Lang)
 	}
-	r.expect("Ramesh took 200 on credit", "new customer")
-	rep = r.expect("yes", "✅ Saved!\n🎉 Your first khata is ready!")
+	rep = r.expect("Ramesh took 200 on credit", "✅ Saved!\n🎉 Your first khata is ready!")
 	if !strings.Contains(rep.Text, "Every day at 9 pm") || rep.Ledger != "📒 Ramesh\nCredit: ₹200\nTotal due: ₹200" {
 		t.Fatalf("english first entry: %q %q", rep.Text, rep.Ledger)
 	}

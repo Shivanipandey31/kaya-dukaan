@@ -589,10 +589,7 @@ func (t *turn) write(ctx context.Context, kind string, amount int64, items strin
 		return t.say(lNotSure).with("unsure", nil), nil
 	case cust == nil:
 		pe.Name = newName
-		if err := t.a.Store.SetPending(ctx, t.shop.ID, "create_customer", pe); err != nil {
-			return nil, err
-		}
-		return t.say(lNewCustomer.f(newName)).with("confirm", map[string]any{"name": newName}, "Haan", "Nahi"), nil
+		return t.newCustomer(ctx, pe, t.text, t.in.AudioID)
 	case amount <= 0:
 		pe.CustomerID, pe.Call = cust.ID, call
 		if err := t.a.Store.SetPending(ctx, t.shop.ID, "ask_amount", pe); err != nil {
@@ -601,6 +598,35 @@ func (t *turn) write(ctx context.Context, kind string, amount int64, items strin
 		return t.say(lAskAmount.f(call)).with("ask", nil), nil
 	}
 	return t.saveEntry(ctx, cust.ID, call, kind, amount, items, t.text, t.in.AudioID)
+}
+
+// newCustomer handles an entry for a name the khata does not have. The shop's first customer gets a
+// khata straight away, since there is nobody to mix them up with; any later one is asked about first.
+func (t *turn) newCustomer(ctx context.Context, pe pendingEntry, said string, audio *int64) (*Reply, error) {
+	if len(t.data.customers) > 0 {
+		if err := t.a.Store.SetPending(ctx, t.shop.ID, "create_customer", pe); err != nil {
+			return nil, err
+		}
+		return t.say(lNewCustomer.f(pe.Name)).with("confirm", map[string]any{"name": pe.Name}, "Haan", "Nahi"), nil
+	}
+	id, err := t.openKhata(ctx, pe.Name)
+	if err != nil {
+		return nil, err
+	}
+	return t.saveEntry(ctx, id, pe.Name, pe.Kind, pe.Amount, pe.Items, said, audio)
+}
+
+func (t *turn) openKhata(ctx context.Context, name string) (int64, error) {
+	aliases := []string{strings.ToLower(name)}
+	id, err := t.a.Store.CreateCustomer(ctx, t.shop.ID, name, aliases)
+	if err != nil {
+		return 0, err
+	}
+	if err := t.a.Store.RecordAction(ctx, t.shop.ID, "customer", "Naya khata: "+name, "customers", id); err != nil {
+		return 0, err
+	}
+	t.data.customers = append(t.data.customers, store.Customer{ID: id, Name: name, Aliases: aliases})
+	return id, nil
 }
 
 func (t *turn) askChoose(ctx context.Context, pe pendingEntry, ties []nlu.Match) (*Reply, error) {
@@ -1399,10 +1425,7 @@ func (t *turn) resolvePending(ctx context.Context, p *store.Pending) (*Reply, er
 				return t.askChoose(ctx, pe, ties)
 			case cust == nil:
 				pe.Name = newName
-				if err := t.a.Store.SetPending(ctx, t.shop.ID, "create_customer", pe); err != nil {
-					return nil, err
-				}
-				return t.say(lNewCustomer.f(newName)).with("confirm", map[string]any{"name": newName}, "Haan", "Nahi"), nil
+				return t.newCustomer(ctx, pe, said, audio)
 			}
 			return t.saveEntry(ctx, cust.ID, call, pe.Kind, pe.Amount, pe.Items, said, audio)
 		}
@@ -1455,12 +1478,10 @@ func (t *turn) resolvePending(ctx context.Context, p *store.Pending) (*Reply, er
 			if err := clear(); err != nil {
 				return nil, err
 			}
-			id, err := t.a.Store.CreateCustomer(ctx, t.shop.ID, pe.Name, []string{strings.ToLower(pe.Name)})
+			id, err := t.openKhata(ctx, pe.Name)
 			if err != nil {
 				return nil, err
 			}
-			_ = t.a.Store.RecordAction(ctx, t.shop.ID, "customer", "Naya khata: "+pe.Name, "customers", id)
-			t.data.customers = append(t.data.customers, store.Customer{ID: id, Name: pe.Name})
 			if pe.Amount <= 0 {
 				pe.CustomerID, pe.Call, pe.Said = id, pe.Name, said
 				if err := t.a.Store.SetPending(ctx, t.shop.ID, "ask_amount", pe); err != nil {
