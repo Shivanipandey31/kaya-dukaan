@@ -34,7 +34,10 @@ async function signInPage(width) {
   await page.setViewport({ width, height: 860 });
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.evaluateOnNewDocument(() => localStorage.setItem("kd.signinLang", "en"));
+  await page.evaluateOnNewDocument(() => {
+    localStorage.setItem("kd.signinLang", "en");
+    if (!localStorage.getItem("kd.lang")) localStorage.setItem("kd.lang", "en-IN");
+  });
   await page.goto(BASE + "/login.html", { waitUntil: "networkidle0" });
   return { page, errors };
 }
