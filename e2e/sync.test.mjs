@@ -247,6 +247,30 @@ for (const [w, h] of [[360, 740], [390, 844], [430, 932], [768, 1024], [1024, 76
   });
 }
 
+test("a start-up error is shown on a wide screen", async () => {
+  const page = await browser.newPage();
+  await page.setViewport({ width: 1440, height: 900 });
+  await page.setRequestInterception(true);
+  page.on("request", (r) =>
+    new URL(r.url()).pathname === "/api/shops"
+      ? r.respond({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "internal", message: "database is down" }) })
+      : r.continue(),
+  );
+  await page.goto(BASE, { waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => !document.querySelector("#toast").hidden, { timeout: WAIT });
+  const seen = await page.evaluate(() => {
+    const t = document.querySelector("#toast");
+    const b = t.getBoundingClientRect();
+    let op = 1;
+    for (let el = t; el; el = el.parentElement) op *= Number(getComputedStyle(el).opacity);
+    return { text: t.textContent, op, top: t.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)) };
+  });
+  assert.match(seen.text, /database is down/);
+  assert.equal(seen.op, 1, "the toast or a parent is transparent");
+  assert.ok(seen.top, "something covers the toast");
+  await page.close();
+});
+
 test("hindi replies and buttons are in Devanagari, and out of stock is said plainly", async () => {
   const id = await freshDemo();
   const page = await openPage();
