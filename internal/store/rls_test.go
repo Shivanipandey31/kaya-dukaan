@@ -80,12 +80,14 @@ func shopIDs(ctx context.Context, sc scope, table string) ([]int64, error) {
 func TestEveryShopTableHasAPolicy(t *testing.T) {
 	st, pool, _, _ := twoShops(t)
 	ctx := context.Background()
-	app, _ := roles(t, st)
+	app, system := roles(t, st)
 	rows, err := pool.Query(ctx, `
 SELECT c.relname, c.relrowsecurity, c.relforcerowsecurity,
-       EXISTS (SELECT 1 FROM pg_policies p WHERE p.tablename = c.relname AND p.policyname = 'shop_isolation' AND p.roles = ARRAY[$1]::name[])
+       (SELECT count(*) FROM pg_policies p WHERE p.tablename = c.relname AND p.permissive = 'PERMISSIVE' AND p.cmd = 'ALL' AND (
+          (p.policyname = 'shop_isolation' AND p.roles = ARRAY[$1]::name[]) OR
+          (p.policyname = 'system_access' AND p.roles = ARRAY[$2]::name[]))) = 2
 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-WHERE n.nspname = current_schema() AND c.relkind = 'r' ORDER BY 1`, app)
+WHERE n.nspname = current_schema() AND c.relkind = 'r' ORDER BY 1`, app, system)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,7 +233,7 @@ FROM pg_roles a, pg_roles s WHERE a.rolname = $1 AND s.rolname = $2`, app, syste
 		Scan(&appSuper, &appBypass, &appLogin, &sysBypass, &sysLogin); err != nil {
 		t.Fatal(err)
 	}
-	if appSuper || appBypass || appLogin || !sysBypass || sysLogin {
+	if appSuper || appBypass || appLogin || sysBypass || sysLogin {
 		t.Fatalf("app role super %v bypassrls %v login %v, system role bypassrls %v login %v", appSuper, appBypass, appLogin, sysBypass, sysLogin)
 	}
 	var user, super, shop string

@@ -17,6 +17,8 @@ BEGIN
     ALTER TABLE shops FORCE ROW LEVEL SECURITY;
     DROP POLICY IF EXISTS shop_isolation ON shops;
     EXECUTE format('CREATE POLICY shop_isolation ON shops TO %I USING (id = %s) WITH CHECK (id = %s)', app, shop, shop);
+    DROP POLICY IF EXISTS system_access ON shops;
+    EXECUTE format('CREATE POLICY system_access ON shops TO %I USING (true) WITH CHECK (true)', sys);
 
     FOR t IN
         SELECT c.table_name FROM information_schema.columns c
@@ -35,5 +37,7 @@ BEGIN
         EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
         EXECUTE format('DROP POLICY IF EXISTS shop_isolation ON %I', t);
         EXECUTE format('CREATE POLICY shop_isolation ON %I TO %I USING (shop_id = %s) WITH CHECK (shop_id = %s)', t, app, shop, shop);
+        EXECUTE format('DROP POLICY IF EXISTS system_access ON %I', t);
+        EXECUTE format('CREATE POLICY system_access ON %I TO %I USING (true) WITH CHECK (true)', t, sys);
     END LOOP;
 END $$;

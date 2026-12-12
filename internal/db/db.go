@@ -82,24 +82,26 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 }
 
 func rolesErr(app, system, user string, err error) error {
-	return fmt.Errorf("row-level security needs the roles %[1]s and %[2]s (BYPASSRLS), and %[3]s must be "+
-		"a member of both: connect once as a superuser, or have one run "+
-		"CREATE ROLE %[1]s NOLOGIN; CREATE ROLE %[2]s NOLOGIN BYPASSRLS; GRANT %[1]s, %[2]s TO %[3]s: %[4]w", app, system, user, err)
+	return fmt.Errorf("row-level security needs the roles %[1]s and %[2]s, and %[3]s must be "+
+		"a member of both: give %[3]s CREATEROLE, or have a superuser run "+
+		"CREATE ROLE %[1]s NOLOGIN; CREATE ROLE %[2]s NOLOGIN; GRANT %[1]s, %[2]s TO %[3]s WITH INHERIT FALSE: %[4]w", app, system, user, err)
 }
 
 func checkRoles(ctx context.Context, pool *pgxpool.Pool, app, system, user string) error {
-	var appSuper, appBypass, sysBypass bool
+	var appSuper, appBypass, inherits bool
 	err := pool.QueryRow(ctx, `
-SELECT a.rolsuper, a.rolbypassrls, s.rolbypassrls
-FROM pg_roles a, pg_roles s WHERE a.rolname = $1 AND s.rolname = $2`, app, system).Scan(&appSuper, &appBypass, &sysBypass)
+SELECT a.rolsuper, a.rolbypassrls, NOT u.rolsuper AND pg_has_role(u.oid, s.oid, 'USAGE')
+FROM pg_roles a, pg_roles s, pg_roles u WHERE a.rolname = $1 AND s.rolname = $2 AND u.rolname = current_user`, app, system).
+		Scan(&appSuper, &appBypass, &inherits)
 	if err != nil {
 		return rolesErr(app, system, user, err)
 	}
 	if appSuper || appBypass {
 		return fmt.Errorf("role %s must not be a superuser or have BYPASSRLS, or row-level security does nothing", app)
 	}
-	if !sysBypass {
-		return fmt.Errorf("role %s needs BYPASSRLS", system)
+	if inherits {
+		return fmt.Errorf("%[1]s inherits %[2]s, so it sees every shop without switching roles: "+
+			"GRANT %[2]s TO %[1]s WITH INHERIT FALSE (after revoking the old grant), or make %[1]s NOINHERIT", user, system)
 	}
 	tx, err := pool.Begin(ctx)
 	if err != nil {

@@ -123,7 +123,7 @@ func TestMigrateAsOwnerNotSuperuser(t *testing.T) {
 		}
 	})
 
-	if _, err := adminPool.Exec(ctx, `CREATE ROLE `+app+` NOLOGIN; CREATE ROLE `+system+` NOLOGIN BYPASSRLS`); err != nil {
+	if _, err := adminPool.Exec(ctx, `CREATE ROLE `+app+` NOLOGIN; CREATE ROLE `+system+` NOLOGIN`); err != nil {
 		t.Fatal(err)
 	}
 	err = db.Migrate(ctx, pool)
@@ -131,7 +131,7 @@ func TestMigrateAsOwnerNotSuperuser(t *testing.T) {
 		t.Fatalf("migrate as a non-member owner: %v", err)
 	}
 	t.Log(err)
-	if _, err := adminPool.Exec(ctx, `GRANT `+app+`, `+system+` TO `+owner); err != nil {
+	if _, err := adminPool.Exec(ctx, `GRANT `+app+`, `+system+` TO `+owner+` WITH INHERIT FALSE`); err != nil {
 		t.Fatal(err)
 	}
 	for range 2 {
