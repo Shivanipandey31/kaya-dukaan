@@ -65,6 +65,14 @@ func Roles(database string) (app, system string) {
 // Migrate creates the tables, the two roles and the row-level security policies. It refuses to
 // finish when the roles cannot be set up, so the app never runs without them.
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
+	var version int
+	var shown string
+	if err := pool.QueryRow(ctx, `SELECT current_setting('server_version_num')::int, current_setting('server_version')`).Scan(&version, &shown); err != nil {
+		return err
+	}
+	if err := checkVersion(version, shown); err != nil {
+		return err
+	}
 	if _, err := pool.Exec(ctx, schema); err != nil {
 		return err
 	}
@@ -81,6 +89,13 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 		return err
 	}
 	return checkRoles(ctx, pool, app, system, user)
+}
+
+func checkVersion(num int, shown string) error {
+	if num < 160000 {
+		return fmt.Errorf("kaya dukaan needs Postgres 16 or newer for its row-level security roles, this server is %s", shown)
+	}
+	return nil
 }
 
 func rolesErr(app, system, user string, err error) error {
@@ -107,7 +122,7 @@ FROM pg_roles a, pg_roles s, pg_roles u WHERE a.rolname = $1 AND s.rolname = $2 
 	}
 	if inherits {
 		return fmt.Errorf("%[1]s inherits %[2]s, so it sees every shop without switching roles: "+
-			"GRANT %[2]s TO %[1]s WITH INHERIT FALSE (after revoking the old grant), or make %[1]s NOINHERIT", user, system)
+			"REVOKE %[2]s FROM %[1]s; GRANT %[2]s TO %[1]s WITH INHERIT FALSE", user, system)
 	}
 	tx, err := pool.Begin(ctx)
 	if err != nil {
