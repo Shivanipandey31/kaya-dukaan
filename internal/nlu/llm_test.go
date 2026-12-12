@@ -168,3 +168,18 @@ func TestLLMPromptCarriesEachProductsUnitAndPacks(t *testing.T) {
 		}
 	}
 }
+
+func TestLLMKeepsAnAmountInTwoParts(t *testing.T) {
+	in := parseWith(t, `{"intent":"stock_in","product":"Cheeni","qty":1,"unit":"bori","qty_plus":48,"unit_plus":"kilo"}`, "1 bori 48 kilo cheeni aayi")
+	if in.QtyPlus != 48 || in.UnitPlus != "kilo" {
+		t.Fatalf("second part lost: %+v", in)
+	}
+	in = parseWith(t, `{"intent":"stock_in","product":"Cheeni","qty":0,"qty_plus":48,"unit_plus":"kilo"}`, "cheeni aayi")
+	if in.QtyPlus != 0 || in.UnitPlus != "" {
+		t.Fatalf("a second part with no first part was kept: %+v", in)
+	}
+	in = parseWith(t, `{"intent":"set_pack","product":"Cheeni","pack":"bori","qty":50000,"unit":"gram"}`, "cheeni ki 1 bori 50000 gram ki")
+	if in.Qty != 50000 {
+		t.Fatalf("a 50000 gram bori was capped: %v", in.Qty)
+	}
+}

@@ -108,3 +108,74 @@ func TestAPackSizeIsReadOnlyWhenOneIsSaid(t *testing.T) {
 		}
 	}
 }
+
+func TestAPlainPackAnswer(t *testing.T) {
+	dal := Candidate{Name: "Toor dal", Aliases: []string{"dal", "daal"}}
+	for text, want := range map[string]struct {
+		n    float64
+		unit string
+	}{
+		"30":                      {30, ""},
+		"30 kilo":                 {30, "kilo"},
+		"50 kilo ki hoti hai":     {50, "kilo"},
+		"ek bori mein 50 kilo":    {50, "kilo"},
+		"pachaas kilo ki ek bori": {50, "kilo"},
+		"dal ki bori 30 kilo ki":  {30, "kilo"},
+		"तीस किलो की होती है": {30, "kilo"},
+		"haan 25":            {25, ""},
+		"1 bag mein 40 kilo": {40, "kilo"},
+	} {
+		n, unit, ok := PackAnswer(text, "bori", dal)
+		if !ok || n != want.n || Canon(unit) != Canon(want.unit) {
+			t.Errorf("%q: %v %q %v, want %v %q", text, n, unit, ok, want.n, want.unit)
+		}
+	}
+	for _, text := range []string{
+		"500 jama", "tel ki 1 peti 15 bottle ki hoti hai", "2 bori 100 kilo", "Ramesh 30", "30 aur 40", "", "haan", "cheeni ki bori 50 kilo",
+	} {
+		if n, _, ok := PackAnswer(text, "bori", dal); ok {
+			t.Errorf("%q was taken as a pack answer: %v", text, n)
+		}
+	}
+}
+
+func TestStockSaidBackIsNotAPackSize(t *testing.T) {
+	for _, text := range []string{"cheeni 1 bori 20 kilo bachi hai", "cheeni ka stock 1 bori 20 kilo hai", "cheeni 1 bori 48 kilo hai"} {
+		if in, _ := (Rules{}).Parse(context.Background(), text, "", qtyCtx); in.Type == SetPack {
+			t.Errorf("%q read as a pack size: %+v", text, in)
+		}
+	}
+}
+
+func TestAnAmountInTwoPartsIsRead(t *testing.T) {
+	for text, want := range map[string]Intent{
+		"1 bori 48 kilo cheeni aa gayi": {Qty: 1, Unit: "bori", QtyPlus: 48, UnitPlus: "kilo"},
+		"dal 2 kilo 500 gram bik gayi":  {Qty: 2, Unit: "kilo", QtyPlus: 500, UnitPlus: "gram"},
+		"2 kilo cheeni bik gayi":        {Qty: 2, Unit: "kilo"},
+	} {
+		in, _ := Rules{}.Parse(context.Background(), text, "", qtyCtx)
+		if in.Qty != want.Qty || in.Unit != want.Unit || in.QtyPlus != want.QtyPlus || in.UnitPlus != want.UnitPlus {
+			t.Errorf("%q: %v %s + %v %s", text, in.Qty, in.Unit, in.QtyPlus, in.UnitPlus)
+		}
+	}
+}
+
+func TestAProductNamedLikeAUnit(t *testing.T) {
+	ctx := Context{Products: []Candidate{{ID: 1, Name: "Pav", Aliases: []string{"pav", "pao"}}}}
+	in, _ := Rules{}.Parse(context.Background(), "2 pav bik gaye", "", ctx)
+	if in.Type != StockOut || in.Product != "Pav" || in.Qty != 2 || in.Unit != "" {
+		t.Fatalf("2 pav of a product called Pav: %+v", in)
+	}
+}
+
+func TestMoneyWithDecimalsAndQuarters(t *testing.T) {
+	for text, want := range map[string]int64{
+		"Ramesh ne ₹260.50 udhaar liya":    261,
+		"Ramesh ne sava 2 sau udhaar liya": 225,
+		"Ramesh ne 1.5 lakh udhaar liya":   150000,
+	} {
+		if in, _ := (Rules{}).Parse(context.Background(), text, "", testCtx); in.Amount != want {
+			t.Errorf("%q: amount %d, want %d", text, in.Amount, want)
+		}
+	}
+}
