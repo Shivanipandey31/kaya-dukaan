@@ -59,8 +59,20 @@ func TestReadShopCommand(t *testing.T) {
 		{"My Store", ShopCmd{}},
 		{"Sab Ki Dukaan", ShopCmd{}},
 		{"meri sab dukaan dikhao", ShopCmd{Kind: ListShops}},
+
+		// Remarks that mention a shop are not commands.
+		{"pados mein nayi dukaan khuli", ShopCmd{}},
+		{"ek aur dukaan khul gayi", ShopCmd{}},
+		{"Ramesh ki nayi dukaan hai", ShopCmd{}},
+		{"nayi dukaan wala Raju aaya", ShopCmd{}},
+		{"new shop wale ka number", ShopCmd{}},
+		{"dusri dukaan se maal aaya", ShopCmd{}},
+		{"doosri dukaan band hai", ShopCmd{}},
+		{"other shop se lena", ShopCmd{}},
+		{"sab dukaanon mein cheeni mehngi hai", ShopCmd{}},
+		{"mujhe nayi dukaan jodni hai", ShopCmd{Kind: NewShop}},
 	} {
-		if got := ReadShopCommand(c.text, twoShops); got != c.want {
+		if got := ReadShopCommand(c.text, twoShops, nil); got != c.want {
 			t.Errorf("%q: got %+v, want %+v", c.text, got, c.want)
 		}
 	}
@@ -68,13 +80,13 @@ func TestReadShopCommand(t *testing.T) {
 
 func TestShopNamesThatFitTwoShopsPickNone(t *testing.T) {
 	shops := []Candidate{{ID: 1, Name: "Balaji Store"}, {ID: 2, Name: "Balaji Mart"}}
-	if got := ReadShopCommand("Balaji pe chalo", shops); got != (ShopCmd{Kind: SwitchShop}) {
+	if got := ReadShopCommand("Balaji pe chalo", shops, nil); got != (ShopCmd{Kind: SwitchShop}) {
 		t.Fatalf("a name two shops share: %+v", got)
 	}
-	if got := ReadShopCommand("Balaji Mart pe chalo", shops); got != (ShopCmd{Kind: SwitchShop, ShopID: 2}) {
+	if got := ReadShopCommand("Balaji Mart pe chalo", shops, nil); got != (ShopCmd{Kind: SwitchShop, ShopID: 2}) {
 		t.Fatalf("the full name: %+v", got)
 	}
-	if got := ReadShopCommand("Balaji mein Suresh ne 100 diye", shops); got != (ShopCmd{}) {
+	if got := ReadShopCommand("Balaji mein Suresh ne 100 diye", shops, nil); got != (ShopCmd{}) {
 		t.Fatalf("a message for a name two shops share: %+v", got)
 	}
 }
@@ -117,5 +129,52 @@ func TestShopNamesAreNotCustomers(t *testing.T) {
 	in, _ = Rules{}.Parse(context.Background(), "nayi dukaan jodo", "", Context{})
 	if in.Type != NewShop {
 		t.Fatalf("a new shop with no shops in the context: %+v", in)
+	}
+}
+
+func TestACustomerIsNotTakenForAShop(t *testing.T) {
+	shops := []Candidate{{ID: 1, Name: "Balaji Stores"}, {ID: 2, Name: "Gupta Kirana"}}
+	people := []Candidate{{ID: 9, Name: "Gupta"}, {ID: 8, Name: "Ramesh Balaji"}}
+	for text, want := range map[string]ShopCmd{
+		"Gupta pe 500 udhaar":               {},
+		"Ramesh Balaji pe 200 udhaar":       {},
+		"Gupta Kirana pe 500 udhaar":        {ShopID: 2, At: true},
+		"Gupta wali dukaan mein 500 udhaar": {ShopID: 2, At: true},
+		"Balaji mein Suresh ne 100 diye":    {ShopID: 1, At: true},
+	} {
+		if got := ReadShopCommand(text, shops, people); got != want {
+			t.Errorf("%q: %+v, want %+v", text, got, want)
+		}
+	}
+	if got := ReadShopCommand("Gupta pe 500 udhaar", shops, nil); got != (ShopCmd{ShopID: 2, At: true}) {
+		t.Errorf("with no customer called Gupta: %+v", got)
+	}
+	in, _ := Rules{}.Parse(context.Background(), "Gupta pe 500 udhaar", "", Context{Customers: people, Shops: shops, ShopID: 1})
+	if in.Shop != "" || in.Amount != 500 || in.Customer == "" {
+		t.Fatalf("parsed %+v, want Gupta's ₹500 in this shop", in)
+	}
+}
+
+func TestPickShop(t *testing.T) {
+	shops := []Candidate{{ID: 7, Name: "Gupta Kirana"}, {ID: 5, Name: "Balaji General Store"}, {ID: 3, Name: "Shree Ganesh Kirana"}}
+	for text, want := range map[string]int64{
+		"2": 5, "3 number wali": 3, "Balaji General Store": 5, "Balaji": 5, "Shree Ganesh pe chalo": 3,
+		"4": 0, "0": 0, "1.5": 0, "Ramesh ne 2 diye": 0, "Balaji mein 200 likho": 0, "haan": 0, "": 0,
+	} {
+		if got := PickShop(text, shops); got != want {
+			t.Errorf("%q: %d, want %d", text, got, want)
+		}
+	}
+}
+
+func TestYesNo(t *testing.T) {
+	for text, want := range map[string][2]bool{
+		"haan": {true, false}, "haan jodo": {true, false}, "ok": {true, false},
+		"nahi": {false, true}, "nahi galti se": {false, true}, "rehne do": {false, true},
+		"Ramesh ne 200 diye": {false, false}, "haan 200 likho": {false, false}, "": {false, false},
+	} {
+		if yes, no := YesNo(text); yes != want[0] || no != want[1] {
+			t.Errorf("%q: yes %v no %v", text, yes, no)
+		}
 	}
 }

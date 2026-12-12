@@ -424,6 +424,10 @@ FROM shops s LEFT JOIN shop_members m ON m.shop_id = s.id`, &got)
 			if !slices.Equal(parts, want) {
 				t.Fatalf("members after migrate: %v, want %v (E's owner is also A's helper)", parts, want)
 			}
+			shops, err := store.New(pool).PhoneShops(ctx, "915")
+			if err != nil || len(shops) != 2 || shops[0].Shop.Name != "A" {
+				t.Fatalf("915's shops after migrate: %+v (err %v), want A, the shop it was helping in, first", shops, err)
+			}
 		})
 	}
 }
