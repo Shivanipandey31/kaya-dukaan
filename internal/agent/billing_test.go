@@ -329,7 +329,7 @@ func TestASuspendedShopGetsNoDailySummary(t *testing.T) {
 	}
 }
 
-func TestASuspendedShopsQueuedRemindersWait(t *testing.T) {
+func TestASuspendedShopsQueuedRemindersWaitAndExpireOnPaying(t *testing.T) {
 	r := newShopRig(t)
 	ctx := context.Background()
 	cust, err := r.st.CreateCustomer(ctx, r.shop, "Kamla Devi", []string{})
@@ -346,10 +346,20 @@ func TestASuspendedShopsQueuedRemindersWait(t *testing.T) {
 		t.Fatal("a suspended shop's reminder went out")
 	}
 	r.must(r.st.MarkPaid(ctx, r.shop, time.Hour))
-	if n, err := r.a.FlushReminders(ctx); err != nil || n != 1 {
-		t.Fatalf("flush after paying sent %d (%v), want 1", n, err)
+	if n, err := r.a.FlushReminders(ctx); err != nil || n != 0 {
+		t.Fatalf("flush after paying sent %d stale reminders (%v)", n, err)
 	}
-	if got := r.sender.messages(); len(got) != 1 || !strings.HasPrefix(got[0], "919800000003|") {
-		t.Fatalf("sent %v", got)
+	if len(r.sender.messages()) != 0 {
+		t.Fatal("a reminder from before the suspension went out with an old balance")
+	}
+	if got := r.reminders(); len(got) != 1 || got[0].Status != "expired" {
+		t.Fatalf("reminders %+v, want the one expired", got)
+	}
+
+	_, err = r.st.CreateReminder(ctx, r.shop, cust, 300, "Kamla ji, 300 baaki hai", "approved")
+	r.must(err)
+	r.must(r.st.MarkPaid(ctx, r.shop, time.Hour))
+	if n, err := r.a.FlushReminders(ctx); err != nil || n != 1 {
+		t.Fatalf("a paying shop that was never suspended sent %d (%v), want its reminder", n, err)
 	}
 }
