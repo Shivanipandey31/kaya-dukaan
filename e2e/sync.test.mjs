@@ -362,6 +362,34 @@ test("an older devices list that answers last does not replace the newer one", a
   }
 });
 
+test("closing the devices box while its list is loading keeps it closed", async () => {
+  const id = await freshDemo();
+  const page = await browser.newPage();
+  page.on("pageerror", (e) => errors.push(e.message));
+  const list = JSON.stringify([{ id: 1, client: "app", device: "Slow Test Phone", role: "owner", current: true, last_seen: new Date().toISOString() }]);
+  let calls = 0;
+  await page.setRequestInterception(true);
+  page.on("request", async (r) => {
+    const path = new URL(r.url()).pathname;
+    if (path === "/api/me") return r.respond({ status: 200, contentType: "application/json", body: JSON.stringify({ shop_id: id, member_id: 1, role: "owner", session_id: 1 }) });
+    if (path !== "/api/auth/sessions") return r.continue();
+    if (++calls === 2) await new Promise((res) => setTimeout(res, 1000));
+    r.respond({ status: 200, contentType: "application/json", body: list });
+  });
+  await page.evaluateOnNewDocument(() => localStorage.setItem("kd.signedIn", "1"));
+  await page.goto(BASE, { waitUntil: "domcontentloaded" });
+  await ready(page);
+  try {
+    await page.evaluate(() => showDevices());
+    await page.evaluate(() => { showDevices(); document.querySelector("#devicesPop [data-close]").click(); });
+    await new Promise((res) => setTimeout(res, 1500));
+    assert.equal(await page.$eval("#devicesPop", (p) => p.hidden), true);
+  } finally {
+    await page.evaluate(() => localStorage.removeItem("kd.signedIn"));
+    await page.close();
+  }
+});
+
 test("a browser without relative time formatting still shows the khata", async () => {
   await freshDemo();
   const page = await browser.newPage();
