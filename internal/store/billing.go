@@ -17,14 +17,32 @@ func (s *Store) updateShop(ctx context.Context, shopID int64, sql string, args .
 	return nil
 }
 
-// MarkPaid extends the shop's paid time by d, from now or from the end of the time already paid.
+// MarkPaid extends the shop's paid time by d. Until the grace runs out it counts on from
+// paid_until, so the grace days are not free; once suspended (or with no paid_until) from now.
 func (s *Store) MarkPaid(ctx context.Context, shopID int64, d time.Duration) error {
 	if d <= 0 {
 		return fmt.Errorf("paid period must be positive, got %s", d)
 	}
-	return s.updateShop(ctx, shopID, `
-UPDATE shops SET paid_until = GREATEST(now(), COALESCE(paid_until, now())) + make_interval(secs => $2), plan = 'paid'
-WHERE id = $1`, d.Seconds())
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	shop, err := s.scanShop(tx.QueryRow(ctx, `SELECT `+shopCols+` FROM shops WHERE id = $1 FOR UPDATE`, shopID))
+	if err != nil {
+		return err
+	}
+	if shop == nil {
+		return fmt.Errorf("shop %d not found", shopID)
+	}
+	from := time.Now()
+	if b := shop.Billing; b.PaidUntil != nil && b.SuspendsAt.After(from) {
+		from = *b.PaidUntil
+	}
+	if _, err := tx.Exec(ctx, `UPDATE shops SET paid_until = $2, plan = 'paid' WHERE id = $1`, shopID, from.Add(d)); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 // SetAdminPaused is the super admin's switch. No owner message can change it.
