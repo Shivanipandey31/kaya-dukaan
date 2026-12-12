@@ -22,6 +22,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -188,12 +189,29 @@ private val Light = lightColorScheme(
 private val roomy = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
 
 /**
+ * Anek Devanagari and Kannada keep deep room below the baseline for their marks, so a centred
+ * line sits their letters high; this moves them back to the visual middle of buttons and tags.
+ */
+private fun sink(lang: String): BaselineShift = when (Lang.fromTag(lang)) {
+    Lang.HI -> BaselineShift(-0.1f)
+    Lang.KN -> BaselineShift(-0.09f)
+    else -> BaselineShift.None
+}
+
+/** The same style written in another language's script, as the language pickers show them. */
+fun TextStyle.inScript(lang: String): TextStyle = copy(fontFamily = KayaFonts.forLang(lang), baselineShift = sink(lang))
+
+/**
  * One scale for every script. Devanagari, Kannada and Tamil stack marks above and below the
  * letters, so their lines get a little more height than Latin.
  */
-fun kayaTypography(family: FontFamily, indic: Boolean): Typography {
-    val lift = if (indic) 1.1f else 1f
+fun kayaTypography(lang: String): Typography {
+    val code = Lang.fromTag(lang)
+    val family = KayaFonts.forLang(code)
+    val lift = if (code != Lang.EN) 1.1f else 1f
+    val shift = sink(code)
     fun style(size: Int, line: Int, weight: FontWeight, tracking: TextUnit = 0.sp) = TextStyle(
+        baselineShift = shift,
         fontFamily = family,
         fontWeight = weight,
         fontSize = size.sp,
@@ -236,7 +254,7 @@ val MoneyStyle = TextStyle(fontWeight = FontWeight.SemiBold, fontSize = 22.sp, l
 @Composable
 fun KayaTheme(lang: String = Lang.current(), content: @Composable () -> Unit) {
     val code = Lang.fromTag(lang)
-    val type = remember(code) { kayaTypography(KayaFonts.forLang(code), indic = code != Lang.EN) }
+    val type = remember(code) { kayaTypography(code) }
     CompositionLocalProvider(LocalLedgerColors provides Ledger) {
         MaterialTheme(colorScheme = Light, typography = type, shapes = KayaShapes, content = content)
     }

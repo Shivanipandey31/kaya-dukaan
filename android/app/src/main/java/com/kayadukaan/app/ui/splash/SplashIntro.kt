@@ -37,9 +37,10 @@ import com.kayadukaan.app.ui.brand.ShopMark
 import com.kayadukaan.app.ui.brand.VoiceScene
 import com.kayadukaan.app.ui.brand.brandPanel
 import com.kayadukaan.app.ui.theme.Kaya
-import com.kayadukaan.app.ui.theme.KayaFonts
 import com.kayadukaan.app.ui.theme.Space
 import com.kayadukaan.app.ui.theme.SystemBarIcons
+import com.kayadukaan.app.ui.theme.inScript
+import com.kayadukaan.app.util.Lang
 
 private const val FULL_MS = 2500f
 
@@ -115,7 +116,7 @@ fun SplashIntro(short: Boolean, onDone: () -> Unit) {
                 Text(
                     stringResource(R.string.app_name),
                     color = Color.White,
-                    style = MaterialTheme.typography.titleLarge.copy(fontFamily = KayaFonts.Latin),
+                    style = MaterialTheme.typography.titleLarge.inScript(Lang.EN),
                 )
             }
             Spacer(Modifier.height(Space.s))

@@ -26,12 +26,14 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -39,8 +41,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -69,10 +69,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
@@ -98,9 +98,9 @@ import com.kayadukaan.app.ui.brand.brandPanel
 import com.kayadukaan.app.ui.brand.rememberSceneClock
 import com.kayadukaan.app.ui.theme.Kaya
 import com.kayadukaan.app.ui.theme.KayaBrush
-import com.kayadukaan.app.ui.theme.KayaFonts
 import com.kayadukaan.app.ui.theme.Space
 import com.kayadukaan.app.ui.theme.SystemBarIcons
+import com.kayadukaan.app.ui.theme.inScript
 import com.kayadukaan.app.util.Lang
 import com.kayadukaan.app.util.mmss
 
@@ -204,7 +204,7 @@ private fun BrandLine() {
             Spacer(Modifier.width(10.dp))
             Text(
                 stringResource(R.string.app_name),
-                style = MaterialTheme.typography.titleLarge.copy(fontFamily = KayaFonts.Latin),
+                style = MaterialTheme.typography.titleLarge.inScript(Lang.EN),
                 color = Kaya.Text,
             )
         }
@@ -234,7 +234,7 @@ private fun LangPill(code: String, selected: Boolean, onClick: () -> Unit) {
     ) {
         Text(
             stringResource(Lang.nameRes(code)),
-            style = MaterialTheme.typography.titleSmall.copy(fontFamily = KayaFonts.forLang(code)),
+            style = MaterialTheme.typography.titleSmall.inScript(code),
             color = if (selected) Color.White else Kaya.Ink2,
             modifier = Modifier
                 .clip(CircleShape)
@@ -342,7 +342,7 @@ private fun PhoneField(phone: String, onChange: (String) -> Unit, onSubmit: () -
         label = "halo",
     )
     val shape = RoundedCornerShape(12.dp)
-    val digits = MaterialTheme.typography.headlineSmall.copy(fontFamily = KayaFonts.Latin, fontWeight = null, letterSpacing = 1.sp)
+    val digits = MaterialTheme.typography.headlineSmall.inScript(Lang.EN).copy(fontWeight = null, letterSpacing = 1.sp)
     Box(
         Modifier.drawBehind {
             val o = 4.dp.toPx()
@@ -371,7 +371,7 @@ private fun PhoneField(phone: String, onChange: (String) -> Unit, onSubmit: () -
                 ) {
                     Text(
                         stringResource(R.string.login_phone_prefix),
-                        style = MaterialTheme.typography.titleLarge.copy(fontFamily = KayaFonts.Latin, fontWeight = null),
+                        style = MaterialTheme.typography.titleLarge.inScript(Lang.EN).copy(fontWeight = null),
                         color = Kaya.Ink2,
                         modifier = Modifier.padding(horizontal = 14.dp),
                     )
@@ -439,7 +439,7 @@ private fun CodeTicket(message: String, kayaNumber: String) {
         Spacer(Modifier.height(Space.s))
         Text(
             message,
-            style = MaterialTheme.typography.headlineMedium.copy(fontFamily = KayaFonts.Latin, letterSpacing = 2.sp),
+            style = MaterialTheme.typography.headlineMedium.inScript(Lang.EN).copy(letterSpacing = 2.sp),
             color = Kaya.HaldiInk,
             textAlign = TextAlign.Center,
             modifier = Modifier

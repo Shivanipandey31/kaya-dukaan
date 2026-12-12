@@ -56,9 +56,9 @@ import com.kayadukaan.app.R
 import com.kayadukaan.app.ui.brand.KayaButton
 import com.kayadukaan.app.ui.brand.ShopMark
 import com.kayadukaan.app.ui.theme.Kaya
-import com.kayadukaan.app.ui.theme.KayaFonts
 import com.kayadukaan.app.ui.theme.Space
 import com.kayadukaan.app.ui.theme.SystemBarIcons
+import com.kayadukaan.app.ui.theme.inScript
 import com.kayadukaan.app.ui.theme.kayaTypography
 import com.kayadukaan.app.util.Lang
 import java.util.Locale
@@ -77,7 +77,7 @@ fun LanguageScreen(onChosen: (String) -> Unit) {
     var lang by rememberSaveable { mutableStateOf(Lang.device()) }
     val context = LocalContext.current
     val words = remember(lang) { wordsIn(context, lang) }
-    val type = remember(lang) { kayaTypography(KayaFonts.forLang(lang), indic = lang != Lang.EN) }
+    val type = remember(lang) { kayaTypography(lang) }
     SystemBarIcons(dark = true)
 
     MaterialTheme(typography = type) {
@@ -105,7 +105,7 @@ private fun Screen(words: Words, lang: String, onPick: (String) -> Unit, onGo: (
                 Spacer(Modifier.width(10.dp))
                 Text(
                     stringResource(R.string.app_name),
-                    style = MaterialTheme.typography.titleLarge.copy(fontFamily = KayaFonts.Latin),
+                    style = MaterialTheme.typography.titleLarge.inScript(Lang.EN),
                     color = Kaya.Text,
                 )
             }
@@ -148,7 +148,6 @@ private val greetings = mapOf(Lang.HI to "नमस्ते", Lang.EN to "Hello
 
 @Composable
 private fun LangTile(code: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val font = KayaFonts.forLang(code)
     val border by animateColorAsState(if (selected) Kaya.Brand else Kaya.Border, tween(180), label = "border")
     val width by animateDpAsState(if (selected) 2.dp else 1.dp, tween(180), label = "width")
     val fill by animateColorAsState(if (selected) Kaya.BrandSoft else Kaya.Surface, tween(180), label = "fill")
@@ -165,12 +164,12 @@ private fun LangTile(code: String, selected: Boolean, modifier: Modifier, onClic
         Column(Modifier.align(Alignment.BottomStart)) {
             Text(
                 stringResource(Lang.nameRes(code)),
-                style = MaterialTheme.typography.headlineMedium.copy(fontFamily = font),
+                style = MaterialTheme.typography.headlineMedium.inScript(code),
                 color = if (selected) Kaya.BrandInk else Kaya.Text,
             )
             Text(
                 greetings.getValue(code),
-                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = font),
+                style = MaterialTheme.typography.bodyMedium.inScript(code),
                 color = Kaya.Muted,
             )
         }

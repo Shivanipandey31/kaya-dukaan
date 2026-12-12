@@ -74,9 +74,9 @@ import com.kayadukaan.app.ui.brand.ShopMark
 import com.kayadukaan.app.ui.brand.Tag
 import com.kayadukaan.app.ui.home.SquareIconButton
 import com.kayadukaan.app.ui.theme.Kaya
-import com.kayadukaan.app.ui.theme.KayaFonts
 import com.kayadukaan.app.ui.theme.Space
 import com.kayadukaan.app.ui.theme.SystemBarIcons
+import com.kayadukaan.app.ui.theme.inScript
 import com.kayadukaan.app.util.Lang
 import com.kayadukaan.app.util.ago
 
@@ -275,7 +275,7 @@ private fun LanguageGrid(current: String, onPick: (String) -> Unit) {
                     ) {
                         Text(
                             stringResource(Lang.nameRes(code)),
-                            style = MaterialTheme.typography.titleMedium.copy(fontFamily = KayaFonts.forLang(code)),
+                            style = MaterialTheme.typography.titleMedium.inScript(code),
                             color = if (on) Kaya.BrandInk else Kaya.Text,
                             modifier = Modifier.weight(1f),
                         )
@@ -414,7 +414,7 @@ private fun LicencesDialog(onDismiss: () -> Unit) {
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                 Text(stringResource(R.string.settings_licences_body), style = MaterialTheme.typography.bodyMedium, color = Kaya.Ink2)
                 Spacer(Modifier.height(Space.m))
-                Text(text, style = MaterialTheme.typography.bodySmall.copy(fontFamily = KayaFonts.Latin), color = Kaya.Muted)
+                Text(text, style = MaterialTheme.typography.bodySmall.inScript(Lang.EN), color = Kaya.Muted)
             }
         },
         confirmButton = {
