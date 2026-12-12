@@ -104,6 +104,10 @@ func main() {
 	ag := &agent.Agent{Store: st, Fallback: nlu.Rules{}, SummaryAt: summaryAt, Log: log}
 	srv := &web.Server{Store: st, Agent: ag, Log: log, AdminPassword: env("ADMIN_PASSWORD", ""), AdminKey: []byte(env("ADMIN_SESSION_KEY", ""))}
 	ag.OnChange = srv.Notify
+	if srv.TrustProxy, err = web.ParseTrustProxy(env("TRUST_PROXY", "")); err != nil {
+		log.Error("settings", "err", err)
+		os.Exit(1)
+	}
 	if srv.AdminPassword != "" {
 		log.Info("super admin page on /admin")
 		if n := len(srv.AdminKey); n > 0 && n < 32 {
