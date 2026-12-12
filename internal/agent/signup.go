@@ -284,7 +284,10 @@ func (a *Agent) VerifySignup(ctx context.Context, phone, text string, shop *stor
 	key, su := s.waiting(phone, code, now)
 	s.mu.Unlock()
 	lang := "hi"
-	if nlu.DetectLang(text) == "en" || (shop != nil && shop.Lang == "en") {
+	if shop != nil && signupLangs[shop.Lang] {
+		lang = shop.Lang
+	}
+	if nlu.DetectLang(text) == "en" {
 		lang = "en"
 	}
 	var shopID int64
@@ -310,7 +313,9 @@ func (a *Agent) VerifySignup(ctx context.Context, phone, text string, shop *stor
 		if !ok && shopID == 0 {
 			a.codeTried(phone, shopID, now)
 		}
-		return sayRich(rSignupStale, lang).with("signup", nil), true, nil
+		r = sayRich(rSignupStale, lang).with("signup", nil)
+		a.finish(ctx, r)
+		return r, true, nil
 	}
 	if !a.codeTriesLeft(phone, shopID, now) {
 		return say(lCodeWait, lang).with("signup", nil), true, nil
