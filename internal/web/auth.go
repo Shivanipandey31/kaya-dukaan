@@ -45,11 +45,15 @@ func sessionToken(r *http.Request) (token string, cookie bool) {
 	if h := r.Header.Get("Authorization"); len(h) > 7 && strings.EqualFold(h[:7], "bearer ") {
 		return strings.TrimSpace(h[7:]), false
 	}
-	c, err := r.Cookie(userHostCookie)
+	// Over https only the __Host- cookie counts: a plain one could have been set over http by
+	// someone on the same network, to sign this browser in to their own shop.
+	name := userCookie
+	if secure(r) {
+		name = userHostCookie
+	}
+	c, err := r.Cookie(name)
 	if err != nil {
-		if c, err = r.Cookie(userCookie); err != nil {
-			return "", false
-		}
+		return "", false
 	}
 	return c.Value, true
 }
