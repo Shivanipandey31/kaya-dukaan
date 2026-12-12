@@ -107,3 +107,100 @@ func TestLLMPromptNamesTheSetupQuestion(t *testing.T) {
 		t.Error("system prompt does not describe owner_name")
 	}
 }
+
+func TestSetupJunkIsNotAShopName(t *testing.T) {
+	for _, text := range []string{"help", "what can you do?", "aap kaun ho", "ok", "12345", "Ramesh ka kitna baaki hai", "nahi", "aaj ka hisaab sunao"} {
+		if in := setupParse(t, text, SetupShop); in.ShopName != "" {
+			t.Errorf("%q was taken as the shop's name %q (%s)", text, in.ShopName, in.Type)
+		}
+	}
+	long := setupParse(t, "meri dukaan ka naam "+strings.Repeat("Bahut Lamba ", 20), SetupShop)
+	if n := len([]rune(long.ShopName)); n == 0 || n > 60 {
+		t.Errorf("a long name came back with %d letters", n)
+	}
+}
+
+func TestSetupKeepsLanguageWordsInNames(t *testing.T) {
+	for text, want := range map[string]string{"Punjabi Dhaba": "Punjabi Dhaba", "Bangla Sweet House": "Bangla Sweet House"} {
+		if in := setupParse(t, text, SetupShop); in.ShopName != want || in.Lang != "hi" {
+			t.Errorf("%q: name %q lang %q", text, in.ShopName, in.Lang)
+		}
+	}
+	if in := setupParse(t, "Tamil Selvan", SetupOwner); in.OwnerName != "Tamil Selvan" || in.Lang != "hi" {
+		t.Errorf("owner Tamil Selvan: %+v", in)
+	}
+	if in := setupParse(t, "Shree Ganesh Kirana, language Hindi", SetupShop); in.ShopName != "Shree Ganesh Kirana" || in.Lang != "hi" {
+		t.Errorf("a name with a language after it: %+v", in)
+	}
+	for _, text := range []string{"Punjabi Dhaba", "Tamil Selvan", "Bangla Sweet House"} {
+		if l := AskedLang(text); l != "" {
+			t.Errorf("%q asked for %q", text, l)
+		}
+	}
+	for text, want := range map[string]string{"talk in English": "en", "speak in Hindi please": "hi", "Tamil": "ta"} {
+		if l := AskedLang(text); l != want {
+			t.Errorf("%q: got %q want %q", text, l, want)
+		}
+	}
+}
+
+func TestSetupOwnerNameAsSaid(t *testing.T) {
+	for text, want := range map[string]string{"main Sharma hoon": "Sharma", "मैं शर्मा जी हूँ": "शर्मा जी", "शर्मा जी": "शर्मा जी", "I am Ravi": "Ravi"} {
+		if in := setupParse(t, text, SetupOwner); in.OwnerName != want {
+			t.Errorf("%q: got %q want %q", text, in.OwnerName, want)
+		}
+	}
+	for _, text := range []string{"kuch bhi", "koi bhi naam", "anything"} {
+		if in := setupParse(t, text, SetupOwner); in.Type != No {
+			t.Errorf("%q should skip the name, got %s %q", text, in.Type, in.OwnerName)
+		}
+	}
+	if in := setupParse(t, "naam galat hai", SetupOwner); in.Type != Undo {
+		t.Errorf("a wrong shop name should go back a step, got %s", in.Type)
+	}
+	if in := setupParse(t, "kaun ho aap?", SetupOwner); in.OwnerName != "" {
+		t.Errorf("a question was taken as the owner's name %q", in.OwnerName)
+	}
+}
+
+func TestSetupTwoAnswersInOneMessage(t *testing.T) {
+	cases := []struct{ text, shop, owner string }{
+		{"Shree Ganesh Kirana, main Sharma", "Shree Ganesh Kirana", "Sharma"},
+		{"meri dukaan ka naam Balaji Stores hai aur main Raju hoon", "Balaji Stores", "Raju"},
+		{"Shree Ganesh Kirana, Main Road", "Shree Ganesh Kirana Main Road", ""},
+	}
+	for _, c := range cases {
+		if in := setupParse(t, c.text, SetupShop); in.ShopName != c.shop || in.OwnerName != c.owner {
+			t.Errorf("%q: got %q / %q, want %q / %q", c.text, in.ShopName, in.OwnerName, c.shop, c.owner)
+		}
+	}
+}
+
+func TestFirstMessageTakesOnlyAStatedShopName(t *testing.T) {
+	for text, want := range map[string]string{"hello kaya": "", "namaste": "", "meri dukaan ka naam Balaji Stores hai": "Balaji Stores"} {
+		if in := setupParse(t, text, SetupStart); in.ShopName != want {
+			t.Errorf("%q: got %q want %q", text, in.ShopName, want)
+		}
+	}
+}
+
+func TestDevanagariDiyeIsAPayment(t *testing.T) {
+	for _, text := range []string{"Ramesh ने 100 दिए", "रमेश ने 100 दिये"} {
+		in, _ := Rules{}.Parse(context.Background(), text, "hi", Context{Customers: []Candidate{{ID: 1, Name: "Ramesh", Aliases: []string{"ramesh"}}}})
+		if in.Type != Payment || in.Amount != 100 {
+			t.Errorf("%q: got %s %d", text, in.Type, in.Amount)
+		}
+	}
+}
+
+func TestLLMPromptKeepsLanguageWordsInNames(t *testing.T) {
+	f := &fakeChat{out: `{"intent":"onboard","shop_name":"Punjabi Dhaba"}`}
+	if _, err := (LLM{Client: f}).Parse(context.Background(), "Punjabi Dhaba", "hi", Context{Onboarding: SetupStart}); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"first message from a new shop", "Punjabi Dhaba", "not a name gets its own intent"} {
+		if !strings.Contains(f.user, want) {
+			t.Errorf("prompt is missing %q", want)
+		}
+	}
+}
