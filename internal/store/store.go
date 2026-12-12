@@ -9,13 +9,16 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/dhananjay6561/kaya-dukaan/internal/billing"
 )
 
 type Store struct {
-	pool *pgxpool.Pool
+	pool    *pgxpool.Pool
+	Periods billing.Periods
 }
 
-func New(pool *pgxpool.Pool) *Store { return &Store{pool: pool} }
+func New(pool *pgxpool.Pool) *Store { return &Store{pool: pool, Periods: billing.Defaults()} }
 
 type Shop struct {
 	ID        int64  `json:"id"`
@@ -25,6 +28,8 @@ type Shop struct {
 	Onboarded bool   `json:"onboarded"`
 	Paused    bool   `json:"paused"`
 	IsDemo    bool   `json:"is_demo"`
+
+	Billing billing.State `json:"billing"`
 }
 
 type Customer struct {
@@ -118,34 +123,46 @@ type Pending struct {
 	Payload json.RawMessage `json:"payload"`
 }
 
-const shopCols = `id, name, COALESCE(phone, ''), lang, onboarded, paused, is_demo`
+const shopCols = `id, name, COALESCE(phone, ''), lang, onboarded, paused, is_demo, paid_until, plan, admin_paused`
 
-func scanShop(row pgx.Row) (*Shop, error) {
-	var s Shop
-	if err := row.Scan(&s.ID, &s.Name, &s.Phone, &s.Lang, &s.Onboarded, &s.Paused, &s.IsDemo); err != nil {
+func (s *Store) scanShop(row pgx.Row) (*Shop, error) {
+	var sh Shop
+	var paidUntil *time.Time
+	var plan string
+	var adminPaused bool
+	if err := row.Scan(&sh.ID, &sh.Name, &sh.Phone, &sh.Lang, &sh.Onboarded, &sh.Paused, &sh.IsDemo, &paidUntil, &plan, &adminPaused); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, nil
 		}
 		return nil, err
 	}
-	return &s, nil
+	sh.Billing = billing.Derive(time.Now(), paidUntil, plan, adminPaused, sh.IsDemo, s.Periods.Grace)
+	return &sh, nil
 }
 
 func (s *Store) Shop(ctx context.Context, id int64) (*Shop, error) {
-	return scanShop(s.pool.QueryRow(ctx, `SELECT `+shopCols+` FROM shops WHERE id = $1`, id))
+	return s.scanShop(s.pool.QueryRow(ctx, `SELECT `+shopCols+` FROM shops WHERE id = $1`, id))
 }
 
 func (s *Store) DemoShop(ctx context.Context) (*Shop, error) {
-	return scanShop(s.pool.QueryRow(ctx, `SELECT `+shopCols+` FROM shops WHERE is_demo ORDER BY id LIMIT 1`))
+	return s.scanShop(s.pool.QueryRow(ctx, `SELECT `+shopCols+` FROM shops WHERE is_demo ORDER BY id LIMIT 1`))
 }
 
 func (s *Store) ShopByPhone(ctx context.Context, phone string) (*Shop, error) {
-	return scanShop(s.pool.QueryRow(ctx, `SELECT `+shopCols+` FROM shops WHERE phone = $1`, phone))
+	return s.scanShop(s.pool.QueryRow(ctx, `SELECT `+shopCols+` FROM shops WHERE phone = $1`, phone))
 }
 
 func (s *Store) CreateShop(ctx context.Context, phone string) (*Shop, error) {
-	return scanShop(s.pool.QueryRow(ctx,
-		`INSERT INTO shops (phone) VALUES ($1) RETURNING `+shopCols, phone))
+	return s.scanShop(s.pool.QueryRow(ctx,
+		`INSERT INTO shops (phone, paid_until) VALUES ($1, now() + make_interval(secs => $2)) RETURNING `+shopCols,
+		phone, s.Periods.Trial.Seconds()))
+}
+
+// StartTrials gives shops that have no paid_until yet (those from before billing) a fresh trial.
+func (s *Store) StartTrials(ctx context.Context) (int64, error) {
+	tag, err := s.pool.Exec(ctx, `UPDATE shops SET paid_until = now() + make_interval(secs => $1) WHERE paid_until IS NULL AND NOT is_demo`,
+		s.Periods.Trial.Seconds())
+	return tag.RowsAffected(), err
 }
 
 func (s *Store) Shops(ctx context.Context) ([]Shop, error) {
@@ -154,7 +171,7 @@ func (s *Store) Shops(ctx context.Context) ([]Shop, error) {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Shop, error) {
-		sh, err := scanShop(r)
+		sh, err := s.scanShop(r)
 		if err != nil {
 			return Shop{}, err
 		}
