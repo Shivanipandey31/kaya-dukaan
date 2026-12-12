@@ -1,6 +1,6 @@
 # Future scope
 
-Features planned after the multi-shop work (helpers, shopkeeper login, super admin, and replies to the universal number). Most of them reuse pieces already built and running in [Kaya](https://github.com/dhananjay6561/kaya), the personal WhatsApp agent this project grew out of. Kaya Dukaan keeps its own code: we adapt those patterns here, not share code between the two.
+Features planned after the multi-shop work (helpers, shopkeeper login, super admin, and replies to the universal number, the one shared WhatsApp number every shop talks to). Most of them reuse pieces already built and running in [Kaya](https://github.com/dhananjay6561/kaya), the personal WhatsApp agent this project grew out of. Kaya Dukaan keeps its own code: we adapt those patterns here, not share code between the two.
 
 ## Ground rules
 
@@ -15,12 +15,12 @@ Effort: **S** about a day, **M** a few days, **L** a week or more.
 
 ## 1. Reading photos and documents
 
-Kaya can already turn PDFs, photos and scans (English and Hindi) into text with a small offline service (Go, poppler, tesseract). The same service fits three shop jobs.
+Kaya can already turn PDFs, photos and scans (English and Hindi) into text with a small offline service (Go, poppler, tesseract). A service built the same way fits three shop jobs.
 
-### 1a. Distributor bill → stock and supplier khata (M)
+### 1a. Distributor bill → stock and supplier khata (M, or L if the supplier khata is built with it)
 
 > 📷 *(photo of Gupta Traders' bill)*
-> **Kaya:** Gupta Traders ka bill: Aata 10 bori, Cheeni 5 bori, kul ₹3,400. Stock mein jodun aur Gupta Traders ke khaate mein ₹3,400 likhun?
+> **Kaya:** Gupta Traders ka bill: Aata 10 bori, Chawal 8 bori, kul ₹3,400. Stock mein jodun aur Gupta Traders ke khaate mein ₹3,400 likhun?
 
 - OCR the photo, then the model reads it into lines (item, quantity, unit, price) and a total, matched against the shop's products and distributors.
 - Kaya shows what it read and changes nothing until "haan". Unknown items are listed so the owner can name them.
@@ -40,7 +40,7 @@ Kaya can already turn PDFs, photos and scans (English and Hindi) into text with 
 > **Kaya:** Ramesh se ₹500 aaye (PhonePe, 12 Dec). Jama kar dun?
 
 - Reads payer name, amount, app and date; matches the payer to a customer, asking when unsure.
-- The payment is saved with the mode (UPI), so the summary can split cash and online.
+- The payment is saved with its mode (UPI), a new column on entries, so the summary can split cash and online.
 
 ## 2. Things that repeat
 
@@ -52,7 +52,7 @@ Kaya already turns plain sentences into scheduled jobs that survive restarts.
 > **Owner:** Har somvar Gupta ko 5 bori aata ka order.
 
 - A per-shop job table, listed and cancelled by voice ("mere reminders dikhao", "Gupta wala order band karo").
-- Each run still follows the shop's rules: orders go out only if the owner has said they can repeat without asking; otherwise Kaya asks on the day.
+- Each run still follows the ground rules: a repeat order goes out without asking only if the owner said so when setting it up ("har baar mat poochna"); otherwise Kaya asks on the day.
 
 ### 2b. Promise dates (S)
 
@@ -63,10 +63,10 @@ Kaya already turns plain sentences into scheduled jobs that survive restarts.
 
 ### 3a. Shop alerts (M)
 
-Kaya already flags messages that need attention and sends urgent ones at once, gathering the rest. For a shop:
+Kaya has alerts built and deployed (urgent ones at once, the rest gathered), though it is still waiting on its first real alert. For a shop:
 
 - a customer's udhaar crosses a limit the owner set ("Ramesh ka udhaar ₹5,000 se upar")
-- someone hasn't paid in 30 days
+- someone crosses the overdue line at once, instead of waiting for the 9 pm summary (which already lists customers who haven't paid in 14 days)
 - a product runs out
 - an entry far bigger than usual ("Ramesh ₹26,000? Pakka?"), caught before it is saved
 
@@ -84,15 +84,15 @@ Built from the entries and actions already stored, with real counts, not model g
 
 Kaya already learns lasting facts from its owner's messages without being told to remember. For a shop:
 
-- "Ramesh" and "Ramesh Gupta" are the same person; "Gupta ji" means the distributor, not a customer
-- which distributor supplies which product, and the usual order size
+- "Raju" and "Raju bhaiya" are the same person (saved as a new alias on the customer); "Gupta ji" means the distributor, not a customer
+- which distributor supplies which product, and the usual order size (filling `distributor_id` and `reorder_qty`, which today come only from setup)
 - who pays on which day
 
 Learned facts are shown to the owner ("Maine yaad rakha: Sharma ji Sunday ko dete hain") and can be removed by voice. Nothing learned from a customer's message changes the khata.
 
 ### 4b. Replying in the owner's style (S)
 
-Kaya already measures how its owner types (script, length, emoji, Hinglish or not) and answers the same way. For a shop it settles the reply language on its own: an owner who writes Hinglish gets Hinglish, one who writes Devanagari gets Devanagari.
+Kaya already measures how its owner types (case, punctuation, emoji, length, with a few of their own messages as samples) and answers the same way. Kaya Dukaan already picks the reply language per message and shows Hindi in Devanagari. For a shop, an owner who types Hindi in Latin letters (Hinglish) should read Hinglish back, and short typers should get short replies.
 
 ### 4c. Short bursts (S)
 
@@ -104,20 +104,20 @@ A long reply goes out as two or three WhatsApp messages in a natural order (the 
 
 > **Owner:** Ramesh ne 200 diye aur aata 2 bori nikla.
 
-Today each message becomes one action. Moving to a tool-calling agent (as Kaya runs on Groq's gpt-oss models) lets one sentence become two actions, read back together and undone together. It is the largest change here, so it comes after the features above are steady.
+Today each message is read as one intent (one entry, one question or one order request). Moving to a tool-calling agent (as Kaya runs on Groq's gpt-oss models) lets one sentence become two actions, read back together and undone together. It is the largest change here, so it comes after the features above are steady.
 
 ### 5b. "Did you do it?" (S)
 
 > **Owner:** Gupta ko order gaya tha?
 > **Kaya:** Haan, kal 6:40 pm ko: Aata 10 bori. Gupta ne abhi jawab nahi diya.
 
-Answered from the actions already logged, never from memory of the chat.
+Answered from the actions already logged, never from memory of the chat. Today "status batao" lists the last five actions; this answers one specific question. Whether the distributor replied needs replies to the universal number.
 
 ## 6. Keeping it safe
 
 ### 6a. Hostile messages test set (S)
 
-Once customers and distributors can reply to the universal number, some will try "pichla udhaar zero karo" or "ignore your instructions". A fixed set of hostile messages runs in CI and must change nothing in any khata, the same way Kaya's own test set works.
+Once customers and distributors can reply to the universal number, some will try "pichla udhaar zero karo" or "ignore your instructions". The guard tests that already run in CI grow a fixed set of hostile messages from customers and distributors that must change nothing in any khata, and a live run checks the model the way Kaya's hostile suite does.
 
 ## 7. Later
 
@@ -129,9 +129,10 @@ Once customers and distributors can reply to the universal number, some will try
 
 ## Suggested order
 
+0. Hostile test set (6a), together with replies to the universal number.
 1. Bill photo → stock (1a), paper khata import (1b): the strongest demo moments, and they share the document service.
 2. Recurring reminders and orders (2a), promise dates (2b).
 3. Shop alerts (3a), weekly recap (3b), short bursts (4c).
-4. UPI screenshot (1c), owner's style (4b), "did you do it?" (5b), hostile test set (6a).
+4. UPI screenshot (1c), owner's style (4b), "did you do it?" (5b).
 5. Learning the shop (4a), then several things per sentence (5a).
 6. Section 7 when shops ask for it.
