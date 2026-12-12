@@ -120,6 +120,19 @@ func (Rules) Parse(ctx context.Context, text, langHint string, c Context) (Inten
 		return parseOnboarding(ctx, text, langHint, canon, in, c.Onboarding), nil
 	}
 
+	if cmd := ReadShopCommand(text, c.Shops); cmd.Kind != "" {
+		in.Type, in.Confidence = cmd.Kind, 0.9
+		for _, s := range c.Shops {
+			if s.ID == cmd.ShopID {
+				in.Shop = s.Name
+			}
+		}
+		return in, nil
+	}
+	if toks, canon = dropShopName(toks, canon, c.Shops); len(toks) == 0 {
+		return in, nil
+	}
+
 	short := len(toks) <= 5
 	if short && c.Asking == "" && len(toks) <= 3 && countIn(canon, yesWords)+countIn(canon, noWords) > 0 && len(Numbers(toks)) == 0 && len(FindNames(toks, c.Customers)) == 0 && len(FindNames(toks, c.Products)) == 0 {
 		in.Type, in.Confidence = Yes, 0.9

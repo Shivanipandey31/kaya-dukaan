@@ -30,6 +30,10 @@ const (
 	AddHelper    = "add_helper"
 	ListHelpers  = "list_helpers"
 	RemoveHelper = "remove_helper"
+
+	NewShop    = "new_shop"
+	SwitchShop = "switch_shop"
+	ListShops  = "list_shops"
 )
 
 // Where a new shop is in setup: Kaya has not spoken yet, or has asked for the shop's name, or for
@@ -58,6 +62,7 @@ type Intent struct {
 	Reply      string  `json:"reply,omitempty"`
 	ReplySpeak string  `json:"reply_speak,omitempty"`
 	Helper     string  `json:"helper,omitempty"`
+	Shop       string  `json:"shop,omitempty"`
 	Engine     string  `json:"engine"`
 }
 
@@ -66,8 +71,10 @@ type Context struct {
 	Customers    []Candidate
 	Products     []Candidate
 	Distributors []string
-	Asking       string // the question Kaya is waiting on, if any
-	Onboarding   string // the setup question Kaya asked a new shop: SetupShop or SetupOwner
+	Asking       string      // the question Kaya is waiting on, if any
+	Onboarding   string      // the setup question Kaya asked a new shop: SetupShop or SetupOwner
+	Shops        []Candidate // the sender's shops when they have more than one, by name
+	ShopID       int64       // the shop the message is for, among Shops
 	// The previous turn, for follow-ups like "aur cheeni?" or "aur Sharma ji ka?".
 	PrevIntent   string
 	PrevProduct  string
