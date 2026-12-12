@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 	"unicode"
 )
 
@@ -58,5 +59,28 @@ func TestTranslationKeepsTheChatLayout(t *testing.T) {
 		if !strings.Contains(system, want) {
 			t.Errorf("the translator is not asked to keep each %s: %q", want, system)
 		}
+	}
+}
+
+func TestAStrangersVoiceHasNoLink(t *testing.T) {
+	a := &Agent{SignupURL: "https://kaya.example/app"}
+	r := a.Stranger("919800000001", "namaste", time.Now())
+	if r == nil || !strings.Contains(r.Text, "https://kaya.example/app") {
+		t.Fatalf("the chat text should carry the link: %+v", r)
+	}
+	if strings.Contains(r.Speak, "https://") || strings.Contains(r.Speak, "%!") {
+		t.Fatalf("the voice should not read the link: %q", r.Speak)
+	}
+}
+
+func TestATranslatedReplyKeepsItsLayoutAndSpeaksPlain(t *testing.T) {
+	a := &Agent{Translate: fakeTranslator{"ಸಂಖ್ಯೆ ✅\nಹೋಗಿ ⋯ → ಸಾಧನಗಳು https://kaya.example/app"}}
+	r := sayRich(rSignedIn, "kn")
+	a.finish(context.Background(), r)
+	if !strings.Contains(r.Text, "✅\n") {
+		t.Fatalf("the shown text should keep its emoji and lines: %q", r.Text)
+	}
+	if strings.ContainsAny(r.Speak, "✅⋯→\n") || strings.Contains(r.Speak, "https://") {
+		t.Fatalf("the voice should be plain, without the link: %q", r.Speak)
 	}
 }
