@@ -212,16 +212,16 @@ func say(l line, lang string) *Reply {
 	return &Reply{Text: text, Speak: speak, Lang: lang}
 }
 
-// and puts next below r as one message. The khata card stays under its own line, and a question in
-// next brings its buttons along.
+// and puts next below r as one message. The khata card stays under its own line, and next's card
+// and buttons, if it has them, are the ones shown, so "hata do" undoes what was written last.
 func (r *Reply) and(next *Reply) *Reply {
 	if r.Ledger == "" && next.Ledger != "" {
 		r.Ledger, r.cardAt = next.Ledger, next.cardAt+strings.Count(r.Text, "\n")+1
 	}
-	if r.Card == nil || next.Ledger != "" {
+	if next.Card != nil {
 		r.Card = next.Card
 	}
-	if len(r.Options) == 0 || !next.Saved && len(next.Options) > 0 {
+	if len(next.Options) > 0 {
 		r.Options = next.Options
 	}
 	r.Text += "\n" + next.Text
@@ -230,21 +230,18 @@ func (r *Reply) and(next *Reply) *Reply {
 	return r
 }
 
-// stack joins replies into one message: entries written, then the first-entry card and tips, then
-// any question, so the message ends with what the owner has to answer.
+// stack joins replies into one message: entries in the order they were written, then any question,
+// so the message ends with what the owner has to answer.
 func stack(rs []*Reply) *Reply {
-	var saved, card, asks []*Reply
+	var saved, asks []*Reply
 	for _, r := range rs {
-		switch {
-		case r.Ledger != "":
-			card = append(card, r)
-		case r.Saved:
+		if r.Saved {
 			saved = append(saved, r)
-		default:
+		} else {
 			asks = append(asks, r)
 		}
 	}
-	order := append(append(saved, card...), asks...)
+	order := append(saved, asks...)
 	out := order[0]
 	for _, r := range order[1:] {
 		out = out.and(r)
