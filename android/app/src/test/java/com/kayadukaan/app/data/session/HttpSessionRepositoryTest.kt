@@ -130,6 +130,22 @@ class HttpSessionRepositoryTest {
     }
 
     @Test
+    fun logoutDropsThePushTokenFirstWhileTheSessionStillWorks() = runTest {
+        val client = baseClient(AuthInterceptor({ store.session.value?.token }, { loggedOut++ }))
+        val api = kayaApi(server.url("/").toString(), client)
+        val steps = mutableListOf<String>()
+        val withPush = HttpSessionRepository({ api }, store, "Pixel 7", { 5_000L }, beforeLogout = {
+            steps += "push:" + store.session.value?.token
+        })
+        withPush.signIn(first)
+        server.enqueue(MockResponse().setResponseCode(204))
+        assertTrue(withPush.logout() is Outcome.Ok)
+        assertEquals(listOf("push:real-token"), steps)
+        assertEquals("/api/auth/logout", server.takeRequest().path)
+        assertNull(store.session.value)
+    }
+
+    @Test
     fun logoutOfAnAlreadyGoneSessionStillForgetsIt() = runTest {
         repo.signIn(first)
         server.enqueue(json(401, """{"error":"login"}"""))
