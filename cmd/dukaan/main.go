@@ -213,8 +213,8 @@ func handleWhatsApp(ctx context.Context, srv *web.Server, ag *agent.Agent, st *s
 	}
 	if shop == nil {
 		if owner != "" && in.Phone == owner {
-			demo, err := st.DemoShop(ctx)
-			if err != nil || demo == nil {
+			var demo *store.Shop
+			if demo, err = st.DemoShop(ctx); err != nil || demo == nil {
 				return nil, fmt.Errorf("demo shop: %w", err)
 			}
 			err = st.AttachPhone(ctx, demo.ID, owner)
