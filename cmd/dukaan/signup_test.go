@@ -37,8 +37,8 @@ func TestASignUpCodeMakesTheShopAndStartsSetup(t *testing.T) {
 	if shop == nil || !m.IsOwner() || shop.Onboarded {
 		t.Fatalf("after the code: %+v as %+v, want a new shop being set up", shop, m)
 	}
-	if got := h.ag.SignupStatus(st.Token, time.Now()); got.Status != "verified" || got.ShopID != shop.ID || !got.New {
-		t.Fatalf("status: %+v", got)
+	if got := h.ag.SignupStatus(st.Token, time.Now()); got.Status != "verified" || got.ShopID != shop.ID || !got.New || got.MemberID != m.ID || got.Role != "owner" {
+		t.Fatalf("status: %+v, want the owner %d", got, m.ID)
 	}
 	h.expect(ownerA, "Shree Ganesh Kirana", "Shree Ganesh Kirana")
 	h.expect(ownerA, "Sharma ji", "Sharma ji")
@@ -200,4 +200,19 @@ func TestAnEnglishShopSignsInInEnglish(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.expect(ownerA, "KAYA "+st.Code, "you're signed in")
+}
+
+func TestAHelperSignsInAsAHelper(t *testing.T) {
+	h := newHub(t)
+	shopA := h.openShop(ownerA, "Shree Ganesh Kirana")
+	h.addHelper(ownerA, helperA)
+	_, m := h.whoIs(helperA)
+	st, err := h.ag.StartSignup(helperA, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.expect(helperA, "KAYA "+st.Code, "लॉगिन हो गए")
+	if got := h.ag.SignupStatus(st.Token, time.Now()); got.Status != "verified" || got.ShopID != shopA || got.MemberID != m.ID || got.Role != "helper" || got.New {
+		t.Fatalf("status: %+v, want helper %d of shop %d", got, m.ID, shopA)
+	}
 }
