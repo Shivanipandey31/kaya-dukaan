@@ -174,6 +174,19 @@ func TestTheDailySummaryCarriesTheDueWarning(t *testing.T) {
 	}
 }
 
+func TestASlowDownReplyDoesNotUseUpTheWarning(t *testing.T) {
+	r := newShopRig(t)
+	ctx := context.Background()
+	r.a.RateLimit = 1
+	r.say("status batao")
+	r.must(r.st.MakeOverdue(ctx, r.shop))
+	if rep := r.expect("status batao", "थोड़ा रुककर बोलिए"); strings.Contains(rep.Text, "प्लान") {
+		t.Fatalf("the warning went on a slow-down reply: %q", rep.Text)
+	}
+	r.a.RateLimit = 1000
+	r.expect("status batao", "प्लान खत्म")
+}
+
 func TestAFailedWarningNeverFailsTheReply(t *testing.T) {
 	r := newShopRig(t)
 	ctx := context.Background()
