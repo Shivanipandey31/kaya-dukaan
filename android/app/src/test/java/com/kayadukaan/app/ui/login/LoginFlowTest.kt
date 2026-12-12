@@ -259,4 +259,16 @@ class LoginFlowTest {
     fun noSessionMapsToItsOwnMessage() {
         assertEquals(LoginError.NoSession, ApiError(0, ApiError.NO_SESSION).toLoginError())
     }
+
+    @Test
+    fun startSendsKannadaOrTamil() = runTest {
+        for (code in listOf("kn", "ta")) {
+            auth.starts.clear()
+            val f = LoginFlow(scope = backgroundScope, auth = auth, lang = { code }, now = { testScheduler.currentTime })
+            f.onPhoneChange("9812345678")
+            f.submit()
+            runCurrent()
+            assertEquals(listOf("9812345678" to code), auth.starts)
+        }
+    }
 }

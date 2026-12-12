@@ -54,6 +54,19 @@ class HttpAuthRepositoryTest {
     }
 
     @Test
+    fun startSendsTamil() = runTest {
+        server.enqueue(
+            json(
+                200,
+                """{"token":"t","code":"111222","phone":"919812345678","expires_at":"2026-12-12T10:10:00Z","kaya_number":"919800000001",
+                   "message":"KAYA 111222","wa_link":"https://wa.me/919800000001?text=KAYA%20111222","wa_qr":"data:image/png;base64,AAAA"}""",
+            ),
+        )
+        assertTrue(repo.start("9812345678", "ta") is Outcome.Ok)
+        assertEquals("""{"phone":"9812345678","lang":"ta"}""", server.takeRequest().body.readUtf8())
+    }
+
+    @Test
     fun startErrorsFromTheContract() = runTest {
         server.enqueue(json(400, """{"error":"bad_phone","message":"phone must be an Indian mobile number"}"""))
         server.enqueue(json(429, """{"error":"too_many","message":"later"}"""))
