@@ -1499,6 +1499,19 @@ func (t *turn) finishSetup(ctx context.Context, owner string) error {
 	return t.a.Store.ClearPending(ctx, t.shop.ID)
 }
 
+// cancelled answers a "nahi". Before the shop's first entry it asks for one again, as setup's last step.
+func (t *turn) cancelled(ctx context.Context) (*Reply, error) {
+	n, err := t.a.Store.EntriesEver(ctx, t.shop.ID)
+	if err != nil {
+		return nil, err
+	}
+	r := plain(lCancelled)
+	if n == 0 {
+		r = r.then(rTryEntry)
+	}
+	return sayRich(r, t.lang).with("cancelled", nil), nil
+}
+
 // resolvePending finishes what Kaya last asked about. It returns nil when the owner moved on to
 // something new, so the new utterance is handled normally.
 func (t *turn) resolvePending(ctx context.Context, p *store.Pending) (*Reply, error) {
@@ -1516,7 +1529,7 @@ func (t *turn) resolvePending(ctx context.Context, p *store.Pending) (*Reply, er
 		if err := clear(); err != nil {
 			return nil, err
 		}
-		return t.say(lCancelled).with("cancelled", nil), nil
+		return t.cancelled(ctx)
 	}
 	said := pe.Said
 	if said != t.text {
