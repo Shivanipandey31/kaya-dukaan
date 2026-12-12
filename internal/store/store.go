@@ -162,7 +162,7 @@ func (s *Store) scanShop(row pgx.Row) (*Shop, error) {
 }
 
 func (s *Store) Shop(ctx context.Context, id int64) (*Shop, error) {
-	return s.scanShop(s.pool.QueryRow(ctx, `SELECT `+shopCols+` FROM shops WHERE id = $1`, id))
+	return s.scanShop(s.shop(id).row(ctx, `SELECT `+shopCols+` FROM shops WHERE id = $1`, id))
 }
 
 func (s *Store) DemoShop(ctx context.Context) (*Shop, error) {
@@ -181,7 +181,7 @@ func (s *Store) CreateShop(ctx context.Context, phone string) (*Shop, error) {
 // StartTrial starts a shop's trial when it finishes onboarding, so a number that messaged once
 // and never set up is not suspended before it starts.
 func (s *Store) StartTrial(ctx context.Context, shopID int64) error {
-	_, err := s.pool.Exec(ctx, `UPDATE shops SET paid_until = now() + make_interval(secs => $2) WHERE id = $1 AND paid_until IS NULL AND NOT is_demo`,
+	_, err := s.shop(shopID).exec(ctx, `UPDATE shops SET paid_until = now() + make_interval(secs => $2) WHERE id = $1 AND paid_until IS NULL AND NOT is_demo`,
 		shopID, s.Periods.Trial.Seconds())
 	return err
 }
@@ -209,23 +209,23 @@ func (s *Store) Shops(ctx context.Context) ([]Shop, error) {
 }
 
 func (s *Store) FinishOnboarding(ctx context.Context, shopID int64, name, owner, lang string) error {
-	_, err := s.pool.Exec(ctx, `UPDATE shops SET name = $2, owner_name = $3, lang = $4, onboarded = TRUE WHERE id = $1`, shopID, name, owner, lang)
+	_, err := s.shop(shopID).exec(ctx, `UPDATE shops SET name = $2, owner_name = $3, lang = $4, onboarded = TRUE WHERE id = $1`, shopID, name, owner, lang)
 	return err
 }
 
 // SetShopName saves the shop's name as soon as setup hears it, before setup is done.
 func (s *Store) SetShopName(ctx context.Context, shopID int64, name string) error {
-	_, err := s.pool.Exec(ctx, `UPDATE shops SET name = $2 WHERE id = $1`, shopID, name)
+	_, err := s.shop(shopID).exec(ctx, `UPDATE shops SET name = $2 WHERE id = $1`, shopID, name)
 	return err
 }
 
 func (s *Store) SetLang(ctx context.Context, shopID int64, lang string) error {
-	_, err := s.pool.Exec(ctx, `UPDATE shops SET lang = $2 WHERE id = $1`, shopID, lang)
+	_, err := s.shop(shopID).exec(ctx, `UPDATE shops SET lang = $2 WHERE id = $1`, shopID, lang)
 	return err
 }
 
 func (s *Store) SetPaused(ctx context.Context, shopID int64, paused bool) error {
-	_, err := s.pool.Exec(ctx, `UPDATE shops SET paused = $2 WHERE id = $1`, shopID, paused)
+	_, err := s.shop(shopID).exec(ctx, `UPDATE shops SET paused = $2 WHERE id = $1`, shopID, paused)
 	return err
 }
 
@@ -250,19 +250,11 @@ func scanCustomer(r pgx.CollectableRow) (Customer, error) {
 }
 
 func (s *Store) Customers(ctx context.Context, shopID int64) ([]Customer, error) {
-	rows, err := s.pool.Query(ctx, fmt.Sprintf(customerQuery, ""), shopID)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, scanCustomer)
+	return query(ctx, s.shop(shopID), fmt.Sprintf(customerQuery, ""), []any{shopID}, scanCustomer)
 }
 
 func (s *Store) Customer(ctx context.Context, shopID, id int64) (*Customer, error) {
-	rows, err := s.pool.Query(ctx, fmt.Sprintf(customerQuery, "AND c.id = $2"), shopID, id)
-	if err != nil {
-		return nil, err
-	}
-	list, err := pgx.CollectRows(rows, scanCustomer)
+	list, err := query(ctx, s.shop(shopID), fmt.Sprintf(customerQuery, "AND c.id = $2"), []any{shopID, id}, scanCustomer)
 	if err != nil {
 		return nil, err
 	}
@@ -274,7 +266,7 @@ func (s *Store) Customer(ctx context.Context, shopID, id int64) (*Customer, erro
 
 func (s *Store) CreateCustomer(ctx context.Context, shopID int64, name string, aliases []string) (int64, error) {
 	var id int64
-	err := s.pool.QueryRow(ctx,
+	err := s.shop(shopID).row(ctx,
 		`INSERT INTO customers (shop_id, name, aliases) VALUES ($1, $2, $3) RETURNING id`,
 		shopID, name, aliases).Scan(&id)
 	return id, err
@@ -282,7 +274,7 @@ func (s *Store) CreateCustomer(ctx context.Context, shopID int64, name string, a
 
 func (s *Store) AddEntry(ctx context.Context, shopID, customerID int64, kind string, amount int64, items, transcript string, audioID *int64, source string) (int64, error) {
 	var id int64
-	err := s.pool.QueryRow(ctx, `
+	err := s.shop(shopID).row(ctx, `
 INSERT INTO entries (shop_id, customer_id, kind, amount, items, transcript, audio_id, source)
 SELECT $1, c.id, $3, $4::bigint, $5, $6, (SELECT a.id FROM audio a WHERE a.id = $7 AND a.shop_id = $1), $8
 FROM customers c WHERE c.id = $2 AND c.shop_id = $1
@@ -294,7 +286,7 @@ RETURNING id`,
 // EntriesEver counts every entry the shop has written, undone ones included.
 func (s *Store) EntriesEver(ctx context.Context, shopID int64) (int, error) {
 	var n int
-	err := s.pool.QueryRow(ctx, `SELECT count(*) FROM entries WHERE shop_id = $1`, shopID).Scan(&n)
+	err := s.shop(shopID).row(ctx, `SELECT count(*) FROM entries WHERE shop_id = $1`, shopID).Scan(&n)
 	return n, err
 }
 
@@ -312,27 +304,15 @@ func scanEntry(r pgx.CollectableRow) (Entry, error) {
 }
 
 func (s *Store) Entries(ctx context.Context, shopID int64, limit int) ([]Entry, error) {
-	rows, err := s.pool.Query(ctx, fmt.Sprintf(entryQuery, ""), shopID, limit)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, scanEntry)
+	return query(ctx, s.shop(shopID), fmt.Sprintf(entryQuery, ""), []any{shopID, limit}, scanEntry)
 }
 
 func (s *Store) CustomerEntries(ctx context.Context, shopID, customerID int64, limit int) ([]Entry, error) {
-	rows, err := s.pool.Query(ctx, fmt.Sprintf(entryQuery, "AND e.customer_id = $3 AND e.undone_at IS NULL"), shopID, limit, customerID)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, scanEntry)
+	return query(ctx, s.shop(shopID), fmt.Sprintf(entryQuery, "AND e.customer_id = $3 AND e.undone_at IS NULL"), []any{shopID, limit, customerID}, scanEntry)
 }
 
 func (s *Store) Distributors(ctx context.Context, shopID int64) ([]Distributor, error) {
-	rows, err := s.pool.Query(ctx, `SELECT id, name, COALESCE(phone, '') FROM distributors WHERE shop_id = $1 ORDER BY id`, shopID)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Distributor, error) {
+	return query(ctx, s.shop(shopID), `SELECT id, name, COALESCE(phone, '') FROM distributors WHERE shop_id = $1 ORDER BY id`, []any{shopID}, func(r pgx.CollectableRow) (Distributor, error) {
 		var d Distributor
 		err := r.Scan(&d.ID, &d.Name, &d.Phone)
 		return d, err
@@ -340,15 +320,11 @@ func (s *Store) Distributors(ctx context.Context, shopID int64) ([]Distributor, 
 }
 
 func (s *Store) Products(ctx context.Context, shopID int64) ([]Product, error) {
-	rows, err := s.pool.Query(ctx, `
+	return query(ctx, s.shop(shopID), `
 SELECT p.id, p.name, p.aliases, p.unit, p.stock, p.reorder_level, p.reorder_qty, p.distributor_id, COALESCE(d.name, '')
 FROM products p LEFT JOIN distributors d ON d.id = p.distributor_id AND d.shop_id = p.shop_id
 WHERE p.shop_id = $1
-ORDER BY (p.stock <= p.reorder_level) DESC, p.name`, shopID)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Product, error) {
+ORDER BY (p.stock <= p.reorder_level) DESC, p.name`, []any{shopID}, func(r pgx.CollectableRow) (Product, error) {
 		var p Product
 		err := r.Scan(&p.ID, &p.Name, &p.Aliases, &p.Unit, &p.Stock, &p.ReorderLevel, &p.ReorderQty, &p.DistributorID, &p.DistributorName)
 		return p, err
@@ -357,7 +333,7 @@ ORDER BY (p.stock <= p.reorder_level) DESC, p.name`, shopID)
 
 func (s *Store) CreateOrder(ctx context.Context, shopID, distributorID int64, productID *int64, qty int, unit, message string) (int64, error) {
 	var id int64
-	err := s.pool.QueryRow(ctx, `
+	err := s.shop(shopID).row(ctx, `
 INSERT INTO orders (shop_id, distributor_id, product_id, qty, unit, message)
 SELECT $1, d.id, p.id, $4::int, $5, $6
 FROM distributors d LEFT JOIN products p ON p.id = $3 AND p.shop_id = $1
@@ -367,20 +343,16 @@ RETURNING id`, shopID, distributorID, productID, qty, unit, message).Scan(&id)
 }
 
 func (s *Store) SetOrderStatus(ctx context.Context, shopID, id int64, status string) error {
-	return changed(s.pool.Exec(ctx, `UPDATE orders SET status = $3 WHERE id = $2 AND shop_id = $1`, shopID, id, status))
+	return changed(s.shop(shopID).exec(ctx, `UPDATE orders SET status = $3 WHERE id = $2 AND shop_id = $1`, shopID, id, status))
 }
 
 func (s *Store) Orders(ctx context.Context, shopID int64, limit int) ([]Order, error) {
-	rows, err := s.pool.Query(ctx, `
+	return query(ctx, s.shop(shopID), `
 SELECT o.id, d.name, COALESCE(p.name, ''), o.qty, o.unit, o.message,
        CASE WHEN o.undone_at IS NOT NULL THEN 'cancelled' ELSE o.status END, o.created_at
 FROM orders o JOIN distributors d ON d.id = o.distributor_id AND d.shop_id = o.shop_id
 LEFT JOIN products p ON p.id = o.product_id AND p.shop_id = o.shop_id
-WHERE o.shop_id = $1 ORDER BY o.created_at DESC LIMIT $2`, shopID, limit)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Order, error) {
+WHERE o.shop_id = $1 ORDER BY o.created_at DESC LIMIT $2`, []any{shopID, limit}, func(r pgx.CollectableRow) (Order, error) {
 		var o Order
 		err := r.Scan(&o.ID, &o.DistributorName, &o.ProductName, &o.Qty, &o.Unit, &o.Message, &o.Status, &o.CreatedAt)
 		return o, err
@@ -400,7 +372,7 @@ type OrderInfo struct {
 
 func (s *Store) OrderInfo(ctx context.Context, shopID, id int64) (*OrderInfo, error) {
 	var o OrderInfo
-	err := s.pool.QueryRow(ctx, `
+	err := s.shop(shopID).row(ctx, `
 SELECT o.id, o.status, d.name, COALESCE(d.phone, ''), COALESCE(p.name, ''), o.qty, o.unit
 FROM orders o JOIN distributors d ON d.id = o.distributor_id AND d.shop_id = o.shop_id
 LEFT JOIN products p ON p.id = o.product_id AND p.shop_id = o.shop_id
@@ -432,12 +404,12 @@ WHERE r.status = 'approved' AND COALESCE(c.phone, '') <> '' AND r.shop_id <> ALL
 }
 
 func (s *Store) SetReminderStatus(ctx context.Context, shopID, id int64, status string) error {
-	return changed(s.pool.Exec(ctx, `UPDATE reminders SET status = $3 WHERE id = $2 AND shop_id = $1`, shopID, id, status))
+	return changed(s.shop(shopID).exec(ctx, `UPDATE reminders SET status = $3 WHERE id = $2 AND shop_id = $1`, shopID, id, status))
 }
 
 func (s *Store) CreateReminder(ctx context.Context, shopID, customerID, amount int64, message, status string) (int64, error) {
 	var id int64
-	err := s.pool.QueryRow(ctx, `
+	err := s.shop(shopID).row(ctx, `
 INSERT INTO reminders (shop_id, customer_id, amount, message, status)
 SELECT $1, c.id, $3::bigint, $4, $5 FROM customers c WHERE c.id = $2 AND c.shop_id = $1
 RETURNING id`, shopID, customerID, amount, message, status).Scan(&id)
@@ -445,14 +417,10 @@ RETURNING id`, shopID, customerID, amount, message, status).Scan(&id)
 }
 
 func (s *Store) Reminders(ctx context.Context, shopID int64, limit int) ([]Reminder, error) {
-	rows, err := s.pool.Query(ctx, `
+	return query(ctx, s.shop(shopID), `
 SELECT r.id, c.name, r.amount, r.message, r.status, r.created_at
 FROM reminders r JOIN customers c ON c.id = r.customer_id AND c.shop_id = r.shop_id
-WHERE r.shop_id = $1 ORDER BY r.created_at DESC LIMIT $2`, shopID, limit)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Reminder, error) {
+WHERE r.shop_id = $1 ORDER BY r.created_at DESC LIMIT $2`, []any{shopID, limit}, func(r pgx.CollectableRow) (Reminder, error) {
 		var m Reminder
 		err := r.Scan(&m.ID, &m.CustomerName, &m.Amount, &m.Message, &m.Status, &m.CreatedAt)
 		return m, err
@@ -460,20 +428,16 @@ WHERE r.shop_id = $1 ORDER BY r.created_at DESC LIMIT $2`, shopID, limit)
 }
 
 func (s *Store) RecordAction(ctx context.Context, shopID int64, kind, summary, refTable string, refID int64) error {
-	_, err := s.pool.Exec(ctx, `
+	_, err := s.shop(shopID).exec(ctx, `
 INSERT INTO actions (shop_id, kind, summary, ref_table, ref_id) VALUES ($1, $2, $3, $4, $5)`,
 		shopID, kind, summary, refTable, refID)
 	return err
 }
 
 func (s *Store) Actions(ctx context.Context, shopID int64, limit int) ([]Action, error) {
-	rows, err := s.pool.Query(ctx, `
+	return query(ctx, s.shop(shopID), `
 SELECT id, kind, summary, ref_table, ref_id, created_at, undone_at
-FROM actions WHERE shop_id = $1 ORDER BY id DESC LIMIT $2`, shopID, limit)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Action, error) {
+FROM actions WHERE shop_id = $1 ORDER BY id DESC LIMIT $2`, []any{shopID, limit}, func(r pgx.CollectableRow) (Action, error) {
 		var a Action
 		err := r.Scan(&a.ID, &a.Kind, &a.Summary, &a.RefTable, &a.RefID, &a.CreatedAt, &a.UndoneAt)
 		return a, err
@@ -482,73 +446,69 @@ FROM actions WHERE shop_id = $1 ORDER BY id DESC LIMIT $2`, shopID, limit)
 
 // MoveStock adds delta to a product's stock (never below zero) and records the move so it can be undone.
 func (s *Store) MoveStock(ctx context.Context, shopID, productID int64, delta int, transcript string) (moveID int64, stock int, err error) {
-	tx, err := s.pool.Begin(ctx)
+	err = s.inShop(ctx, shopID, func(tx pgx.Tx) error {
+		var before int
+		if err := tx.QueryRow(ctx, `SELECT stock FROM products WHERE id = $1 AND shop_id = $2 FOR UPDATE`, productID, shopID).Scan(&before); err != nil {
+			return found(err)
+		}
+		stock = before + delta
+		if stock < 0 {
+			stock, delta = 0, -before
+		}
+		if _, err := tx.Exec(ctx, `UPDATE products SET stock = $2 WHERE id = $1 AND shop_id = $3`, productID, stock, shopID); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `
+INSERT INTO stock_moves (shop_id, product_id, delta, transcript) VALUES ($1, $2, $3, $4) RETURNING id`,
+			shopID, productID, delta, transcript).Scan(&moveID)
+	})
 	if err != nil {
 		return 0, 0, err
 	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	var before int
-	if err = tx.QueryRow(ctx, `SELECT stock FROM products WHERE id = $1 AND shop_id = $2 FOR UPDATE`, productID, shopID).Scan(&before); err != nil {
-		return 0, 0, found(err)
-	}
-	stock = before + delta
-	if stock < 0 {
-		stock, delta = 0, -before
-	}
-	if _, err = tx.Exec(ctx, `UPDATE products SET stock = $2 WHERE id = $1 AND shop_id = $3`, productID, stock, shopID); err != nil {
-		return 0, 0, err
-	}
-	if err = tx.QueryRow(ctx, `
-INSERT INTO stock_moves (shop_id, product_id, delta, transcript) VALUES ($1, $2, $3, $4) RETURNING id`,
-		shopID, productID, delta, transcript).Scan(&moveID); err != nil {
-		return 0, 0, err
-	}
-	return moveID, stock, tx.Commit(ctx)
+	return moveID, stock, nil
 }
 
 var ErrNothingToUndo = errors.New("nothing to undo")
 
 // UndoLast reverses the newest undoable action made within the window.
 func (s *Store) UndoLast(ctx context.Context, shopID int64, window time.Duration) (*Action, error) {
-	tx, err := s.pool.Begin(ctx)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-
 	var a Action
-	err = tx.QueryRow(ctx, `
+	err := s.inShop(ctx, shopID, func(tx pgx.Tx) error {
+		err := tx.QueryRow(ctx, `
 SELECT id, kind, summary, ref_table, ref_id, created_at
 FROM actions
 WHERE shop_id = $1 AND undone_at IS NULL AND ref_table IN ('entries', 'orders', 'stock_moves')
   AND created_at > now() - make_interval(secs => $2)
 ORDER BY id DESC LIMIT 1 FOR UPDATE`, shopID, window.Seconds()).Scan(&a.ID, &a.Kind, &a.Summary, &a.RefTable, &a.RefID, &a.CreatedAt)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, ErrNothingToUndo
-	}
-	if err != nil {
-		return nil, err
-	}
-	switch a.RefTable {
-	case "entries":
-		err = changed(tx.Exec(ctx, `UPDATE entries SET undone_at = now() WHERE id = $1 AND shop_id = $2`, a.RefID, shopID))
-	case "orders":
-		err = changed(tx.Exec(ctx, `UPDATE orders SET undone_at = now() WHERE id = $1 AND shop_id = $2`, a.RefID, shopID))
-	case "stock_moves":
-		err = changed(tx.Exec(ctx, `
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNothingToUndo
+		}
+		if err != nil {
+			return err
+		}
+		switch a.RefTable {
+		case "entries":
+			err = changed(tx.Exec(ctx, `UPDATE entries SET undone_at = now() WHERE id = $1 AND shop_id = $2`, a.RefID, shopID))
+		case "orders":
+			err = changed(tx.Exec(ctx, `UPDATE orders SET undone_at = now() WHERE id = $1 AND shop_id = $2`, a.RefID, shopID))
+		case "stock_moves":
+			err = changed(tx.Exec(ctx, `
 UPDATE products p SET stock = GREATEST(0, p.stock - m.delta)
 FROM stock_moves m WHERE m.id = $1 AND m.shop_id = $2 AND p.id = m.product_id AND p.shop_id = $2 AND m.undone_at IS NULL`, a.RefID, shopID))
-		if err == nil {
-			err = changed(tx.Exec(ctx, `UPDATE stock_moves SET undone_at = now() WHERE id = $1 AND shop_id = $2`, a.RefID, shopID))
+			if err == nil {
+				err = changed(tx.Exec(ctx, `UPDATE stock_moves SET undone_at = now() WHERE id = $1 AND shop_id = $2`, a.RefID, shopID))
+			}
 		}
-	}
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `UPDATE actions SET undone_at = now() WHERE id = $1 AND shop_id = $2`, a.ID, shopID)
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, `UPDATE actions SET undone_at = now() WHERE id = $1 AND shop_id = $2`, a.ID, shopID); err != nil {
-		return nil, err
-	}
-	return &a, tx.Commit(ctx)
+	return &a, nil
 }
 
 type DaySummary struct {
@@ -568,7 +528,7 @@ const OverdueAfter = 14 * 24 * time.Hour
 // cutoff, and have not paid since it.
 func (s *Store) Summary(ctx context.Context, shopID int64, since time.Time) (*DaySummary, error) {
 	var d DaySummary
-	err := s.pool.QueryRow(ctx, `
+	err := s.shop(shopID).row(ctx, `
 SELECT COALESCE(SUM(amount) FILTER (WHERE kind = 'credit'), 0)::BIGINT,
        COUNT(*) FILTER (WHERE kind = 'credit'),
        COALESCE(SUM(amount) FILTER (WHERE kind = 'payment'), 0)::BIGINT,
@@ -597,7 +557,7 @@ FROM entries WHERE shop_id = $1 AND undone_at IS NULL AND created_at >= $2`, sho
 
 func (s *Store) GetPending(ctx context.Context, shopID int64) (*Pending, error) {
 	var p Pending
-	err := s.pool.QueryRow(ctx, `
+	err := s.shop(shopID).row(ctx, `
 SELECT kind, payload FROM pending
 WHERE shop_id = $1 AND (kind = 'onboard' OR created_at > now() - interval '15 minutes')`, shopID).
 		Scan(&p.Kind, &p.Payload)
@@ -612,7 +572,7 @@ func (s *Store) SetPending(ctx context.Context, shopID int64, kind string, paylo
 	if err != nil {
 		return err
 	}
-	_, err = s.pool.Exec(ctx, `
+	_, err = s.shop(shopID).exec(ctx, `
 INSERT INTO pending (shop_id, kind, payload) VALUES ($1, $2, $3)
 ON CONFLICT (shop_id) DO UPDATE SET kind = EXCLUDED.kind, payload = EXCLUDED.payload, created_at = now()`,
 		shopID, kind, raw)
@@ -620,7 +580,7 @@ ON CONFLICT (shop_id) DO UPDATE SET kind = EXCLUDED.kind, payload = EXCLUDED.pay
 }
 
 func (s *Store) ClearPending(ctx context.Context, shopID int64) error {
-	_, err := s.pool.Exec(ctx, `DELETE FROM pending WHERE shop_id = $1`, shopID)
+	_, err := s.shop(shopID).exec(ctx, `DELETE FROM pending WHERE shop_id = $1`, shopID)
 	return err
 }
 
@@ -635,7 +595,7 @@ type LastTurn struct {
 func (s *Store) LastTurn(ctx context.Context, shopID int64, within time.Duration) (*LastTurn, error) {
 	var raw []byte
 	var text string
-	err := s.pool.QueryRow(ctx, `
+	err := s.shop(shopID).row(ctx, `
 SELECT COALESCE(meta->'intent', 'null'::jsonb), text FROM messages
 WHERE shop_id = $1 AND role = 'kaya' AND created_at > now() - make_interval(secs => $2)
   AND COALESCE(meta->'intent'->>'intent', '') NOT IN ('', 'yes', 'no', 'unknown', 'greeting', 'help', 'pause', 'resume', 'status')
@@ -657,20 +617,20 @@ ORDER BY id DESC LIMIT 1`, shopID, within.Seconds()).Scan(&raw, &text)
 // LastKayaAt is when Kaya last replied to the shop, nil if she never has.
 func (s *Store) LastKayaAt(ctx context.Context, shopID int64) (*time.Time, error) {
 	var at *time.Time
-	err := s.pool.QueryRow(ctx, `SELECT max(created_at) FROM messages WHERE shop_id = $1 AND role = 'kaya'`, shopID).Scan(&at)
+	err := s.shop(shopID).row(ctx, `SELECT max(created_at) FROM messages WHERE shop_id = $1 AND role = 'kaya'`, shopID).Scan(&at)
 	return at, err
 }
 
 func (s *Store) SaveAudio(ctx context.Context, shopID int64, mime string, data []byte) (int64, error) {
 	var id int64
-	err := s.pool.QueryRow(ctx, `INSERT INTO audio (shop_id, mime, data) VALUES ($1, $2, $3) RETURNING id`, shopID, mime, data).Scan(&id)
+	err := s.shop(shopID).row(ctx, `INSERT INTO audio (shop_id, mime, data) VALUES ($1, $2, $3) RETURNING id`, shopID, mime, data).Scan(&id)
 	return id, err
 }
 
 func (s *Store) Audio(ctx context.Context, shopID, id int64) (string, []byte, error) {
 	var mime string
 	var data []byte
-	err := s.pool.QueryRow(ctx, `SELECT mime, data FROM audio WHERE id = $2 AND shop_id = $1`, shopID, id).Scan(&mime, &data)
+	err := s.shop(shopID).row(ctx, `SELECT mime, data FROM audio WHERE id = $2 AND shop_id = $1`, shopID, id).Scan(&mime, &data)
 	return mime, data, found(err)
 }
 
@@ -678,7 +638,7 @@ func (s *Store) AddMessage(ctx context.Context, shopID int64, m Message) (*Messa
 	if m.Meta == nil {
 		m.Meta = json.RawMessage(`{}`)
 	}
-	err := s.pool.QueryRow(ctx, `
+	err := s.shop(shopID).row(ctx, `
 INSERT INTO messages (shop_id, role, text, speak, lang, audio_id, source, meta)
 VALUES ($1, $2, $3, $4, $5, (SELECT a.id FROM audio a WHERE a.id = $6 AND a.shop_id = $1), $7, $8) RETURNING id, audio_id, created_at`,
 		shopID, m.Role, m.Text, m.Speak, m.Lang, m.AudioID, m.Source, m.Meta).Scan(&m.ID, &m.AudioID, &m.CreatedAt)
@@ -686,14 +646,10 @@ VALUES ($1, $2, $3, $4, $5, (SELECT a.id FROM audio a WHERE a.id = $6 AND a.shop
 }
 
 func (s *Store) Messages(ctx context.Context, shopID int64, limit int) ([]Message, error) {
-	rows, err := s.pool.Query(ctx, `
+	return query(ctx, s.shop(shopID), `
 SELECT id, role, text, speak, lang, audio_id, source, meta, created_at FROM (
   SELECT * FROM messages WHERE shop_id = $1 ORDER BY id DESC LIMIT $2
-) m ORDER BY id`, shopID, limit)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (Message, error) {
+) m ORDER BY id`, []any{shopID, limit}, func(r pgx.CollectableRow) (Message, error) {
 		var m Message
 		err := r.Scan(&m.ID, &m.Role, &m.Text, &m.Speak, &m.Lang, &m.AudioID, &m.Source, &m.Meta, &m.CreatedAt)
 		return m, err
