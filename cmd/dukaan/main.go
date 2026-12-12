@@ -201,6 +201,9 @@ func handleWhatsApp(ctx context.Context, srv *web.Server, ag *agent.Agent, st *s
 	if err != nil {
 		return nil, err
 	}
+	if r := ag.SuspendedReply(ctx, shop, shop.Lang); r != nil {
+		return &wa.Outgoing{Text: r.Text}, nil
+	}
 	input := agent.Input{Text: in.Text, STTConfidence: -1, Source: "whatsapp"}
 	if len(in.Audio) > 0 {
 		audioID, err := st.SaveAudio(ctx, shop.ID, in.AudioMime, in.Audio)
