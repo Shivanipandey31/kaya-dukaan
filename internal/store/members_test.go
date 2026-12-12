@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -58,8 +60,8 @@ func TestAJoinCodeAddsOneHelper(t *testing.T) {
 	if _, _, err := st.Join(ctx, "919800000010", wrong); !errors.Is(err, ErrBadCode) {
 		t.Fatalf("a wrong code: %v", err)
 	}
-	if _, _, err := st.Join(ctx, "919800000002", code); !errors.Is(err, ErrPhoneTaken) {
-		t.Fatalf("another shop's owner used the code: %v", err)
+	if _, _, err := st.Join(ctx, "919800000001", code); !errors.Is(err, ErrAlreadyMember) {
+		t.Fatalf("the shop's own owner used its code: %v", err)
 	}
 	got, helper, err := st.Join(ctx, "919800000010", code)
 	if err != nil {
@@ -190,7 +192,7 @@ func TestTheAppRoleCannotAddOrChangeMembers(t *testing.T) {
 	}
 }
 
-func TestAttachPhoneTakesTheNumberFromWhoeverHadIt(t *testing.T) {
+func TestAttachPhoneMakesTheNumberTheDemoOwner(t *testing.T) {
 	ctx := context.Background()
 	st := New(dbtest.New(t))
 	shop, owner := newShop(t, st, "919800000001")
@@ -212,14 +214,72 @@ func TestAttachPhoneTakesTheNumberFromWhoeverHadIt(t *testing.T) {
 	if s, _, _ := st.MemberByPhone(ctx, "919800000002"); s != nil {
 		t.Fatalf("the demo's old number still finds shop %d", s.ID)
 	}
-	if list, err := st.Members(ctx, shop.ID); err != nil || len(list) != 1 {
-		t.Fatalf("the helper was not taken off its old shop: %+v (err %v)", list, err)
+	if list, err := st.Members(ctx, shop.ID); err != nil || len(list) != 2 {
+		t.Fatalf("attaching took the helper off its other shop: %+v (err %v)", list, err)
+	}
+	if err := st.SetActive(ctx, "919800000010", shop.ID); err != nil {
+		t.Fatal(err)
 	}
 	if err := st.AttachPhone(ctx, demo.ID, "919800000010"); err != nil {
 		t.Fatal(err)
 	}
 	if list, err := st.Members(ctx, demo.ID); err != nil || len(list) != 1 || list[0].Phone != "919800000010" {
 		t.Fatalf("attaching twice: %+v (err %v)", list, err)
+	}
+	if s, _, _ := st.MemberByPhone(ctx, "919800000010"); s.ID != shop.ID {
+		t.Fatalf("attaching again at start-up switched the number to shop %d", s.ID)
+	}
+}
+
+func TestANumberOwnsAndHelpsInSeveralShops(t *testing.T) {
+	ctx := context.Background()
+	st := New(dbtest.New(t))
+	a, ownerA := newShop(t, st, "919800000001")
+	b, _ := newShop(t, st, "919800000002")
+	if err := st.FinishOnboarding(ctx, b.ID, "Balaji Stores", "Verma ji", "hi"); err != nil {
+		t.Fatal(err)
+	}
+	second, err := st.AddShop(ctx, "919800000002", "en", "Verma ji")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.Lang != "en" || second.OwnerName != "Verma ji" || second.Phone != "919800000002" || second.Onboarded {
+		t.Fatalf("the second shop starts as %+v", second)
+	}
+	code, err := st.NewJoinCode(ctx, a.ID, &ownerA.ID, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, m, err := st.Join(ctx, "919800000002", code); err != nil || !m.IsHelper() || m.ShopID != a.ID {
+		t.Fatalf("an owner joining another shop: %+v (err %v)", m, err)
+	}
+
+	list, err := st.PhoneShops(ctx, "919800000002")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, m := range list {
+		got = append(got, fmt.Sprintf("%d:%s", m.Shop.ID, m.Member.Role))
+	}
+	want := []string{fmt.Sprintf("%d:helper", a.ID), fmt.Sprintf("%d:owner", second.ID), fmt.Sprintf("%d:owner", b.ID)}
+	if !slices.Equal(got, want) {
+		t.Fatalf("the number's shops, active first: %v, want %v", got, want)
+	}
+	if err := st.SetActive(ctx, "919800000002", b.ID); err != nil {
+		t.Fatal(err)
+	}
+	if s, m, err := st.MemberByPhone(ctx, "919800000002"); err != nil || s.ID != b.ID || !m.IsOwner() {
+		t.Fatalf("after switching the number finds %+v as %+v (err %v)", s, m, err)
+	}
+	if err := st.SetActive(ctx, "919800000002", 0); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("switching to a shop the number is not in: %v", err)
+	}
+	if err := st.SetActive(ctx, "919800000003", b.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("another number switched into the shop: %v", err)
+	}
+	if owner, err := st.Owner(ctx, b.ID); err != nil || owner.Phone != "919800000002" {
+		t.Fatalf("shop B's owner after its number joined another shop: %+v (err %v)", owner, err)
 	}
 }
 
@@ -307,8 +367,8 @@ func TestJoiningNeverDeletesASetUpOrPaidShop(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, _, err := st.Join(ctx, phone, code); !errors.Is(err, ErrPhoneTaken) {
-			t.Fatalf("%s joined past its own shop: %v", phone, err)
+		if _, m, err := st.Join(ctx, phone, code); err != nil || m.ShopID != shop.ID {
+			t.Fatalf("%s could not join while keeping its own shop: %+v (err %v)", phone, m, err)
 		}
 	}
 	code, err := st.NewJoinCode(ctx, shop.ID, &owner.ID, time.Minute)

@@ -414,14 +414,43 @@ FROM shops s LEFT JOIN shop_members m ON m.shop_id = s.id`, &got)
 				}
 				before = got
 			}
-			want := []string{"A:helper 915", "A:owner 911", "B:owner 912", "C:-", "D:owner 914", "E:-"}
+			want := []string{"A:helper 915", "A:owner 911", "B:owner 912", "C:-", "D:owner 914", "E:owner 915"}
 			parts := strings.Split(before, ", ")
 			for i := range parts {
 				parts[i], _, _ = strings.Cut(parts[i], " #")
 			}
 			if !slices.Equal(parts, want) {
-				t.Fatalf("members after migrate: %v, want %v (E's number already belongs to A's helper)", parts, want)
+				t.Fatalf("members after migrate: %v, want %v (E's owner is also A's helper)", parts, want)
 			}
 		})
 	}
+}
+
+func TestMigrateLetsANumberOwnTwoShops(t *testing.T) {
+	ctx := context.Background()
+	pool := dbtest.New(t)
+	if _, err := pool.Exec(ctx, `
+DROP INDEX shop_members_shop_phone;
+CREATE UNIQUE INDEX shop_members_phone ON shop_members (phone) WHERE removed_at IS NULL;
+ALTER TABLE shops ADD CONSTRAINT shops_phone_key UNIQUE (phone);
+ALTER TABLE shop_members DROP COLUMN active_at`); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := db.Migrate(ctx, pool); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var got string
+	if err := pool.QueryRow(ctx, `
+SELECT string_agg(indexname, ',' ORDER BY indexname) FROM pg_indexes
+WHERE tablename = 'shop_members' AND indexname LIKE 'shop_members_%phone%'`).Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	if got != "shop_members_by_phone,shop_members_shop_phone" {
+		t.Fatalf("phone indexes after migrate: %s", got)
+	}
+	asSystem(t, pool, `
+WITH s AS (INSERT INTO shops (name, phone) VALUES ('A', '911'), ('B', '911') RETURNING id)
+INSERT INTO shop_members (shop_id, phone, role, active_at) SELECT id, '911', 'owner', now() FROM s`)
 }
