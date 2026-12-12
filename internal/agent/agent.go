@@ -41,6 +41,9 @@ type Agent struct {
 	offAt     map[[2]int64]time.Time
 	tries     map[string][]time.Time
 	shopTries map[int64][]time.Time
+	su        signups
+
+	contactHits map[string][]time.Time
 
 	lmu   sync.Mutex
 	locks map[int64]*sync.Mutex
@@ -51,8 +54,12 @@ type Agent struct {
 	Translate nlu.ChatJSON
 	Sender    Sender
 	SummaryAt string // when the daily summary goes out, HH:MM IST; "" is 21:00
-	OnChange  func(shopID int64)
-	Log       *slog.Logger
+	SignupURL string // where a number that belongs to no shop is sent to sign up; "" leaves the link out
+	// SignupOnly lets a number with no shop in only with a sign-up code. Off, any number that
+	// messages Kaya starts a shop, as in a demo.
+	SignupOnly bool
+	OnChange   func(shopID int64)
+	Log        *slog.Logger
 }
 
 type Input struct {
@@ -1076,6 +1083,7 @@ func (t *turn) placeOrders(ctx context.Context, orders []pendingOrder) (*Reply, 
 	}
 	var sentTo, savedFor []string
 	var placed []map[string]any
+	from := newSentFor(t.shop)
 	for _, did := range distOrder {
 		list := byDist[did]
 		dist := t.data.distributor(&did)
@@ -1083,7 +1091,7 @@ func (t *turn) placeOrders(ctx context.Context, orders []pendingOrder) (*Reply, 
 		for _, o := range list {
 			lines = append(lines, fmt.Sprintf("• %s: %d %s", o.Product, o.Qty, o.Unit))
 		}
-		msg := fmt.Sprintf("Namaste %s ji, %s se naya order:\n%s\nKripya jaldi bhej dijiye. Dhanyavaad!", dist.Name, t.shop.Name, strings.Join(lines, "\n"))
+		msg := orderText(from, dist.Name, lines, dist.Phone == "" || t.a.repliesReach(ctx, dist.Phone))
 		sent := false
 		if t.a.Sender != nil && t.a.Sender.Connected() && dist.Phone != "" {
 			if err := t.a.Sender.SendText(ctx, dist.Phone, msg); err != nil {
@@ -1136,21 +1144,26 @@ func (t *turn) summary(ctx context.Context) (*Reply, error) {
 		return nil, err
 	}
 	l := lSummary.f(rupees(s.CreditGiven), rupees(s.PaymentsReceived), rupees(s.Outstanding), s.CustomersOwing)
+	shown := l
 	var opts []string
 	if len(s.Overdue) > 0 {
-		var names []string
+		var names, withDigits []string
 		var ids []int64
 		for _, c := range s.Overdue {
 			names = append(names, fmt.Sprintf("%s (%s)", c.Name, rupees(c.Balance)))
+			withDigits = append(withDigits, fmt.Sprintf("%s (%s%s)", c.Name, rupees(c.Balance), lastFour(c.Phone)))
 			ids = append(ids, c.ID)
 		}
+		shown = l.join(lOverdue.f(len(s.Overdue), strings.Join(withDigits, ", ")))
 		l = l.join(lOverdue.f(len(s.Overdue), strings.Join(names, ", ")))
 		if err := t.setPending(ctx, "send_reminders", pendingEntry{Customers: ids, Said: t.text}); err != nil {
 			return nil, err
 		}
 		opts = []string{"Haan, yaad dilao", "Nahi"}
 	}
-	return t.say(l).with("summary", s, opts...), nil
+	r := t.say(l)
+	r.Text, _ = shown.in(t.lang)
+	return r.with("summary", s, opts...), nil
 }
 
 func (t *turn) dues(ctx context.Context) (*Reply, error) {
@@ -1198,22 +1211,36 @@ func (t *turn) askRemind(ctx context.Context, cust *store.Customer, call string)
 	if cust.Balance <= 0 {
 		return t.say(lBalanceClear.f(call)).with("balance", nil), nil
 	}
+	if cust.RemindersOff {
+		return t.say(lRemindOff.f(call)).with("reminders", nil), nil
+	}
 	if err := t.setPending(ctx, "send_reminders", pendingEntry{Customers: []int64{cust.ID}, Said: t.text}); err != nil {
 		return nil, err
 	}
-	return t.say(lRemindAsk.f(call, rupees(cust.Balance))).with("confirm", nil, "Haan", "Nahi"), nil
+	r := t.say(lRemindAsk.f(call, rupees(cust.Balance)))
+	r.Text += endsIn(cust.Phone)
+	return r.with("confirm", nil, "Haan", "Nahi"), nil
 }
 
 func (t *turn) sendReminders(ctx context.Context, ids []int64) (*Reply, error) {
 	sent, queued := 0, 0
-	var noPhone []string
+	var noPhone, off []string
 	var out []map[string]any
+	from := newSentFor(t.shop)
 	for _, id := range ids {
 		c := t.data.customer(id)
 		if c == nil || c.Balance <= 0 {
 			continue
 		}
-		msg := fmt.Sprintf("Namaste %s, %s se ek chhoti si yaad: aapka %s baaki hai. Jab suvidha ho, chuka dijiye. Dhanyavaad!", c.Name, t.shop.Name, rupees(c.Balance))
+		if c.RemindersOff {
+			off = append(off, c.Name)
+			continue
+		}
+		recent, err := t.a.Store.CustomerEntries(ctx, t.shop.ID, c.ID, recentLines+1)
+		if err != nil {
+			return nil, err
+		}
+		msg := reminderText(from, c, recent, c.Phone == "" || t.a.repliesReach(ctx, c.Phone))
 		status := "approved"
 		switch {
 		case c.Phone == "":
@@ -1247,6 +1274,9 @@ func (t *turn) sendReminders(ctx context.Context, ids []int64) (*Reply, error) {
 	if len(noPhone) > 0 {
 		l = l.join(lRemindNoPhone.f(strings.Join(noPhone, ", ")))
 	}
+	if len(off) > 0 {
+		l = l.join(lRemindOff.f(strings.Join(off, ", ")))
+	}
 	r := t.say(l)
 	r.Saved = true
 	return r.with("reminders", out), nil
@@ -1271,7 +1301,7 @@ func (t *turn) undo(ctx context.Context) (*Reply, error) {
 	// An order that already reached the distributor needs a cancel message, not just a khata change.
 	if act.RefTable == "orders" {
 		if o, err := t.a.Store.OrderInfo(ctx, t.shop.ID, act.RefID); err == nil && o.Status == "sent" {
-			msg := fmt.Sprintf("Namaste %s ji, %s ka pichla order cancel hai: %s, %d %s. Kripya na bhejein. Dhanyavaad!", o.Distributor, t.shop.Name, o.Product, o.Qty, o.Unit)
+			msg := cancelText(newSentFor(t.shop), o, o.Phone == "" || t.a.repliesReach(ctx, o.Phone))
 			if t.a.Sender != nil && t.a.Sender.Connected() && o.Phone != "" && t.a.Sender.SendText(ctx, o.Phone, msg) == nil {
 				l = l.join(lCancelSent.f(o.Distributor))
 			} else {
@@ -1864,6 +1894,9 @@ func (t *turn) resolvePending(ctx context.Context, p *store.Pending) (*Reply, er
 
 var rupeeRe = regexp.MustCompile(`₹\s?([\d,]+)`)
 
+// lastFourRe finds the shown "(…0002)" or ", …0002" of a number, which is never spoken.
+var lastFourRe = regexp.MustCompile(`,?\s*\(?…\p{Nd}{4}\)?`)
+
 // finish fills in the spoken form and translates replies for languages without a written template.
 func (a *Agent) finish(ctx context.Context, r *Reply) {
 	r.Options = localOptions(r.Options, r.Lang)
@@ -1883,7 +1916,7 @@ func (a *Agent) finish(ctx context.Context, r *Reply) {
 	default:
 		if a.Translate != nil {
 			if text, err := a.translate(ctx, r.Text, r.Lang); err == nil && text != "" {
-				r.Text, r.Speak = text, speakable(text)
+				r.Text, r.Speak = text, speakable(lastFourRe.ReplaceAllString(text, ""))
 				return
 			}
 		}

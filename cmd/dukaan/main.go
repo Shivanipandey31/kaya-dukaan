@@ -101,7 +101,14 @@ func main() {
 	if !ok {
 		log.Warn("SUMMARY_TIME is not HH:MM, using 21:00", "value", env("SUMMARY_TIME", ""))
 	}
-	ag := &agent.Agent{Store: st, Fallback: nlu.Rules{}, SummaryAt: summaryAt, Log: log}
+	ag := &agent.Agent{Store: st, Fallback: nlu.Rules{}, SummaryAt: summaryAt, SignupURL: env("SIGNUP_URL", ""), Log: log}
+	switch mode := env("WHATSAPP_SIGNUP", "open"); mode {
+	case "code":
+		ag.SignupOnly = true
+	case "open":
+	default:
+		log.Warn("WHATSAPP_SIGNUP is open or code, using open", "value", mode)
+	}
 	srv := &web.Server{Store: st, Agent: ag, Log: log, AdminPassword: env("ADMIN_PASSWORD", ""), AdminKey: []byte(env("ADMIN_SESSION_KEY", ""))}
 	ag.OnChange = srv.Notify
 	if srv.TrustProxy, err = web.ParseTrustProxy(env("TRUST_PROXY", "")); err != nil {
@@ -170,6 +177,9 @@ func main() {
 				} else if n > 0 {
 					log.Info("queued reminders sent", "count", n)
 				}
+				if _, err := st.DropExpiredContactState(ctx); err != nil {
+					log.Warn("expired contact state", "err", err)
+				}
 			}
 		}
 	}()
@@ -208,18 +218,31 @@ func applyDemoPhones(ctx context.Context, st *store.Store, demoID int64, log *sl
 }
 
 // handleWhatsApp answers one message to the Kaya number. The sender's number finds their shop and
-// whether they are its owner or a helper; a number no shop knows sends a helper code or starts a shop.
+// whether they are its owner or a helper. A number no shop knows may send its sign-up code or a
+// helper code, or be a shop's customer or distributor answering a message Kaya sent them; with
+// WHATSAPP_SIGNUP=code anything else gets where to sign up and nothing is saved, and otherwise it
+// starts a shop.
 func handleWhatsApp(ctx context.Context, srv *web.Server, ag *agent.Agent, st *store.Store, owner string, in wa.Incoming) (*wa.Outgoing, error) {
 	shop, member, err := st.MemberByPhone(ctx, in.Phone)
 	if err != nil {
 		return nil, err
 	}
 	if len(in.Audio) == 0 {
+		r, handled, err := ag.VerifySignup(ctx, in.Phone, in.Text, shop, member)
+		if err != nil {
+			return nil, err
+		}
+		if handled {
+			if r == nil {
+				return nil, nil
+			}
+			return &wa.Outgoing{Text: r.Text}, nil
+		}
 		var from int64
 		if shop != nil {
 			from = shop.ID
 		}
-		r, handled, err := ag.Join(ctx, in.Phone, in.Text, from)
+		r, handled, err = ag.Join(ctx, in.Phone, in.Text, from)
 		if err != nil {
 			return nil, err
 		}
@@ -227,21 +250,39 @@ func handleWhatsApp(ctx context.Context, srv *web.Server, ag *agent.Agent, st *s
 			return &wa.Outgoing{Text: r.Text}, nil
 		}
 	}
-	if shop == nil {
-		if owner != "" && in.Phone == owner {
-			var demo *store.Shop
-			if demo, err = st.DemoShop(ctx); err != nil || demo == nil {
-				return nil, fmt.Errorf("demo shop: %w", err)
-			}
-			err = st.AttachPhone(ctx, demo.ID, owner)
-		} else {
-			var created *store.Shop
-			if created, err = st.CreateShop(ctx, in.Phone); err == nil {
-				srv.Notify(created.ID)
-			}
-		}
+	if shop == nil && (owner == "" || in.Phone != owner) {
+		reply, handled, err := ag.Contact(ctx, contactInput(srv, in))
 		if err != nil {
 			return nil, err
+		}
+		if handled {
+			if reply == "" {
+				return nil, nil
+			}
+			return &wa.Outgoing{Text: reply}, nil
+		}
+	}
+	if shop == nil {
+		switch {
+		case owner != "" && in.Phone == owner:
+			demo, err := st.DemoShop(ctx)
+			if err != nil || demo == nil {
+				return nil, fmt.Errorf("demo shop: %w", err)
+			}
+			if err := st.AttachPhone(ctx, demo.ID, owner); err != nil {
+				return nil, err
+			}
+		case ag.SignupOnly:
+			if r := ag.Stranger(in.Phone, in.Text, time.Now()); r != nil {
+				return &wa.Outgoing{Text: r.Text}, nil
+			}
+			return nil, nil
+		default:
+			created, err := st.CreateShop(ctx, in.Phone)
+			if err != nil {
+				return nil, err
+			}
+			srv.Notify(created.ID)
 		}
 		if shop, member, err = st.MemberByPhone(ctx, in.Phone); err != nil || shop == nil {
 			return nil, fmt.Errorf("new shop for %s not found: %w", store.MaskPhone(in.Phone), err)
@@ -303,6 +344,26 @@ func handleWhatsApp(ctx context.Context, srv *web.Server, ag *agent.Agent, st *s
 		}
 	}
 	return out, nil
+}
+
+// contactInput is a contact's message for the agent. A voice note is only heard with Groq, and
+// then for the shop it goes to.
+func contactInput(srv *web.Server, in wa.Incoming) agent.ContactInput {
+	c := agent.ContactInput{Phone: in.Phone, Text: in.Text, Audio: in.Audio, AudioMime: in.AudioMime}
+	if len(in.Audio) > 0 && srv.Groq != nil {
+		c.Hear = func(ctx context.Context, shop *store.Shop) (string, error) {
+			lang := shop.Lang
+			if lang == "" {
+				lang = "hi"
+			}
+			t, err := srv.Transcribe(ctx, shop.ID, in.Audio, "note.ogg", lang)
+			if err != nil {
+				return "", err
+			}
+			return t.Text, nil
+		}
+	}
+	return c
 }
 
 // dailySummaries speaks each shop's day at SUMMARY_TIME (IST): on the dashboard, and on WhatsApp
