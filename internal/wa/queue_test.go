@@ -1,10 +1,14 @@
 package wa
 
 import (
+	"log/slog"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"go.mau.fi/whatsmeow/types"
 )
 
 func TestOneChatRunsInOrder(t *testing.T) {
@@ -12,7 +16,7 @@ func TestOneChatRunsInOrder(t *testing.T) {
 	var mu sync.Mutex
 	var got []int
 	var wg sync.WaitGroup
-	for i := 0; i < 200; i++ {
+	for i := 0; i < maxWaiting; i++ {
 		wg.Add(1)
 		n := i
 		q.Push("chat-a", func() {
@@ -113,4 +117,113 @@ func TestNoJobLostWhileWorkersComeAndGo(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatalf("only %d of 300 jobs ran", atomic.LoadInt64(&ran))
 	}
+}
+
+func TestAWaitingWorkerWakesForTheNextMessage(t *testing.T) {
+	q := newChatQueue(time.Minute)
+	first := make(chan struct{})
+	q.Push("chat-a", func() { close(first) })
+	<-first
+	time.Sleep(20 * time.Millisecond)
+	second := make(chan struct{})
+	q.Push("chat-a", func() { close(second) })
+	select {
+	case <-second:
+	case <-time.After(time.Second):
+		t.Fatal("the next message waited for the idle timer instead of running at once")
+	}
+}
+
+func TestAFloodIsToldOnceAndANewFloodAgain(t *testing.T) {
+	q := newChatQueue(time.Minute)
+	release, running := make(chan struct{}), make(chan struct{})
+	q.Push("chat-a", func() { close(running); <-release })
+	<-running
+	for i := 0; i < maxWaiting; i++ {
+		q.Push("chat-a", func() {})
+	}
+	firsts := 0
+	for i := 0; i < 10; i++ {
+		if q.Push("chat-a", func() {}) == 1 {
+			firsts++
+		}
+	}
+	if firsts != 1 {
+		t.Fatalf("one flood was told %d times", firsts)
+	}
+	close(release)
+	waitFor(t, "the chat to catch up", func() bool {
+		q.mu.Lock()
+		defer q.mu.Unlock()
+		w := q.workers["chat-a"]
+		return w == nil || len(w.jobs) == 0
+	})
+	block := make(chan struct{})
+	defer close(block)
+	started := make(chan struct{})
+	q.Push("chat-a", func() { close(started); <-block })
+	<-started
+	for i := 0; i < maxWaiting; i++ {
+		q.Push("chat-a", func() {})
+	}
+	if n := q.Push("chat-a", func() {}); n != 1 {
+		t.Fatalf("a second flood after catching up was not told (drop %d)", n)
+	}
+}
+
+func TestAFloodNamesTheChatMasked(t *testing.T) {
+	var logs logLines
+	_, c := newRig(t)
+	c.log = slog.New(slog.NewTextHandler(&logs, nil))
+	c.floodWarn(types.JID{User: "919812345678", Server: types.DefaultUserServer})
+	out := logs.String()
+	if !strings.Contains(out, "chat=98xxxx78") || strings.Contains(out, "919812345678") {
+		t.Fatalf("flood warning %q should name the chat masked", out)
+	}
+}
+
+func TestABusyChatNeverMakesPushWait(t *testing.T) {
+	q := newChatQueue(time.Minute)
+	release := make(chan struct{})
+	defer close(release)
+	pushed := make(chan struct{})
+	go func() {
+		q.Push("chat-a", func() { <-release })
+		for i := 0; i < maxWaiting+50; i++ {
+			q.Push("chat-a", func() {})
+		}
+		close(pushed)
+	}()
+	select {
+	case <-pushed:
+	case <-time.After(time.Second):
+		t.Fatal("Push waited on a busy chat; WhatsApp's event loop would stall for every chat")
+	}
+}
+
+func TestAFloodingChatIsCappedAndOthersStillRun(t *testing.T) {
+	q := newChatQueue(time.Minute)
+	release := make(chan struct{})
+	started := make(chan struct{})
+	q.Push("chat-a", func() { close(started); <-release })
+	<-started
+	accepted := 0
+	for i := 0; i < maxWaiting+20; i++ {
+		if q.Push("chat-a", func() {}) == 0 {
+			accepted++
+		}
+	}
+	if accepted != maxWaiting {
+		t.Fatalf("%d messages waiting for one chat, want the cap of %d", accepted, maxWaiting)
+	}
+	other := make(chan struct{})
+	if q.Push("chat-b", func() { close(other) }) != 0 {
+		t.Fatal("another chat was refused")
+	}
+	select {
+	case <-other:
+	case <-time.After(time.Second):
+		t.Fatal("a flooding chat held up another chat")
+	}
+	close(release)
 }
