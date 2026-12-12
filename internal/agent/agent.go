@@ -1578,6 +1578,9 @@ func (a *Agent) DailySummary(ctx context.Context, shopID int64, source string) (
 	if err != nil {
 		return nil, err
 	}
+	if shop.OwnerName != "" {
+		r = r.under(t.say(lHello.f(shop.OwnerName)))
+	}
 	a.finish(ctx, r)
 	meta, _ := json.Marshal(map[string]any{"card": r.Card, "options": r.Options, "scheduled": true})
 	if _, err := a.Store.AddMessage(ctx, shopID, store.Message{Role: "kaya", Text: r.Text, Speak: r.Speak, Lang: r.Lang, Source: source, Meta: meta}); err != nil {

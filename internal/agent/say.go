@@ -95,6 +95,7 @@ var (
 	lUnknown       = line{"Maaf kijiye, samajh nahi aaya. Aise boliye: 'Sharma ji ne 500 diye'.", "माफ़ कीजिए, समझ नहीं आया। ऐसे बोलिए: शर्मा जी ने पाँच सौ दिए।", "Sorry, I didn't get that. Try: 'Sharma paid 500'."}
 	lCancelled     = line{"Theek hai, cancel kar diya.", "ठीक है, कैंसल कर दिया।", "Okay, cancelled."}
 	lWhatFor       = line{"Kis baat ke liye? Boliye kya likhna hai.", "किस बात के लिए? बोलिए क्या लिखना है।", "For what? Tell me what to write."}
+	lHello         = line{"Namaste %s!", "नमस्ते %s!", "Hello %s!"}
 	lSummaryTitle  = line{"Aaj ka hisaab", "आज का हिसाब", "Today's summary"}
 )
 
