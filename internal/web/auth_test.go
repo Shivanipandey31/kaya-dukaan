@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/dhananjay6561/kaya-dukaan/internal/agent"
+	"github.com/dhananjay6561/kaya-dukaan/internal/dbtest"
 	"github.com/dhananjay6561/kaya-dukaan/internal/nlu"
 	"github.com/dhananjay6561/kaya-dukaan/internal/store"
 	"github.com/dhananjay6561/kaya-dukaan/internal/wa"
@@ -390,4 +391,123 @@ func readStream(t *testing.T, resp *http.Response, cancel context.CancelFunc) *s
 	}()
 	t.Cleanup(cancel)
 	return st
+}
+
+func TestAHelperCannotHearTheSummaryOrListHelpersOnTheWeb(t *testing.T) {
+	st := testStore(t)
+	s, ts := newTestServer(t, nil)
+	s.Store = st
+	s.Agent = &agent.Agent{Store: st, Fallback: nlu.Rules{}}
+	s.LoginRequired = true
+	x := twoShops(t, st)
+	if err := st.FinishOnboarding(context.Background(), x.a.ID, "Shree Ganesh Kirana", "Sharma ji", "hi"); err != nil {
+		t.Fatal(err)
+	}
+	h := signIn(t, st, x.a.ID, x.aHelper.ID, "app")
+	o := signIn(t, st, x.a.ID, x.aOwner.ID, "app")
+	for _, c := range []struct{ method, path string }{{"POST", "summary"}, {"GET", "members"}} {
+		url := fmt.Sprintf("%s/api/shops/%d/%s", ts.URL, x.a.ID, c.path)
+		if resp, out := call(t, c.method, url, "", h, nil, ""); resp.StatusCode != http.StatusForbidden || out["error"] != "owner_only" {
+			t.Fatalf("a helper's %s %s: %d %v", c.method, c.path, resp.StatusCode, out)
+		}
+		if resp, out := call(t, c.method, url, "", o, nil, ""); resp.StatusCode != http.StatusOK {
+			t.Fatalf("the owner's %s %s: %d %v", c.method, c.path, resp.StatusCode, out)
+		}
+	}
+}
+
+func TestTheOwnerSeesAndSignsOutAHelpersDevice(t *testing.T) {
+	st := testStore(t)
+	s, ts := newTestServer(t, nil)
+	s.Store = st
+	x := twoShops(t, st)
+	o := signIn(t, st, x.a.ID, x.aOwner.ID, "web")
+	h := signIn(t, st, x.a.ID, x.aHelper.ID, "app")
+	signIn(t, st, x.b.ID, x.bOwner.ID, "app")
+	_, list := callList(t, ts.URL+"/api/auth/sessions", o)
+	var helperID float64
+	for _, v := range list {
+		if v["role"] == "helper" {
+			helperID, _ = v["id"].(float64)
+		}
+	}
+	if len(list) != 2 || helperID == 0 {
+		t.Fatalf("the owner should see their own and the helper's device, not another shop's: %v", list)
+	}
+	_, mine := callList(t, ts.URL+"/api/auth/sessions", h)
+	if len(mine) != 1 || mine[0]["role"] != "helper" {
+		t.Fatalf("a helper should see only their own device: %v", mine)
+	}
+	var ownerID float64
+	for _, v := range list {
+		if v["role"] == "owner" {
+			ownerID, _ = v["id"].(float64)
+		}
+	}
+	if resp, _ := call(t, "DELETE", fmt.Sprintf("%s/api/auth/sessions/%d", ts.URL, int64(ownerID)), "", h, nil, ""); resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("a helper signing out the owner: %d", resp.StatusCode)
+	}
+	if resp, _ := call(t, "DELETE", fmt.Sprintf("%s/api/auth/sessions/%d", ts.URL, int64(helperID)), "", o, nil, ts.URL); resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("the owner signing out the helper's phone: %d", resp.StatusCode)
+	}
+	if resp, _ := call(t, "GET", ts.URL+"/api/me", "", h, nil, ""); resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("the helper's phone is still signed in: %d", resp.StatusCode)
+	}
+}
+
+func TestTheWebsitesCookieIsRenewedWhenUsed(t *testing.T) {
+	pool := dbtest.New(t)
+	st := store.New(pool)
+	s, ts := newTestServer(t, nil)
+	s.Store = st
+	x := twoShops(t, st)
+	token := signIn(t, st, x.a.ID, x.aOwner.ID, "web")
+	cookie := &http.Cookie{Name: userCookie, Value: token}
+	renewed := func() *http.Cookie {
+		t.Helper()
+		resp, _ := call(t, "GET", ts.URL+"/api/me", "", "", cookie, "")
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("me: %d", resp.StatusCode)
+		}
+		for _, c := range resp.Cookies() {
+			if c.Name == userCookie {
+				return c
+			}
+		}
+		return nil
+	}
+	if c := renewed(); c != nil {
+		t.Fatalf("a session used a moment ago sent its cookie again: %+v", c)
+	}
+	if _, err := pool.Exec(context.Background(), `UPDATE sessions SET last_seen = now() - interval '1 hour'`); err != nil {
+		t.Fatal(err)
+	}
+	c := renewed()
+	if c == nil || c.Value != token || c.MaxAge != int(sessionKeep.Seconds()) || !c.HttpOnly {
+		t.Fatalf("a session used after a while should renew its cookie for 60 days: %+v", c)
+	}
+}
+
+func TestOverHTTPSOnlyTheHostCookieCounts(t *testing.T) {
+	st := testStore(t)
+	s, ts := newTestServer(t, nil)
+	s.Store = st
+	x := twoShops(t, st)
+	token := signIn(t, st, x.a.ID, x.aOwner.ID, "web")
+	for _, c := range []struct {
+		name string
+		want int
+	}{{userCookie, http.StatusUnauthorized}, {userHostCookie, http.StatusOK}} {
+		req, _ := http.NewRequest(http.MethodGet, ts.URL+"/api/me", nil)
+		req.Header.Set("X-Forwarded-Proto", "https")
+		req.AddCookie(&http.Cookie{Name: c.name, Value: token})
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != c.want {
+			t.Fatalf("over https with %s: %d, want %d", c.name, resp.StatusCode, c.want)
+		}
+	}
 }
