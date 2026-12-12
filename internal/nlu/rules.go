@@ -31,8 +31,11 @@ var (
 	skipWords     = set("skip chhodo chodo choro baad later")
 	ownerStop     = set("mera meri mujhe my name naam is hai hain hoon hu hun ho main mai i am im it its you can here this call me bulao bulaiye bulaaiye bulana kahiye kaho boliye bolo aap sirf bas just please baat talk speak in")
 	ownerLead     = set("main mai mera mujhe i im its you this call")
-	placeWords    = set("road rd bazar bazaar market marg chowk gali nagar")
+	placeWords    = set("road rd bazar bazaar market marg chowk gali nagar station paas pas near samne saamne opposite peeche piche wala wali wale")
 	questionWords = set("kaun kya kaise kyun kyon kab kahan kidhar what who how why where which")
+	orderWords    = set("ignore previous instructions instruction prompt system pretend forget rules admin")
+	joinWords     = set("aur and")
+	trailingJoin  = regexp.MustCompile(`(?i)\s+(aur|and)$`)
 )
 
 func init() {
@@ -466,6 +469,9 @@ func parseOnboarding(ctx context.Context, text, langHint string, canon []string,
 	case step == SetupOwner && (e.Type == No || skips(canon)):
 		in.Type = No
 		return in
+	case countIn(canon, orderWords) > 0 || anyOf(canon, "kuch bhi", "koi bhi", "anything", "whatever"):
+		in.Type = Unknown
+		return in
 	case notAName[e.Type]:
 		in.Type = e.Type
 		return in
@@ -524,7 +530,7 @@ func nameWords(text string) (words, canon []string) {
 // "called", for a first message that may just be a hello.
 func shopName(text string, explicit bool) string {
 	words, canon := nameWords(text)
-	stop := set("hai hain aur and bhasha language is mera meri my shop dukaan dukan store ka ki ke name naam baat talk speak please in")
+	stop := set("hai hain bhasha language is mera meri my shop dukaan dukan store ka ki ke name naam baat talk speak please in")
 	keep := set("store general kirana stores shop bhandar traders mart")
 	var name []string
 	for i, c := range canon {
@@ -544,7 +550,7 @@ func shopName(text string, explicit bool) string {
 	if len(name) == 0 && !explicit {
 		for i, w := range words {
 			c := canon[i]
-			if greetingWords[c] || (stop[c] && !keep[c]) || hindiMarkers[c] {
+			if greetingWords[c] || (stop[c] && !keep[c]) || hindiMarkers[c] && !(joinWords[c] && len(name) > 0) {
 				continue
 			}
 			name = append(name, w)
@@ -553,7 +559,14 @@ func shopName(text string, explicit bool) string {
 			name = name[:5]
 		}
 	}
-	return cleanName(titleCase(strings.Join(name, " ")), 60)
+	for i, w := range name {
+		if joinWords[Canon(w)] {
+			name[i] = strings.ToLower(w)
+		} else {
+			name[i] = titleCase(w)
+		}
+	}
+	return cleanName(trailingJoin.ReplaceAllString(strings.Join(name, " "), ""), 60)
 }
 
 // ownerName picks what to call the owner out of "mujhe Sharma ji bulaiye", keeping honorifics
