@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
@@ -328,5 +329,28 @@ func TestAGoodLoginClearsTheOverflowBucket(t *testing.T) {
 	}
 	if w := tryLogin(h, "198.51.100.150:1", "", "guess"); w.Code != http.StatusUnauthorized {
 		t.Fatalf("after the good login the overflow bucket starts over: %d", w.Code)
+	}
+}
+
+func TestTheWaitIsSaidInSecondsOrOneSecond(t *testing.T) {
+	s, h := limiterServer("")
+	for range freeLoginFails {
+		tryLogin(h, "10.0.0.7:1", "", "guess")
+	}
+	message := func() string {
+		w := tryLogin(h, "10.0.0.7:1", "", "guess")
+		var body map[string]string
+		_ = json.NewDecoder(w.Body).Decode(&body)
+		return body["message"]
+	}
+	if got := message(); !strings.HasSuffix(got, "try again in 1 second") {
+		t.Fatalf("one second left: %q", got)
+	}
+	s.logins.mu.Lock()
+	s.logins.keys["10.0.0.7"].last = time.Now().Add(-time.Second)
+	s.logins.mu.Unlock()
+	tryLogin(h, "10.0.0.7:1", "", "guess")
+	if got := message(); !strings.HasSuffix(got, "try again in 2 seconds") {
+		t.Fatalf("two seconds left: %q", got)
 	}
 }
