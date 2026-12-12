@@ -19,6 +19,7 @@ import kotlinx.coroutines.launch
 
 data class SettingsUi(
     val shopId: Long = 0,
+    val shopName: String = "",
     val role: String = "",
     val devices: List<DeviceSession> = emptyList(),
     val devicesFailed: Boolean = false,
@@ -49,7 +50,7 @@ class SettingsViewModel(
             val s = sessions.session.first()
             _ui.update { it.copy(shopId = s?.shopId ?: 0, role = s?.role.orEmpty(), serverUrl = settings.serverUrl.first()) }
             when (val me = sessions.me()) {
-                is Outcome.Ok -> _ui.update { it.copy(role = me.value.role.ifEmpty { it.role }) }
+                is Outcome.Ok -> _ui.update { it.copy(role = me.value.role.ifEmpty { it.role }, shopName = me.value.shopName) }
                 is Outcome.Fail -> Unit
             }
         }

@@ -81,6 +81,7 @@ data class DeviceSession(
     @Serializable(with = IdAsString::class) val id: String,
     val client: String = "",
     val device: String = "",
+    val role: String = "",
     @SerialName("created_at") val createdAt: String = "",
     @SerialName("last_seen") val lastSeen: String = "",
     val current: Boolean = false,
