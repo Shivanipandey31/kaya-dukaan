@@ -85,10 +85,11 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	if _, err := pool.Exec(ctx, names.Replace(roles)); err != nil {
 		return rolesErr(app, system, user, err)
 	}
-	if _, err := pool.Exec(ctx, names.Replace(rls)); err != nil {
+	if err := checkRoles(ctx, pool, app, system, user); err != nil {
 		return err
 	}
-	return checkRoles(ctx, pool, app, system, user)
+	_, err := pool.Exec(ctx, names.Replace(rls))
+	return err
 }
 
 func checkVersion(num int, shown string) error {
@@ -109,16 +110,23 @@ func rolesErr(app, system, user string, err error) error {
 }
 
 func checkRoles(ctx context.Context, pool *pgxpool.Pool, app, system, user string) error {
-	var appSuper, appBypass, inherits bool
+	for _, role := range []string{app, system} {
+		var super, bypass, login bool
+		err := pool.QueryRow(ctx, `SELECT rolsuper, rolbypassrls, rolcanlogin FROM pg_roles WHERE rolname = $1`, role).Scan(&super, &bypass, &login)
+		if err != nil {
+			return rolesErr(app, system, user, err)
+		}
+		if super || bypass || login {
+			return fmt.Errorf("role %[1]s already exists and is a superuser, has BYPASSRLS or can log in, so it is not used: "+
+				"ALTER ROLE %[1]s NOSUPERUSER NOBYPASSRLS NOLOGIN, or drop it", role)
+		}
+	}
+	var inherits bool
 	err := pool.QueryRow(ctx, `
-SELECT a.rolsuper, a.rolbypassrls, NOT u.rolsuper AND pg_has_role(u.oid, s.oid, 'USAGE')
-FROM pg_roles a, pg_roles s, pg_roles u WHERE a.rolname = $1 AND s.rolname = $2 AND u.rolname = current_user`, app, system).
-		Scan(&appSuper, &appBypass, &inherits)
+SELECT NOT u.rolsuper AND pg_has_role(u.oid, s.oid, 'USAGE') FROM pg_roles s, pg_roles u WHERE s.rolname = $1 AND u.rolname = current_user`,
+		system).Scan(&inherits)
 	if err != nil {
 		return rolesErr(app, system, user, err)
-	}
-	if appSuper || appBypass {
-		return fmt.Errorf("role %s must not be a superuser or have BYPASSRLS, or row-level security does nothing", app)
 	}
 	if inherits {
 		return fmt.Errorf("%[1]s inherits %[2]s, so it sees every shop without switching roles: "+
