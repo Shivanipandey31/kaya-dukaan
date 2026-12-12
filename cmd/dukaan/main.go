@@ -437,7 +437,8 @@ func newPusher(ctx context.Context, st *store.Store, log *slog.Logger) *push.Pus
 }
 
 // summaryByPush also tells the owner's app that the summary is ready, when they are signed in there.
-// It reports whether a notification was queued; WhatsApp gets the summary either way.
+// It reports whether a notification was queued, or is waiting for room; WhatsApp gets the summary
+// either way.
 func summaryByPush(ctx context.Context, pusher *push.Pusher, shopID int64, reply *agent.Reply) bool {
 	if !pusher.Reaches(ctx, shopID) {
 		return false
@@ -448,12 +449,19 @@ func summaryByPush(ctx context.Context, pusher *push.Pusher, shopID int64, reply
 			kind = push.SummaryOverdue
 		}
 	}
-	wait, cancel := context.WithTimeout(ctx, summaryWait)
-	defer cancel()
-	return pusher.NotifyWait(wait, shopID, kind)
+	if pusher.Notify(shopID, kind) {
+		return true
+	}
+	go func() {
+		wait, cancel := context.WithTimeout(ctx, summaryWait)
+		defer cancel()
+		pusher.NotifyWait(wait, shopID, kind)
+	}()
+	return true
 }
 
-// summaryWait is how long a summary waits for room in a full push queue.
+// summaryWait is how long a summary waits for room in a full push queue, on its own, so the next
+// shop's summary is not held up meanwhile.
 const summaryWait = time.Minute
 
 // dailySummaries speaks each shop's day at SUMMARY_TIME (IST): on the dashboard, on WhatsApp to the
