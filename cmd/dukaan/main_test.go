@@ -48,20 +48,40 @@ func TestASuspendedShopsVoiceNoteCostsNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	for _, in := range []wa.Incoming{
-		{Phone: "919800000055", Audio: []byte("OggS fake voice note"), AudioMime: "audio/ogg"},
-		{Phone: "919800000055", Text: "Kamla didi ne 300 ka udhaar liya"},
-	} {
+	burst := []wa.Incoming{{Phone: "919800000055", Audio: []byte("OggS fake voice note"), AudioMime: "audio/ogg"}}
+	for i := 0; i < 49; i++ {
+		burst = append(burst, wa.Incoming{Phone: "919800000055", Text: "Kamla didi ne 300 ka udhaar liya"})
+	}
+	replies := 0
+	for _, in := range burst {
 		out, err := handleWhatsApp(ctx, srv, ag, st, "", in)
 		if err != nil {
 			t.Fatal(err)
 		}
+		if out == nil {
+			continue
+		}
+		replies++
 		if out.Text != "सर्विस अभी बंद है। दोबारा चालू करने के लिए एडमिन से संपर्क करें।" {
 			t.Fatalf("reply %q, want only the off line", out.Text)
 		}
 		if out.Voice != nil {
 			t.Fatal("the off line was spoken")
 		}
+	}
+	if replies != 1 {
+		t.Fatalf("50 messages got %d off lines, want 1 and silence after", replies)
+	}
+	var owner, kaya int
+	var first string
+	if err := pool.QueryRow(ctx, `
+SELECT count(*) FILTER (WHERE role = 'owner'), count(*) FILTER (WHERE role = 'kaya'),
+       COALESCE((SELECT text FROM messages WHERE shop_id = $1 AND role = 'owner' ORDER BY id LIMIT 1), '')
+FROM messages WHERE shop_id = $1`, shop.ID).Scan(&owner, &kaya, &first); err != nil {
+		t.Fatal(err)
+	}
+	if owner != 20 || kaya != 1 || first != "🎙️" {
+		t.Fatalf("chat kept %d owner messages (first %q) and %d replies, want 20 within the rate limit starting with the voice note, and 1 reply", owner, first, kaya)
 	}
 	if n := groqCalls.Load(); n != 0 {
 		t.Fatalf("groq was called %d times for a suspended shop", n)
