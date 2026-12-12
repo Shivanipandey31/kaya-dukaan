@@ -120,7 +120,7 @@ func (Rules) Parse(ctx context.Context, text, langHint string, c Context) (Inten
 		return parseOnboarding(ctx, text, langHint, canon, in, c.Onboarding), nil
 	}
 
-	if cmd := ReadShopCommand(text, c.Shops); cmd.Kind != "" {
+	if cmd := ReadShopCommand(text, c.Shops, c.Customers); cmd.Kind != "" {
 		in.Type, in.Confidence = cmd.Kind, 0.9
 		for _, s := range c.Shops {
 			if s.ID == cmd.ShopID {
@@ -129,7 +129,7 @@ func (Rules) Parse(ctx context.Context, text, langHint string, c Context) (Inten
 		}
 		return in, nil
 	}
-	if toks, canon, in.Shop = dropShopName(toks, canon, c.Shops); len(toks) == 0 {
+	if toks, canon, in.Shop = dropShopName(toks, canon, c.Shops, c.Customers); len(toks) == 0 {
 		return in, nil
 	}
 
