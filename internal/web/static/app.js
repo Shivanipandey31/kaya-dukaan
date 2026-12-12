@@ -289,8 +289,8 @@ function render(first) {
 function renderStats(d) {
   $("#stats").innerHTML = `
     <div class="stat"><div class="k">${t("total")}</div><div class="v">${rs(d.outstanding)}</div><div class="n">${d.customers_owing} ${t("owe")}</div></div>
-    <div class="stat"><div class="k">${t("today")}</div><div class="v credit">${rs(d.credit_given)}</div><div class="n">${d.credit_count} ${t("entries")}</div></div>
-    <div class="stat"><div class="k">${t("paid")}</div><div class="v payment">${rs(d.payments_received)}</div><div class="n">${d.payment_count} ${t("payments")}</div></div>`;
+    <div class="stat"><div class="k">${t("today")}</div><div class="v ${d.credit_given > 0 ? "credit" : "zero"}">${rs(d.credit_given)}</div><div class="n">${d.credit_count} ${t("entries")}</div></div>
+    <div class="stat"><div class="k">${t("paid")}</div><div class="v ${d.payments_received > 0 ? "payment" : "zero"}">${rs(d.payments_received)}</div><div class="n">${d.payment_count} ${t("payments")}</div></div>`;
 }
 
 function renderCustomers(list, today) {

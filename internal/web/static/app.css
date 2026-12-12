@@ -205,6 +205,7 @@ select:hover { border-color: var(--muted); }
 .stat .k { font-size: 13px; color: var(--muted); }
 .stat .v { font-size: 22px; font-weight: 600; line-height: 1.2; margin-top: 4px; }
 .stat:first-child .v { font-size: 30px; line-height: 1.1; letter-spacing: -.01em; }
+.stat .v.zero { color: var(--muted); }
 .stat .n { font-size: 13px; color: var(--muted); margin-top: 2px; }
 .tabs { display: flex; gap: 4px; padding: 0 12px; border-bottom: 1px solid var(--border); }
 .tabs button { border: 0; background: none; height: 46px; padding: 0 10px; font-size: 15px; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; display: flex; align-items: center; gap: 7px; white-space: nowrap; }
