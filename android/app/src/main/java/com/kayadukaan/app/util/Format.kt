@@ -23,3 +23,10 @@ fun ago(ts: String?, now: Long = System.currentTimeMillis()): String {
 }
 
 fun mmss(seconds: Long): String = "%d:%02d".format(seconds / 60, seconds % 60)
+
+/** Up to two letters for a name's avatar: "Sunita Devi" → "SD", "रमेश" → "र". */
+fun initials(name: String): String = name.trim()
+    .split(Regex("\\s+"))
+    .filter { it.isNotEmpty() }
+    .take(2)
+    .joinToString("") { word -> String(Character.toChars(word.codePointAt(0))).uppercase() }
