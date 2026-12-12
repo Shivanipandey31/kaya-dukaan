@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/dhananjay6561/kaya-dukaan/internal/store"
@@ -109,5 +110,119 @@ func TestTheModelIsToldHowEachProductIsCounted(t *testing.T) {
 	}
 	if got := productDetail(store.Product{Unit: "piece"}); got != "piece" {
 		t.Fatalf("detail with no packs %q", got)
+	}
+}
+
+func TestHindiUnitsAreUnderstood(t *testing.T) {
+	r := newRig(t)
+	r.expect("2 बोरी चीनी बिक गई", "Cheeni का स्टॉक खत्म हो गया")
+	r.expect("250 ग्राम दाल बिक गई", "Toor dal की 250 gram घटा दी। अब 17.75 kilo स्टॉक में है।")
+	r.expect("2 पेटी तेल आई", "Sarson tel की 2 peti जोड़ दी।")
+	if got, packs := r.stockOf("Sarson tel"); got != 60 || len(packs) != 1 || packs["peti"] != 12 {
+		t.Fatalf("tel after 2 पेटी: stock %v, packs %v; want 60 and only the 12 bottle peti", got, packs)
+	}
+}
+
+func TestThePackAnswerIsReadWithItsUnit(t *testing.T) {
+	r := newRig(t)
+	r.expect("dal ki 2 bori aa gayi", "Toor dal: 1 bori में कितने kilo होते हैं?")
+	r.expect("30000 gram", "याद रख लिया: 1 bori में 30000 gram।")
+	if got, packs := r.stockOf("Toor dal"); got != 78 || packs["bori"] != 30 {
+		t.Fatalf("after 30000 gram: stock %v, packs %v; want 78 and a 30 kilo bori", got, packs)
+	}
+	r = newRig(t)
+	r.expect("dal ki 2 bori aa gayi", "1 bori में कितने kilo")
+	r.expect("pachaas kilo ki ek bori", "याद रख लिया: 1 bori में 50 kilo।")
+	if _, packs := r.stockOf("Toor dal"); packs["bori"] != 50 {
+		t.Fatalf("'pachaas kilo ki ek bori' saved %v, want a 50 kilo bori", packs)
+	}
+}
+
+func TestOnlyAPlainAnswerAnswersThePackQuestion(t *testing.T) {
+	r := newRig(t)
+	r.expect("dal ki 2 bori aa gayi", "1 bori में कितने kilo")
+	rep := r.expect("tel ki 1 peti 15 bottle ki hoti hai", "(Toor dal की 2 bori स्टॉक में नहीं लिखी: 1 bori का साइज़ नहीं मिला।)")
+	if !strings.Contains(rep.Text, "याद रख लिया: 1 peti में 15 bottle।") {
+		t.Fatalf("tel's pack was not saved: %q", rep.Text)
+	}
+	if got, packs := r.stockOf("Toor dal"); got != 18 || len(packs) != 0 {
+		t.Fatalf("dal took tel's pack: stock %v, packs %v", got, packs)
+	}
+	r.expect("dal ki 2 bori aa gayi", "1 bori में कितने kilo")
+	r.expect("500 jama", "(Toor dal की 2 bori स्टॉक में नहीं लिखी")
+	if got, packs := r.stockOf("Toor dal"); got != 18 || len(packs) != 0 {
+		t.Fatalf("'500 jama' was taken as the bori size: stock %v, packs %v", got, packs)
+	}
+}
+
+func TestAnAnswerThatDoesNotFitIsAskedAgain(t *testing.T) {
+	r := newRig(t)
+	r.expect("dal ki 2 bori aa gayi", "1 bori में कितने kilo")
+	r.expect("12 bottle", "Toor dal का स्टॉक kilo में गिनते हैं। ऐसे बताइए: 1 bori में कितने kilo।")
+	r.expect("30", "याद रख लिया: 1 bori में 30 kilo।")
+	if got, _ := r.stockOf("Toor dal"); got != 78 {
+		t.Fatalf("stock %v, want 78 after the second answer", got)
+	}
+}
+
+func TestAPackSizeCanBeUndone(t *testing.T) {
+	r := newRig(t)
+	r.expect("dal ki 2 bori aa gayi", "1 bori में कितने kilo")
+	r.expect("3", "याद रख लिया: 1 bori में 3 kilo।")
+	r.expect("galat hai, hata do", "हटा दिया: Stock: +6 kilo Toor dal")
+	r.expect("galat hai, hata do", "हटा दिया: Pack: 1 bori = 3 kilo Toor dal")
+	if got, packs := r.stockOf("Toor dal"); got != 18 || len(packs) != 0 {
+		t.Fatalf("after two undos: stock %v, packs %v; want 18 and no bori", got, packs)
+	}
+	r.expect("dal ki 1 bori aa gayi", "1 bori में कितने kilo")
+
+	r = newRig(t)
+	before := r.say("Ramesh bhaiya ka kitna baaki hai?").Text
+	r.expect("cheeni ki 1 bori 30 kilo ki hoti hai", "याद रख लिया: 1 bori में 30 kilo।")
+	r.expect("galat hai, hata do", "हटा दिया: Pack: 1 bori = 30 kilo Cheeni")
+	if _, packs := r.stockOf("Cheeni"); packs["bori"] != 50 {
+		t.Fatalf("undo left Cheeni's packs at %v, want the 50 kilo bori back", packs)
+	}
+	if after := r.say("Ramesh bhaiya ka kitna baaki hai?").Text; after != before {
+		t.Fatalf("undoing a pack changed the khata:\n%s\n%s", before, after)
+	}
+}
+
+func TestAPackCanBeCorrectedBySayingItAgain(t *testing.T) {
+	r := newRig(t)
+	r.expect("cheeni ki 1 bori 25 kilo ki hoti hai", "याद रख लिया: 1 bori में 25 kilo।")
+	if _, packs := r.stockOf("Cheeni"); packs["bori"] != 25 {
+		t.Fatalf("packs %v, want a 25 kilo bori", packs)
+	}
+	r.expect("cheeni ki 1 quintal 4 bori ki hoti hai", "याद रख लिया: 1 quintal में 4 bori।")
+	if _, packs := r.stockOf("Cheeni"); packs["bori"] != 25 || packs["quintal"] != 0 {
+		t.Fatalf("1 quintal = 4 bori saved %v, want a 25 kilo bori and no quintal", packs)
+	}
+}
+
+func TestStockSaidBackIsNotTakenForAPackSize(t *testing.T) {
+	r := newRig(t)
+	for _, text := range []string{"cheeni 1 bori 48 kilo hai", "cheeni 1 bori 20 kilo bachi hai", "cheeni ka stock 1 bori 20 kilo hai"} {
+		r.say(text)
+		if _, packs := r.stockOf("Cheeni"); packs["bori"] != 50 {
+			t.Fatalf("%q changed Cheeni's bori to %v", text, packs)
+		}
+	}
+}
+
+func TestAnAmountInTwoParts(t *testing.T) {
+	r := newRig(t)
+	r.expect("1 bori 48 kilo cheeni aa gayi", "Cheeni की 1 bori 48 kilo जोड़ दी। अब 3 bori 48 kilo है।")
+	if got, _ := r.stockOf("Cheeni"); got != 198 {
+		t.Fatalf("stock %v, want 198", got)
+	}
+	r.expect("dal 2 kilo 500 gram bik gayi", "Toor dal की 2 kilo 500 gram घटा दी। अब 15.5 kilo स्टॉक में है।")
+}
+
+func TestAnImpossibleAmountWritesNothing(t *testing.T) {
+	r := newRig(t)
+	r.expect("aata ki 1500000000 bori aa gayi", "पक्का समझ नहीं आया")
+	if got, _ := r.stockOf("Aata"); got != 100 {
+		t.Fatalf("stock %v, want 100", got)
 	}
 }
