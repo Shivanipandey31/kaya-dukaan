@@ -40,6 +40,16 @@ func (r *rig) refuse(text, notWant string) {
 	}
 }
 
+// insert writes a row with raw SQL, the way a bug or another writer could, and returns its id.
+func (r *rig) insert(query string, args ...any) int64 {
+	r.t.Helper()
+	var id int64
+	if err := r.pool.QueryRow(context.Background(), query+" RETURNING id", args...).Scan(&id); err != nil {
+		r.t.Fatal(err)
+	}
+	return id
+}
+
 func notFound(t *testing.T, what string, err error) {
 	t.Helper()
 	if !errors.Is(err, store.ErrNotFound) {
@@ -162,6 +172,8 @@ func TestAPendingAnswerNamingAnotherShopsRowsWritesNothing(t *testing.T) {
 	dists, _ := r.st.Distributors(ctx, r.shop)
 	foreign := custs[0]
 	opts := []pendingOpt{{ID: foreign.ID, Call: foreign.Name}, {ID: foreign.ID, Call: foreign.Name}}
+	bDist := r.insert(`INSERT INTO distributors (shop_id, name, phone) VALUES ($1, 'B Traders', '919800000031')`, b.shop)
+	r.sender.setConnected(true)
 	cases := []struct {
 		kind, said string
 		pe         pendingEntry
@@ -171,19 +183,25 @@ func TestAPendingAnswerNamingAnotherShopsRowsWritesNothing(t *testing.T) {
 		{"choose_customer", "pehla", pendingEntry{Kind: nlu.Balance, Options: opts}},
 		{"choose_customer", "pehla", pendingEntry{Kind: nlu.Remind, Options: opts}},
 		{"send_order", "haan", pendingEntry{Orders: []pendingOrder{{DistributorID: dists[0].ID, ProductID: prods[0].ID, Product: prods[0].Name, Qty: 1}}}},
+		{"send_order", "haan", pendingEntry{Orders: []pendingOrder{{DistributorID: bDist, Distributor: "B Traders", ProductID: prods[0].ID, Product: prods[0].Name, Qty: 1}}}},
 	}
 	for _, c := range cases {
 		if err := r.st.SetPending(ctx, b.shop, c.kind, c.pe); err != nil {
 			t.Fatal(err)
 		}
-		_, err := r.a.Handle(ctx, b.shop, Input{Text: c.said, STTConfidence: -1, Source: "test"})
-		notFound(t, c.kind+" "+c.pe.Kind, err)
+		b.expect(c.said, "पक्का समझ नहीं आया")
+	}
+	if sent := r.sender.messages(); len(sent) != 0 {
+		t.Fatalf("sent on WhatsApp for rows outside the shop: %v", sent)
 	}
 	if after, _ := r.st.Customer(ctx, r.shop, foreign.ID); after.Balance != foreign.Balance {
 		t.Fatalf("%s balance moved from %d to %d", foreign.Name, foreign.Balance, after.Balance)
 	}
 	if n := len(r.orders()); n != 0 {
 		t.Fatalf("%d orders landed in the demo shop", n)
+	}
+	if n := len(b.orders()); n != 0 {
+		t.Fatalf("%d orders landed in shop b", n)
 	}
 	if es, _ := r.st.Entries(ctx, b.shop, 10); len(es) != 1 {
 		t.Fatalf("shop b has %d entries, want only its seeded one", len(es))
