@@ -208,7 +208,7 @@ func TestLoopbackAndAnIPv6RangeShareABucket(t *testing.T) {
 }
 
 func TestTrustProxyReadsOnlyTheTrustedHop(t *testing.T) {
-	if _, err := ParseTrustProxy("loopback, 172.18.0.1, 10.1.0.0/16, private"); err != nil {
+	if _, err := ParseTrustProxy("loopback, 172.18.0.1, 10.1.0.0/16"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := ParseTrustProxy("ngrok"); err == nil {
@@ -240,7 +240,7 @@ func TestTrustProxyReadsOnlyTheTrustedHop(t *testing.T) {
 		{"loopback", "203.0.113.9:5000", []string{"198.51.100.4"}, "203.0.113.9"},
 		{"loopback", "127.0.0.1:5000", nil, "127.0.0.1"},
 		{"loopback", "127.0.0.1:5000", []string{"not an ip"}, "127.0.0.1"},
-		{"private", "172.18.0.1:5000", []string{"2001:db8::5"}, "2001:db8::5"},
+		{"172.18.0.1", "172.18.0.1:5000", []string{"2001:db8::5"}, "2001:db8::5"},
 		{"172.18.0.1", "172.18.0.2:5000", []string{"198.51.100.4"}, "172.18.0.2"},
 	}
 	for _, c := range cases {

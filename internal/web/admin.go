@@ -149,8 +149,9 @@ func (s *Server) clientAddr(r *http.Request) netip.Addr {
 
 func (s *Server) actor(r *http.Request) string { return "admin@" + s.clientAddr(r).String() }
 
-// ParseTrustProxy reads TRUST_PROXY: addresses or CIDRs, comma separated, plus "loopback" for a
-// tunnel on this machine and "private" for one reaching a container over a private network.
+// ParseTrustProxy reads TRUST_PROXY: the exact addresses (or CIDRs) a proxy connects from, comma
+// separated, plus "loopback" for a tunnel on this machine. Anyone connecting from a trusted address
+// picks their own client address, so there is no shortcut for whole private networks.
 func ParseTrustProxy(v string) ([]netip.Prefix, error) {
 	var out []netip.Prefix
 	for _, part := range strings.Split(v, ",") {
@@ -161,11 +162,6 @@ func ParseTrustProxy(v string) ([]netip.Prefix, error) {
 		case "loopback":
 			out = append(out, netip.MustParsePrefix("127.0.0.0/8"), netip.MustParsePrefix("::1/128"))
 			continue
-		case "private":
-			for _, p := range []string{"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"} {
-				out = append(out, netip.MustParsePrefix(p))
-			}
-			continue
 		}
 		if p, err := netip.ParsePrefix(part); err == nil {
 			out = append(out, p.Masked())
@@ -173,7 +169,7 @@ func ParseTrustProxy(v string) ([]netip.Prefix, error) {
 		}
 		a, err := netip.ParseAddr(part)
 		if err != nil {
-			return nil, fmt.Errorf("TRUST_PROXY entry %q is not an address, a CIDR, loopback or private", part)
+			return nil, fmt.Errorf("TRUST_PROXY entry %q is not an address, a CIDR or loopback; name the proxy's exact address", part)
 		}
 		out = append(out, netip.PrefixFrom(a.Unmap(), a.Unmap().BitLen()))
 	}
