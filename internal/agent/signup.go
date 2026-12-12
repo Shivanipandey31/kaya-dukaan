@@ -54,6 +54,7 @@ type SignupState struct {
 type signup struct {
 	phone    string
 	codeHash string
+	lang     string
 	expires  time.Time
 	shopID   int64
 	memberID int64
@@ -136,6 +137,15 @@ func (s *signups) unwait(phone, key string) {
 // in, or signs up a new shop. A number keeps its last few codes, so someone starting sign-ups for
 // another person's number cannot cancel the one that person is about to send.
 func (a *Agent) StartSignup(phone string, now time.Time) (*SignupStart, error) {
+	return a.StartSignupIn(phone, "", now)
+}
+
+// StartSignupIn is StartSignup with the language the app was set to, "hi" or "en", which a new
+// shop then starts in. Anything else leaves the shop's language to setup.
+func (a *Agent) StartSignupIn(phone, lang string, now time.Time) (*SignupStart, error) {
+	if lang != "hi" && lang != "en" {
+		lang = ""
+	}
 	p, ok := SignupPhone(phone)
 	if !ok {
 		return nil, ErrBadPhone
@@ -163,7 +173,7 @@ func (a *Agent) StartSignup(phone string, now time.Time) (*SignupStart, error) {
 		delete(s.byToken, keys[0])
 		s.unwait(p, keys[0])
 	}
-	su := &signup{phone: p, codeHash: hashOf(code), expires: now.Add(signupFor)}
+	su := &signup{phone: p, codeHash: hashOf(code), lang: lang, expires: now.Add(signupFor)}
 	s.byToken[hashOf(token)] = su
 	s.byPhone[p] = append(s.byPhone[p], hashOf(token))
 	return &SignupStart{Token: token, Code: code, Phone: p, Expires: su.expires}, nil
@@ -266,6 +276,12 @@ func (a *Agent) VerifySignup(ctx context.Context, phone, text string, shop *stor
 		}
 		if member, err = a.Store.Owner(ctx, shop.ID); err != nil {
 			return nil, false, err
+		}
+		if su.lang != "" {
+			if err := a.Store.SetLang(ctx, shop.ID, su.lang); err != nil {
+				return nil, false, err
+			}
+			lang = su.lang
 		}
 	}
 	s.mu.Lock()

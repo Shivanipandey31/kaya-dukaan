@@ -65,6 +65,7 @@ func (s *Server) signupStart(w http.ResponseWriter, r *http.Request) {
 	}
 	var body struct {
 		Phone string `json:"phone"`
+		Lang  string `json:"lang"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&body); err != nil {
 		fail(w, http.StatusBadRequest, "bad_phone", "send the phone number as JSON: {\"phone\": \"9812345678\"}")
@@ -79,7 +80,7 @@ func (s *Server) signupStart(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusTooManyRequests, "too_many", "too many sign-up codes from here, try again later")
 		return
 	}
-	st, err := s.Agent.StartSignup(body.Phone, now)
+	st, err := s.Agent.StartSignupIn(body.Phone, body.Lang, now)
 	switch {
 	case errors.Is(err, agent.ErrBadPhone):
 		fail(w, http.StatusBadRequest, "bad_phone", err.Error())
