@@ -113,6 +113,21 @@ func TestANewShopWaitsForItsSetupAndStopsAtFive(t *testing.T) {
 	}
 }
 
+func TestShopCommandsDuringANewShopsSetupAreNotItsName(t *testing.T) {
+	h := newHub(t)
+	shopA := h.openShop(ownerA, "Shree Ganesh Kirana")
+	h.expect(ownerA, "Nayi dukaan jodo", "नई दुकान का नाम बोलिए।")
+	h.expect(ownerA, "nayi dukaan jodo", "*[नई दुकान]* एक नई दुकान का सेटअप बाकी है। उसका नाम बोलिए।")
+	h.expect(ownerA, "meri dukaanein", "*[नई दुकान]* आपकी दुकानें: नई दुकान, Shree Ganesh Kirana। अभी नई दुकान खुली है।")
+	h.expect(ownerA, "Shree Ganesh mein Ramesh ne 100 diye", "*[Shree Ganesh Kirana]*", "₹100")
+	h.expect(ownerA, "dukaan badlo", "*[नई दुकान]* एक नई दुकान का सेटअप बाकी है। उसका नाम बोलिए।")
+	h.expect(ownerA, "dusri dukaan pe chalo", "*[Shree Ganesh Kirana]* अब Shree Ganesh Kirana का खाता खुला है।")
+	shops := h.phoneShops(ownerA)
+	if len(shops) != 2 || shops[0].Shop.ID != shopA || shops[1].Shop.Name != "" {
+		t.Fatalf("after the commands: %+v, %+v; want the new shop still unnamed", shops[0].Shop, shops[1].Shop)
+	}
+}
+
 func TestASuspendedShopsOwnerCanStillSwitch(t *testing.T) {
 	h := newHub(t)
 	shopA := h.openShop(ownerA, "Shree Ganesh Kirana")
