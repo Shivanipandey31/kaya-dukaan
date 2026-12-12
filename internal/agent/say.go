@@ -175,14 +175,30 @@ var (
 	rSaved      = rich{line{"✅ Likh diya!", "✅ लिख दिया!", "✅ Saved!"}, line{}}
 	rFirstKhata = rich{
 		line{
-			"🎉 Aapka pehla khata ban gaya!\nAb aap ye sab bol sakte hain:\n💰 \"%[1]s ne 100 diye\"\n🔍 \"%[1]s ka kitna baaki hai?\"\n📦 \"Aata kitna bacha hai?\"\n↩️ \"Galti ho gayi, hata do\"\n🌙 Roz %[2]s baje aapka hisaab aa jayega.",
-			"🎉 आपका पहला खाता बन गया!\nअब आप ये सब बोल सकते हैं:\n💰 \"%[1]s ने 100 दिए\"\n🔍 \"%[1]s का कितना बाकी है?\"\n📦 \"आटा कितना बचा है?\"\n↩️ \"गलती हो गई, हटा दो\"\n🌙 रोज़ %[2]s बजे आपका हिसाब आ जाएगा।",
-			"🎉 Your first khata is ready!\nNow you can say things like:\n💰 \"%[1]s paid 100\"\n🔍 \"How much does %[1]s owe?\"\n📦 \"How much atta is left?\"\n↩️ \"That's wrong, remove it\"\n🌙 Every day at %[2]s your hisaab comes to you.",
+			"🎉 Aapka pehla khata ban gaya!\nAb aap ye sab bol sakte hain:\n💰 \"%[1]s ne 100 diye\"\n🔍 \"%[1]s ka kitna baaki hai?\"",
+			"🎉 आपका पहला खाता बन गया!\nअब आप ये सब बोल सकते हैं:\n💰 \"%[1]s ने 100 दिए\"\n🔍 \"%[1]s का कितना बाकी है?\"",
+			"🎉 Your first khata is ready!\nNow you can say things like:\n💰 \"%[1]s paid 100\"\n🔍 \"How much does %[1]s owe?\"",
 		},
 		line{
-			"Aapka pehla khata ban gaya! Ab aap bolke jama likhwa sakte hain, kisi ka baaki pooch sakte hain, stock dekh sakte hain, aur galti ho to bas boliye, hata do. Roz %[2]s baje aapka hisaab aa jayega.",
-			"आपका पहला खाता बन गया! अब आप बोलकर जमा लिखवा सकते हैं, किसी का बाकी पूछ सकते हैं, स्टॉक देख सकते हैं, और गलती हो तो बस बोलिए, हटा दो। रोज़ %[2]s बजे आपका हिसाब आ जाएगा।",
-			"Your first khata is ready! Now you can record payments, ask anyone's balance and check stock by voice, and if something's wrong, just say remove it. Every day at %[2]s your hisaab comes to you.",
+			"Aapka pehla khata ban gaya! Ab aap bolke jama likhwa sakte hain, kisi ka baaki pooch sakte hain,",
+			"आपका पहला खाता बन गया! अब आप बोलकर जमा लिखवा सकते हैं, किसी का बाकी पूछ सकते हैं,",
+			"Your first khata is ready! Now you can record payments and ask anyone's balance by voice,",
+		},
+	}
+	rTipStock = rich{
+		line{"📦 \"%s kitna bacha hai?\"", "📦 \"%s कितना बचा है?\"", "📦 \"How much %s is left?\""},
+		line{"stock dekh sakte hain,", "स्टॉक देख सकते हैं,", "check stock,"},
+	}
+	rTipEnd = rich{
+		line{
+			"↩️ \"Galti ho gayi, hata do\"\n🌙 Roz %s baje aapka hisaab aa jayega.",
+			"↩️ \"गलती हो गई, हटा दो\"\n🌙 रोज़ %s बजे आपका हिसाब आ जाएगा।",
+			"↩️ \"That's wrong, remove it\"\n🌙 Every day at %s your hisaab comes to you.",
+		},
+		line{
+			"aur galti ho to bas boliye, hata do. Roz %s baje aapka hisaab aa jayega.",
+			"और गलती हो तो बस बोलिए, हटा दो। रोज़ %s बजे आपका हिसाब आ जाएगा।",
+			"and if something's wrong, just say remove it. Every day at %s your hisaab comes to you.",
 		},
 	}
 	lCardCredit  = line{"Udhaar: %s", "उधार: %s", "Credit: %s"}

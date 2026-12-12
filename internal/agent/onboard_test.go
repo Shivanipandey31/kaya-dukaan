@@ -233,7 +233,7 @@ func TestWhatsAppTextWithoutACard(t *testing.T) {
 }
 
 func TestSetupLinesInEveryLanguage(t *testing.T) {
-	for i, l := range []rich{rIntro, rPitch, rAskShop, rHoldCredit, rHoldPaid, rNiceName, rAskOwner, rOwnerOK, rOwnerSkip, rSwitched, rTryEntry, rFirstKhata} {
+	for i, l := range []rich{rIntro, rPitch, rAskShop, rHoldCredit, rHoldPaid, rNiceName, rAskOwner, rOwnerOK, rOwnerSkip, rSwitched, rTryEntry, rFirstKhata, rTipStock, rTipEnd} {
 		if text, _ := l.show.in("hi"); !hasDevanagari(text) {
 			t.Errorf("line %d has no Devanagari for Hindi: %q", i, text)
 		}
