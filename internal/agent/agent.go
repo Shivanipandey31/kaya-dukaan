@@ -1497,33 +1497,36 @@ func (t *turn) finishWith(ctx context.Context, s setupState, owner string, lead 
 	return sayRich(head.then(rTryEntry), t.lang).with("onboarded", data), nil
 }
 
-// writeHeld writes the entries held during setup, in the order they were said. Kaya read each one
-// back when she held it, so a new name gets its khata without asking again.
+// writeHeld writes the entries held during setup, in the order they were said. Kaya read each name
+// back when she held it, so a name gets its own khata without asking, and only the same name, not a
+// similar one ("Rakesh" is not "Ramesh"), goes to a khata opened earlier in the batch.
 func (t *turn) writeHeld(ctx context.Context, held []heldEntry) (*Reply, error) {
 	var out []*Reply
 	for _, h := range held {
 		t.intent, t.text, t.in.AudioID = &h.Intent, h.Said, h.AudioID
 		in := h.Intent
-		cust, call, ties, newName := t.findCustomer(in.Customer)
-		var r *Reply
-		var err error
-		switch {
-		case cust != nil:
-			r, err = t.saveEntry(ctx, cust.ID, call, in.Type, in.Amount, in.Items, h.Said, h.AudioID)
-		case len(ties) > 1:
-			r, err = t.write(ctx, in.Type, in.Amount, in.Items)
-		default:
-			var id int64
-			if id, err = t.openKhata(ctx, newName); err == nil {
-				r, err = t.saveEntry(ctx, id, newName, in.Type, in.Amount, in.Items, h.Said, h.AudioID)
-			}
+		name := cleanName(in.Customer)
+		id, err := t.khataNamed(ctx, name)
+		if err != nil {
+			return nil, err
 		}
+		r, err := t.saveEntry(ctx, id, name, in.Type, in.Amount, in.Items, h.Said, h.AudioID)
 		if err != nil {
 			return nil, err
 		}
 		out = append(out, r)
 	}
 	return stack(out), nil
+}
+
+// khataNamed is the khata with exactly this name, opened if there is none.
+func (t *turn) khataNamed(ctx context.Context, name string) (int64, error) {
+	for _, c := range t.data.customers {
+		if strings.EqualFold(c.Name, name) {
+			return c.ID, nil
+		}
+	}
+	return t.openKhata(ctx, name)
 }
 
 // setupLang picks the reply language during setup: the first message's, then the shop's, unless the
