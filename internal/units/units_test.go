@@ -1,6 +1,9 @@
 package units
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestCanon(t *testing.T) {
 	for in, want := range map[string]string{
@@ -36,7 +39,7 @@ func TestConvert(t *testing.T) {
 		{500, "gram", "kilo", bori, 0.5, true},
 		{2, "kilo", "bori", Packs{"kg": 0.02}, 0.04, true},
 		{250, "gram", "bori", Packs{"kg": 0.02}, 0.005, true},
-		{5, "packet", "dibba", Packs{"packet": 1.0 / 24}, 0.208, true},
+		{5, "packet", "dibba", Packs{"packet": 1.0 / 24}, 0.208333, true},
 		{2, "kilo", "bori", nil, 0, false},
 		{1, "darjan", "dibba", nil, 0, false},
 		{1, "litre", "kilo", nil, 0, false},
@@ -144,5 +147,88 @@ func TestLearnSavesAPackAgainstTheStockUnit(t *testing.T) {
 	}
 	if _, ok := Learn("bori", "kilo", 0, "kilo", nil); ok {
 		t.Error("a zero size was saved")
+	}
+}
+
+func TestSpokenAndDevanagariUnitSpellings(t *testing.T) {
+	for word, want := range map[string]string{
+		"boree": "bori", "बोरी": "bori", "बोरा": "bori", "kattaa": "bori", "कट्टा": "bori",
+		"graam": "g", "ग्राम": "g", "किलो": "kg", "petee": "peti", "पेटी": "peti",
+		"dibbaa": "dibba", "डिब्बा": "dibba", "डिब्बे": "dibba", "bottal": "bottle", "बोतल": "bottle",
+		"daarjan": "dozen", "दर्जन": "dozen", "पाव": "paav", "लीटर": "l", "पैकेट": "packet", "क्विंटल": "quintal",
+		"tokri": "tokri",
+	} {
+		if got := Canon(word); got != want {
+			t.Errorf("Canon(%q) = %q, want %q", word, got, want)
+		}
+	}
+}
+
+func TestNoTwoUnitsShareASpelling(t *testing.T) {
+	seen := map[string]string{}
+	for canon, words := range unitWords {
+		for _, w := range strings.Fields(words) {
+			if other, ok := seen[fold(w)]; ok && other != canon {
+				t.Errorf("%q folds to %q, which is both %s and %s", w, fold(w), other, canon)
+			}
+			seen[fold(w)] = canon
+		}
+	}
+}
+
+func TestLearnCorrectsAndNeverSavesAFixedUnit(t *testing.T) {
+	if got, ok := Learn("bori", "kilo", 25, "bori", Packs{"kg": 0.02}); !ok || got["kg"] != 0.04 {
+		t.Errorf("correcting a bori product's bori to 25 kilo: %v %v, want kg 0.04", got, ok)
+	}
+	if got, ok := Learn("bori", "kilo", 25, "kilo", Packs{"bori": 50}); !ok || got["bori"] != 25 {
+		t.Errorf("correcting a kilo product's bori: %v %v", got, ok)
+	}
+	got, ok := Learn("quintal", "bori", 2, "kilo", Packs{"bori": 30})
+	if !ok || got["bori"] != 50 || got["quintal"] != 0 {
+		t.Errorf("1 quintal = 2 bori: %v %v, want a 50 kilo bori and no quintal", got, ok)
+	}
+	if got, ok := Learn("bori", "gram", 50000, "bori", Packs{"g": 1}); !ok || got["kg"] != 0.02 || got["g"] != 0 {
+		t.Errorf("a bori in grams on a bori product: %v %v, want it kept as kg 0.02", got, ok)
+	}
+	if _, ok := Learn("quintal", "kilo", 100, "kilo", nil); ok {
+		t.Error("1 quintal = 100 kilo is fixed and was saved")
+	}
+	if _, ok := Learn("dozen", "packet", 10, "packet", nil); ok {
+		t.Error("a dozen packets was saved as 10")
+	}
+}
+
+func TestADozenOfSingleItems(t *testing.T) {
+	for _, unit := range []string{"packet", "bottle", "piece", "thaili"} {
+		if got, ok := Convert(1, "darjan", unit, nil); !ok || got != 12 {
+			t.Errorf("a dozen in %s: %v %v", unit, got, ok)
+		}
+	}
+	if _, ok := Convert(1, "darjan", "dibba", nil); ok {
+		t.Error("a dozen of a product counted in dibba was taken as 12 dibba")
+	}
+}
+
+func TestSixDecimalsAddUpToWholePacks(t *testing.T) {
+	packs := Packs{"bottle": 1.0 / 12}
+	stock := 5.0
+	for range 12 {
+		got, _ := Convert(1, "bottle", "peti", packs)
+		stock = Round(stock - got)
+	}
+	if Num(stock) != "4" {
+		t.Fatalf("12 single bottles from 5 peti left %v (shown %s), want 4", stock, Num(stock))
+	}
+	if got := Format(1.0004, "bori", nil).Hi; got != "1 bori" {
+		t.Errorf("a remainder too small to show: %q", got)
+	}
+	if got := Format(50.0004, "kilo", Packs{"bori": 50}).Hi; got != "1 bori" {
+		t.Errorf("a pack with a remainder too small to show: %q", got)
+	}
+}
+
+func TestANegativeAmountIsSaidWithoutPanicking(t *testing.T) {
+	if got := Format(-1.5, "kilo", nil).HiSpeak; got != "-1.5 kilo" {
+		t.Errorf("Format(-1.5) = %q", got)
 	}
 }
