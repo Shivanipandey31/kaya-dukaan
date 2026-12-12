@@ -122,17 +122,63 @@ func sameOrigin(r *http.Request) bool {
 	return err == nil && u.Host != "" && u.Host == r.Host
 }
 
-// clientAddr is where the request came from.
+// clientAddr is where the request came from: the connection's address, or, when that is a proxy in
+// TrustProxy, the last X-Forwarded-For entry, the one that proxy added. Entries before it are
+// whatever the client sent, so they are never read.
 func (s *Server) clientAddr(r *http.Request) netip.Addr {
 	peer, err := netip.ParseAddrPort(r.RemoteAddr)
 	if err != nil {
 		a, _ := netip.ParseAddr(r.RemoteAddr)
 		return a.Unmap()
 	}
-	return peer.Addr().Unmap()
+	addr := peer.Addr().Unmap()
+	for _, p := range s.TrustProxy {
+		if !p.Contains(addr) {
+			continue
+		}
+		if xff := r.Header.Values("X-Forwarded-For"); len(xff) > 0 {
+			hops := strings.Split(xff[len(xff)-1], ",")
+			if a, err := netip.ParseAddr(strings.TrimSpace(hops[len(hops)-1])); err == nil {
+				return a.Unmap()
+			}
+		}
+		break
+	}
+	return addr
 }
 
 func (s *Server) actor(r *http.Request) string { return "admin@" + s.clientAddr(r).String() }
+
+// ParseTrustProxy reads TRUST_PROXY: addresses or CIDRs, comma separated, plus "loopback" for a
+// tunnel on this machine and "private" for one reaching a container over a private network.
+func ParseTrustProxy(v string) ([]netip.Prefix, error) {
+	var out []netip.Prefix
+	for _, part := range strings.Split(v, ",") {
+		part = strings.TrimSpace(part)
+		switch part {
+		case "":
+			continue
+		case "loopback":
+			out = append(out, netip.MustParsePrefix("127.0.0.0/8"), netip.MustParsePrefix("::1/128"))
+			continue
+		case "private":
+			for _, p := range []string{"10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7"} {
+				out = append(out, netip.MustParsePrefix(p))
+			}
+			continue
+		}
+		if p, err := netip.ParsePrefix(part); err == nil {
+			out = append(out, p.Masked())
+			continue
+		}
+		a, err := netip.ParseAddr(part)
+		if err != nil {
+			return nil, fmt.Errorf("TRUST_PROXY entry %q is not an address, a CIDR, loopback or private", part)
+		}
+		out = append(out, netip.PrefixFrom(a.Unmap(), a.Unmap().BitLen()))
+	}
+	return out, nil
+}
 
 func (s *Server) admin(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {

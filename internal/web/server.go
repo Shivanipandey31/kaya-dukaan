@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"sync"
@@ -40,6 +41,9 @@ type Server struct {
 	// AdminPassword turns on /admin; AdminKey signs its session cookie (random per start when empty).
 	AdminPassword string
 	AdminKey      []byte
+	// TrustProxy lists the proxies (like a local ngrok or cloudflared) whose X-Forwarded-For names
+	// the client. Empty: the connection's own address is the client.
+	TrustProxy []netip.Prefix
 
 	watchEvery time.Duration
 	pingEvery  time.Duration
