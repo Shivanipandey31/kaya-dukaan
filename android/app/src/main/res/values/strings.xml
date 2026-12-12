@@ -95,6 +95,7 @@
 
     <string name="input_hint">Type an entry, like “Ramesh 200 udhaar”</string>
     <string name="input_send">Send</string>
+    <string name="input_type">Type instead</string>
     <string name="mic_start">Tap to speak</string>
     <string name="mic_stop">Listening… tap to send</string>
     <string name="mic_busy">Kaya is writing…</string>

@@ -7,35 +7,57 @@ import android.content.pm.PackageManager
 import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -43,25 +65,18 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SecondaryTabRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -75,13 +90,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -89,15 +114,20 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kayadukaan.app.R
+import com.kayadukaan.app.data.api.DaySummary
 import com.kayadukaan.app.data.api.Reply
+import com.kayadukaan.app.ui.brand.ShopMark
+import com.kayadukaan.app.ui.theme.Kaya
 import com.kayadukaan.app.ui.theme.KayaBrush
+import com.kayadukaan.app.ui.theme.Space
+import com.kayadukaan.app.ui.theme.SystemBarIcons
 import com.kayadukaan.app.util.Lang
 import com.kayadukaan.app.util.Recorder
 import kotlinx.coroutines.launch
 
 private enum class Tab { Khata, Ledger, Chat }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(vm: HomeViewModel, onSettings: () -> Unit) {
     val ui by vm.ui.collectAsStateWithLifecycle()
@@ -187,28 +217,32 @@ fun HomeScreen(vm: HomeViewModel, onSettings: () -> Unit) {
         }
     }
 
+    SystemBarIcons(dark = true)
+    var typing by rememberSaveable { mutableStateOf(false) }
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = androidx.compose.foundation.layout.WindowInsets(0),
+        containerColor = Kaya.Ground,
+        contentWindowInsets = WindowInsets(0),
+        topBar = { Spacer(Modifier.fillMaxWidth().background(Kaya.Ground).statusBarsPadding()) },
         bottomBar = {
-            Column(
-                Modifier
-                    .background(MaterialTheme.colorScheme.background)
-                    .navigationBarsPadding()
-                    .imePadding(),
-            ) {
+            Column(Modifier.imePadding()) {
                 ReplyPanel(ui.busy, ui.pending, ui.reply, onOption = vm::send, onClose = vm::dismissReply)
-                InputBar(
+                MicDock(
                     text = text,
                     onText = { text = it },
                     onSend = {
                         vm.send(text)
                         text = ""
                     },
+                    typing = typing,
+                    onTyping = { typing = it },
                     busy = ui.busy,
                     recording = recording,
-                    onMic = ::onMic,
+                    onMic = {
+                        typing = false
+                        onMic()
+                    },
                 )
             }
         },
@@ -222,46 +256,21 @@ fun HomeScreen(vm: HomeViewModel, onSettings: () -> Unit) {
         ) {
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
                 item(key = "header") {
-                    Box {
-                        HomeHeader(data?.shop, ui.live, onSettings)
-                        StatsRow(
-                            data?.today ?: com.kayadukaan.app.data.api.DaySummary(),
-                            Modifier
-                                .align(Alignment.BottomCenter)
-                                .padding(horizontal = 16.dp)
-                                .offset(y = 40.dp),
-                        )
-                    }
-                    Spacer(Modifier.height(52.dp))
+                    HomeHeader(data?.shop, ui.live, onSettings)
+                    ShopNote(data?.shop)
+                    KhataPage(
+                        data?.today ?: DaySummary(),
+                        Modifier.padding(horizontal = Space.m, vertical = Space.s),
+                    )
+                    Spacer(Modifier.height(Space.s))
                 }
                 stickyHeader(key = "tabs") {
-                    SecondaryTabRow(
-                        selectedTabIndex = tab.ordinal,
-                        containerColor = MaterialTheme.colorScheme.background,
-                    ) {
-                        Tab.entries.forEach { t ->
-                            Tab(
-                                selected = tab == t,
-                                onClick = { tab = t },
-                                text = {
-                                    Text(
-                                        stringResource(
-                                            when (t) {
-                                                Tab.Khata -> R.string.tab_khata
-                                                Tab.Ledger -> R.string.tab_ledger
-                                                Tab.Chat -> R.string.tab_chat
-                                            },
-                                        ),
-                                    )
-                                },
-                            )
-                        }
-                    }
+                    Tabs(tab, onTab = { tab = it })
                 }
                 if (data == null) {
                     item(key = "loading") {
                         Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
-                            if (ui.loading) CircularProgressIndicator() else EmptyNote(stringResource(R.string.load_failed))
+                            if (ui.loading) CircularProgressIndicator(color = Kaya.Brand) else EmptyNote(stringResource(R.string.load_failed))
                         }
                     }
                     return@LazyColumn
@@ -270,9 +279,12 @@ fun HomeScreen(vm: HomeViewModel, onSettings: () -> Unit) {
                     Tab.Khata -> {
                         item(key = "overdue") { OverdueNote(data.today.overdue.size) }
                         if (data.customers.isEmpty()) item(key = "empty") { EmptyNote(stringResource(R.string.empty_customers)) }
-                        items(data.customers, key = { "c" + it.id }) { c ->
+                        val n = data.customers.size
+                        itemsIndexed(data.customers, key = { _, c -> "c" + c.id }) { i, c ->
                             CustomerRow(
                                 c = c,
+                                index = i,
+                                count = n,
                                 expanded = open == c.id,
                                 entries = data.entries.filter { it.customerId == c.id && it.undoneAt == null }.take(5),
                                 onClick = { open = if (open == c.id) 0L else c.id },
@@ -281,7 +293,8 @@ fun HomeScreen(vm: HomeViewModel, onSettings: () -> Unit) {
                     }
                     Tab.Ledger -> {
                         if (data.entries.isEmpty()) item(key = "empty") { EmptyNote(stringResource(R.string.empty_ledger)) }
-                        items(data.entries, key = { "e" + it.id }) { e -> EntryRow(e, flash = e.id == ui.flashEntryId) }
+                        val n = data.entries.size
+                        itemsIndexed(data.entries, key = { _, e -> "e" + e.id }) { i, e -> EntryRow(e, i, n, flash = e.id == ui.flashEntryId) }
                     }
                     Tab.Chat -> {
                         if (data.messages.isEmpty()) {
@@ -292,68 +305,117 @@ fun HomeScreen(vm: HomeViewModel, onSettings: () -> Unit) {
                         items(data.messages, key = { "m" + it.id }) { m -> MessageBubble(m) }
                     }
                 }
-                item(key = "end") { Spacer(Modifier.height(16.dp)) }
+                item(key = "end") { Spacer(Modifier.height(Space.l)) }
             }
         }
     }
 }
 
+/** The website's segmented tabs, on the ground so the list scrolls under them. */
+@Composable
+private fun Tabs(tab: Tab, onTab: (Tab) -> Unit) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .background(Kaya.Ground)
+            .padding(horizontal = Space.m, vertical = Space.s),
+    ) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(Kaya.Active)
+                .padding(4.dp)
+                .selectableGroup(),
+        ) {
+            Tab.entries.forEach { t ->
+                val on = tab == t
+                val fill by animateColorAsState(if (on) Kaya.Surface else Color.Transparent, tween(180), label = "tab")
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .heightIn(min = 44.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(fill)
+                        .selectable(selected = on, role = Role.Tab, onClick = { onTab(t) }),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        stringResource(
+                            when (t) {
+                                Tab.Khata -> R.string.tab_khata
+                                Tab.Ledger -> R.string.tab_ledger
+                                Tab.Chat -> R.string.tab_chat
+                            },
+                        ),
+                        style = if (on) MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold) else MaterialTheme.typography.titleSmall,
+                        color = if (on) Kaya.Text else Kaya.Muted,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ReplyPanel(busy: Boolean, pending: String?, reply: Reply?, onOption: (String) -> Unit, onClose: () -> Unit) {
     AnimatedVisibility(
         visible = busy || reply != null,
-        enter = slideInVertically { it } + fadeIn(),
-        exit = slideOutVertically { it } + fadeOut(),
+        enter = slideInVertically(tween(260)) { it / 2 } + fadeIn(tween(200)),
+        exit = slideOutVertically(tween(200)) { it / 2 } + fadeOut(tween(150)),
     ) {
-        Card(
-            modifier = Modifier
+        Row(
+            Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            shape = MaterialTheme.shapes.large,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-            elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
+                .padding(horizontal = 12.dp, vertical = Space.s)
+                .shadow(12.dp, RoundedCornerShape(16.dp), ambientColor = Kaya.Text, spotColor = Kaya.Text)
+                .clip(RoundedCornerShape(16.dp))
+                .background(Kaya.Surface)
+                .padding(14.dp),
+            verticalAlignment = Alignment.Top,
         ) {
-            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.Top) {
-                Box(
-                    Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(KayaBrush.Button),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Filled.Mic, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
-                }
-                Spacer(Modifier.size(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.kaya_name), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                    if (busy) {
-                        if (!pending.isNullOrBlank() && pending != "…") {
-                            Text("“$pending”", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
-                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                            Spacer(Modifier.size(8.dp))
-                            Text(stringResource(R.string.mic_busy), style = MaterialTheme.typography.bodyMedium)
-                        }
-                    } else if (reply != null) {
-                        Text(reply.text, style = MaterialTheme.typography.bodyLarge)
-                        entryCardOf(reply.card)?.let {
-                            Spacer(Modifier.height(8.dp))
-                            EntryCardView(it)
-                        }
-                        if (reply.options.isNotEmpty()) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
-                                reply.options.take(3).forEach { o ->
-                                    AssistChip(onClick = { onOption(o) }, label = { Text(o) })
-                                }
+            ShopMark(36.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.kaya_name), style = MaterialTheme.typography.labelLarge, color = Kaya.Brand)
+                if (busy) {
+                    if (!pending.isNullOrBlank() && pending != "…") {
+                        Text("“$pending”", style = MaterialTheme.typography.bodyMedium, color = Kaya.Muted)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = Space.xs)) {
+                        TypingDots()
+                        Spacer(Modifier.width(Space.s))
+                        Text(stringResource(R.string.mic_busy), style = MaterialTheme.typography.bodyMedium, color = Kaya.Ink2)
+                    }
+                } else if (reply != null) {
+                    Text(reply.text, style = MaterialTheme.typography.bodyLarge, color = Kaya.Text)
+                    entryCardOf(reply.card)?.let {
+                        Spacer(Modifier.height(Space.s))
+                        EntryCardView(it)
+                    }
+                    if (reply.options.isNotEmpty()) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(Space.s), modifier = Modifier.padding(top = Space.s)) {
+                            reply.options.take(3).forEach { o ->
+                                Text(
+                                    o,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = Kaya.Text,
+                                    modifier = Modifier
+                                        .heightIn(min = 44.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .border(1.dp, Kaya.Control, RoundedCornerShape(10.dp))
+                                        .clickable { onOption(o) }
+                                        .padding(horizontal = 14.dp, vertical = 11.dp),
+                                )
                             }
                         }
                     }
                 }
-                if (!busy) {
-                    IconButton(onClick = onClose, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(18.dp))
-                    }
+            }
+            if (!busy) {
+                IconButton(onClick = onClose, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Filled.Close, contentDescription = null, tint = Kaya.Muted, modifier = Modifier.size(20.dp))
                 }
             }
         }
@@ -361,92 +423,228 @@ private fun ReplyPanel(busy: Boolean, pending: String?, reply: Reply?, onOption:
 }
 
 @Composable
-private fun InputBar(
+private fun TypingDots() {
+    val t = rememberInfiniteTransition(label = "dots")
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        repeat(3) { i ->
+            val a by t.animateFloat(
+                0.25f,
+                1f,
+                infiniteRepeatable(tween(600, delayMillis = i * 150), RepeatMode.Reverse),
+                label = "d$i",
+            )
+            Box(Modifier.size(6.dp).graphicsLayer { alpha = a }.clip(CircleShape).background(Kaya.Muted))
+        }
+    }
+}
+
+/** The bottom of the khata: a big mic to speak an entry, or a field to type one. */
+@Composable
+private fun MicDock(
     text: String,
     onText: (String) -> Unit,
     onSend: () -> Unit,
+    typing: Boolean,
+    onTyping: (Boolean) -> Unit,
     busy: Boolean,
     recording: Boolean,
     onMic: () -> Unit,
 ) {
-    Surface(color = MaterialTheme.colorScheme.background) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TextField(
-                value = text,
-                onValueChange = onText,
-                placeholder = { Text(stringResource(if (recording) R.string.mic_stop else R.string.input_hint), maxLines = 1) },
-                enabled = !recording,
-                maxLines = 3,
-                shape = CircleShape,
-                colors = TextFieldDefaults.colors(
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                    disabledIndicatorColor = Color.Transparent,
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                ),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = { if (text.isNotBlank()) onSend() }),
-                trailingIcon = if (text.isNotBlank()) {
-                    {
-                        IconButton(onClick = onSend, enabled = !busy) {
-                            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = stringResource(R.string.input_send), tint = MaterialTheme.colorScheme.primary)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(Kaya.Surface)
+            .drawBehind { drawLine(Kaya.Border, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx()) }
+            .navigationBarsPadding()
+            .padding(horizontal = Space.m, vertical = 12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            MicButton(recording = recording, busy = busy, small = typing, onClick = onMic)
+            Spacer(Modifier.width(Space.m))
+            AnimatedContent(
+                targetState = typing && !recording,
+                transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(120)) },
+                modifier = Modifier.weight(1f),
+                label = "dock",
+            ) { typeMode ->
+                if (typeMode) {
+                    TypeField(text, onText, onSend, busy, onLeave = { onTyping(false) })
+                } else {
+                    Column {
+                        Text(
+                            stringResource(
+                                when {
+                                    busy -> R.string.mic_busy
+                                    recording -> R.string.mic_stop
+                                    else -> R.string.mic_start
+                                },
+                            ),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = if (recording) Kaya.Udhaar else Kaya.Text,
+                        )
+                        if (recording) {
+                            SoundBars()
+                        } else {
+                            Text(
+                                stringResource(R.string.home_sub),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Kaya.Muted,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
-                } else {
-                    null
-                },
-                modifier = Modifier.weight(1f),
-            )
-            Spacer(Modifier.size(10.dp))
-            MicButton(recording = recording, busy = busy, onClick = onMic)
+                }
+            }
+            if (!typing && !recording) {
+                Spacer(Modifier.width(Space.s))
+                SquareIconButton(Icons.Outlined.Keyboard, stringResource(R.string.input_type), onClick = { onTyping(true) })
+            }
         }
     }
 }
 
 @Composable
-private fun MicButton(recording: Boolean, busy: Boolean, onClick: () -> Unit) {
-    val pulse = rememberInfiniteTransition(label = "mic")
-    val ring by pulse.animateFloat(1f, 1.35f, infiniteRepeatable(tween(800), RepeatMode.Reverse), label = "ring")
-    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(64.dp)) {
-        if (recording) {
-            Box(
-                Modifier
-                    .size(56.dp)
-                    .scale(ring)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.error.copy(alpha = 0.25f)),
+private fun TypeField(text: String, onText: (String) -> Unit, onSend: () -> Unit, busy: Boolean, onLeave: () -> Unit) {
+    val focus = remember { FocusRequester() }
+    var had by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(Kaya.Raised)
+            .border(1.dp, Kaya.Border, RoundedCornerShape(12.dp))
+            .padding(start = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.weight(1f).padding(vertical = 12.dp)) {
+            if (text.isEmpty()) {
+                Text(stringResource(R.string.input_hint), style = MaterialTheme.typography.bodyMedium, color = Kaya.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            BasicTextField(
+                value = text,
+                onValueChange = onText,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = Kaya.Text),
+                cursorBrush = SolidColor(Kaya.Brand),
+                maxLines = 3,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                keyboardActions = KeyboardActions(onSend = { if (text.isNotBlank()) onSend() }),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(focus)
+                    .onFocusChanged {
+                        if (it.isFocused) had = true else if (had && text.isBlank()) onLeave()
+                    },
             )
         }
-        FilledIconButton(
-            onClick = onClick,
-            enabled = !busy,
-            modifier = Modifier
-                .size(56.dp)
+        IconButton(onClick = onSend, enabled = !busy && text.isNotBlank(), modifier = Modifier.size(48.dp)) {
+            Icon(
+                Icons.AutoMirrored.Filled.Send,
+                contentDescription = stringResource(R.string.input_send),
+                tint = if (text.isNotBlank()) Kaya.Brand else Kaya.Control,
+            )
+        }
+    }
+}
+
+/** Sound bars while the mic listens, like the scene on the sign-in page. */
+@Composable
+private fun SoundBars() {
+    val t = rememberInfiniteTransition(label = "bars")
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.height(22.dp)) {
+        listOf(0.45f, 0.8f, 1f, 0.7f, 0.4f, 0.75f, 0.55f).forEachIndexed { i, peak ->
+            val s by t.animateFloat(
+                0.35f,
+                1f,
+                infiniteRepeatable(tween(420, delayMillis = i * 70), RepeatMode.Reverse),
+                label = "b$i",
+            )
+            Box(
+                Modifier
+                    .width(4.dp)
+                    .height((22 * peak).dp)
+                    .graphicsLayer { scaleY = s }
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(Kaya.Udhaar.copy(alpha = 0.85f)),
+            )
+        }
+    }
+}
+
+@Composable
+private fun MicButton(recording: Boolean, busy: Boolean, small: Boolean, onClick: () -> Unit) {
+    val size by animateDpAsState(if (small) 52.dp else 68.dp, tween(220), label = "size")
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val press by animateFloatAsState(
+        when {
+            pressed -> 0.92f
+            recording -> 1.06f
+            else -> 1f
+        },
+        spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "press",
+    )
+    val t = rememberInfiniteTransition(label = "mic")
+    val wave by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1600, easing = LinearEasing)), label = "wave")
+    val fill = when {
+        busy -> Brush.verticalGradient(listOf(Kaya.Ink2, Kaya.Ink2))
+        recording -> Brush.verticalGradient(listOf(Color(0xFFC9372E), Kaya.Udhaar))
+        else -> KayaBrush.Button
+    }
+    val glow = if (recording) Kaya.Udhaar else Kaya.Brand
+    Box(Modifier.size(size + 16.dp), contentAlignment = Alignment.Center) {
+        if (!busy) {
+            val rings = if (recording) 3 else 1
+            for (i in 0 until rings) {
+                val p = ((wave + i / 3f) % 1f)
+                Box(
+                    Modifier
+                        .size(size)
+                        .graphicsLayer {
+                            val grow = if (recording) 1f + 0.45f * p else 1f + 0.18f * p
+                            scaleX = grow
+                            scaleY = grow
+                            alpha = (if (recording) 0.5f else 0.28f) * (1f - p)
+                        }
+                        .clip(CircleShape)
+                        .background(if (recording) Kaya.UdhaarSoft else Kaya.BrandSoft)
+                        .border(2.dp, glow.copy(alpha = 0.35f), CircleShape),
+                )
+            }
+        }
+        Box(
+            Modifier
+                .size(size)
+                .graphicsLayer {
+                    scaleX = press
+                    scaleY = press
+                }
+                .shadow(10.dp, CircleShape, ambientColor = glow, spotColor = glow)
                 .clip(CircleShape)
-                .background(if (recording || busy) SolidColor(Color.Transparent) else KayaBrush.Button),
-            colors = androidx.compose.material3.IconButtonDefaults.filledIconButtonColors(
-                containerColor = if (recording) MaterialTheme.colorScheme.error else Color.Transparent,
-                contentColor = Color.White,
-                disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-            ),
+                .background(fill)
+                .clickable(
+                    interactionSource = source,
+                    indication = ripple(color = Color.White),
+                    enabled = !busy,
+                    role = Role.Button,
+                    onClickLabel = stringResource(if (recording) R.string.mic_stop else R.string.mic_start),
+                    onClick = onClick,
+                ),
+            contentAlignment = Alignment.Center,
         ) {
             if (busy) {
-                CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.5.dp)
+                CircularProgressIndicator(Modifier.size(24.dp), color = Color.White, strokeWidth = 2.5.dp)
             } else {
                 Icon(
                     if (recording) Icons.Filled.Stop else Icons.Filled.Mic,
                     contentDescription = stringResource(if (recording) R.string.mic_stop else R.string.mic_start),
-                    modifier = Modifier.size(28.dp),
+                    tint = Color.White,
+                    modifier = Modifier.size(if (small) 26.dp else 32.dp),
                 )
             }
         }
     }
 }
-

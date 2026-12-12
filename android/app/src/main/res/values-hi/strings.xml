@@ -89,6 +89,7 @@
 
     <string name="input_hint">एंट्री लिखें, जैसे “रमेश 200 उधार”</string>
     <string name="input_send">भेजें</string>
+    <string name="input_type">लिखकर डालें</string>
     <string name="mic_start">बोलने के लिए टैप करें</string>
     <string name="mic_stop">सुन रही हूँ… भेजने के लिए टैप करें</string>
     <string name="mic_busy">काया लिख रही है…</string>

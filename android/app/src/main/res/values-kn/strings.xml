@@ -89,6 +89,7 @@
 
     <string name="input_hint">ನಮೂದು ಟೈಪ್ ಮಾಡಿ, ಉದಾ: “ರಮೇಶ್ 200 ಸಾಲ”</string>
     <string name="input_send">ಕಳುಹಿಸಿ</string>
+    <string name="input_type">ಟೈಪ್ ಮಾಡಿ</string>
     <string name="mic_start">ಮಾತನಾಡಲು ಒತ್ತಿ</string>
     <string name="mic_stop">ಕೇಳುತ್ತಿದ್ದೇನೆ… ಕಳುಹಿಸಲು ಮತ್ತೆ ಒತ್ತಿ</string>
     <string name="mic_busy">ಕಾಯಾ ಬರೆಯುತ್ತಿದ್ದಾಳೆ…</string>
