@@ -50,8 +50,8 @@ func TestMigrateTwice(t *testing.T) {
 	if err := db.Migrate(context.Background(), pool); err != nil {
 		t.Fatal(err)
 	}
-	if n := policies(t, pool); n != 28 {
-		t.Fatalf("%d shop policies, want 28", n)
+	if n := policies(t, pool); n != 30 {
+		t.Fatalf("%d shop policies, want 30", n)
 	}
 	if after := policyIDs(t, pool); !slices.Equal(before, after) {
 		t.Fatalf("a second migrate made the policies again: %v, then %v", before, after)
@@ -64,8 +64,8 @@ func TestMigrateTwice(t *testing.T) {
 	if err := db.Migrate(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
-	if n := policies(t, pool); n != 28 {
-		t.Fatalf("after a drift, %d shop policies, want 28", n)
+	if n := policies(t, pool); n != 30 {
+		t.Fatalf("after a drift, %d shop policies, want 30", n)
 	}
 	var qual string
 	if err := pool.QueryRow(ctx, `SELECT qual FROM pg_policies WHERE tablename = 'customers' AND policyname = 'shop_isolation'`).Scan(&qual); err != nil || qual == "true" {
@@ -114,8 +114,8 @@ SELECT min(shop_id), max(shop_id) FROM c`).Scan(&a, &b); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if n := policies(t, pool); n != 28 {
-		t.Fatalf("%d shop policies, want 28", n)
+	if n := policies(t, pool); n != 30 {
+		t.Fatalf("%d shop policies, want 30", n)
 	}
 	st := store.New(pool)
 	for _, shop := range []int64{a, b} {
@@ -438,7 +438,7 @@ ALTER TABLE stock_moves ALTER COLUMN delta TYPE INT`); err != nil {
 	asSystem(t, pool, `
 WITH s AS (INSERT INTO shops (name) VALUES ('Old Kirana') RETURNING id),
      d AS (INSERT INTO distributors (shop_id, name) SELECT id, 'Gupta Traders' FROM s RETURNING id, shop_id),
-     p AS (INSERT INTO products (shop_id, name, unit, stock, reorder_level, reorder_qty, distributor_id) SELECT shop_id, 'Cheeni', 'bori', 7, 3, 5, id FROM d RETURNING id, shop_id, distributor_id),
+     p AS (INSERT INTO products (shop_id, name, unit, stock, reorder_level, reorder_qty, distributor_id) SELECT shop_id, 'Cheeni', 'bori', 2147483647, 3, 5, id FROM d RETURNING id, shop_id, distributor_id),
      o AS (INSERT INTO orders (shop_id, distributor_id, product_id, qty, unit, message) SELECT shop_id, distributor_id, id, 5, 'bori', 'order' FROM p)
 INSERT INTO stock_moves (shop_id, product_id, delta) SELECT shop_id, id, -2 FROM p`)
 	for range 2 {
@@ -453,14 +453,14 @@ FROM pg_attribute WHERE (attrelid, attname) IN (('products'::regclass, 'stock'),
        ('products'::regclass, 'packs'), ('orders'::regclass, 'qty'), ('stock_moves'::regclass, 'delta'))`).Scan(&types); err != nil {
 		t.Fatal(err)
 	}
-	if want := "orders.qty numeric(12,3), products.packs jsonb, products.reorder_level numeric(12,3), products.reorder_qty numeric(12,3), products.stock numeric(12,3), stock_moves.delta numeric(12,3)"; types != want {
+	if want := "orders.qty numeric(18,6), products.packs jsonb, products.reorder_level numeric(18,6), products.reorder_qty numeric(18,6), products.stock numeric(18,6), stock_moves.delta numeric(18,6)"; types != want {
 		t.Fatalf("columns after migrate:\n%s\nwant\n%s", types, want)
 	}
 	var kept string
 	asSystem(t, pool, `
 SELECT p.stock || ' ' || p.reorder_level || ' ' || p.reorder_qty || ' ' || p.packs || ' ' || o.qty || ' ' || m.delta
 FROM products p JOIN orders o ON o.product_id = p.id JOIN stock_moves m ON m.product_id = p.id`, &kept)
-	if kept != "7.000 3.000 5.000 {} 5.000 -2.000" {
+	if kept != "2147483647.000000 3.000000 5.000000 {} 5.000000 -2.000000" {
 		t.Fatalf("values after migrate: %s", kept)
 	}
 }

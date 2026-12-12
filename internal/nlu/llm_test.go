@@ -138,8 +138,8 @@ func TestLLMKeepsDecimalQuantitiesAndPackSizes(t *testing.T) {
 		t.Fatalf("decimal quantity lost: %+v", in)
 	}
 	in = parseWith(t, `{"intent":"stock_out","product":"Aata","qty":0.33333333,"unit":"kilo"}`, "thoda aata bik gaya")
-	if in.Qty != 0.333 {
-		t.Fatalf("quantity not kept to 3 decimals: %v", in.Qty)
+	if in.Qty != 0.333333 {
+		t.Fatalf("quantity not kept to 6 decimals, as the database keeps it: %v", in.Qty)
 	}
 	in = parseWith(t, `{"intent":"set_pack","product":"Cheeni","pack":"bori","qty":50,"unit":"kilo"}`, "cheeni ki ek bori pachaas kilo ki hoti hai")
 	if in.Type != SetPack || in.Pack != "bori" || in.Qty != 50 || in.Unit != "kilo" {

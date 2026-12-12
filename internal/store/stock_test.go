@@ -2,7 +2,9 @@ package store
 
 import (
 	"context"
+	"errors"
 	"testing"
+	"time"
 
 	"github.com/dhananjay6561/kaya-dukaan/internal/dbtest"
 	"github.com/dhananjay6561/kaya-dukaan/internal/units"
@@ -31,7 +33,7 @@ func TestStockMovesInDecimalsAndKeepsPackSizes(t *testing.T) {
 	if _, _, _, err := st.MoveStock(ctx, sh.ID, pid, 98, ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := st.SetPacks(ctx, sh.ID, pid, units.Packs{"bori": 50}); err != nil {
+	if _, err := st.SetPacks(ctx, sh.ID, pid, units.Packs{"bori": 50}); err != nil {
 		t.Fatal(err)
 	}
 	ps, err := st.Products(ctx, sh.ID)
@@ -41,7 +43,7 @@ func TestStockMovesInDecimalsAndKeepsPackSizes(t *testing.T) {
 	if p := ps[0]; p.Stock != 98 || p.Packs["bori"] != 50 || p.StockText != "1 bori 48 kilo" || p.ReorderText != "5 kilo" {
 		t.Fatalf("product after the moves: %+v", p)
 	}
-	if err := st.SetPacks(ctx, sh.ID+1, pid, units.Packs{"bori": 1}); err == nil {
+	if _, err := st.SetPacks(ctx, sh.ID+1, pid, units.Packs{"bori": 1}); err == nil {
 		t.Fatal("another shop's id changed the pack sizes")
 	}
 	id, err := st.CreateOrder(ctx, sh.ID, mustDistributor(t, st, sh.ID), &pid, 2.5, "kilo", "order")
@@ -60,4 +62,34 @@ func mustDistributor(t *testing.T, st *Store, shopID int64) int64 {
 		t.Fatal(err)
 	}
 	return id
+}
+
+func TestUndoPutsBackThePackSizesAChangeReplaced(t *testing.T) {
+	ctx := context.Background()
+	st := New(dbtest.New(t))
+	sh, err := st.CreateShop(ctx, "919800000202")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var pid int64
+	if err := st.shop(sh.ID).row(ctx, `INSERT INTO products (shop_id, name, unit, packs) VALUES ($1, 'Cheeni', 'kilo', '{"bori": 50}') RETURNING id`, sh.ID).Scan(&pid); err != nil {
+		t.Fatal(err)
+	}
+	change, err := st.SetPacks(ctx, sh.ID, pid, units.Packs{"bori": 30})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.RecordAction(ctx, sh.ID, "stock", "Pack: 1 bori = 30 kilo Cheeni", "pack_changes", change, nil); err != nil {
+		t.Fatal(err)
+	}
+	if a, err := st.UndoLast(ctx, sh.ID, time.Minute, nil); err != nil || a.RefTable != "pack_changes" {
+		t.Fatalf("undo: %+v %v", a, err)
+	}
+	ps, _ := st.Products(ctx, sh.ID)
+	if ps[0].Packs["bori"] != 50 {
+		t.Fatalf("packs after undo %v, want the 50 kilo bori back", ps[0].Packs)
+	}
+	if _, err := st.UndoLast(ctx, sh.ID, time.Minute, nil); !errors.Is(err, ErrNothingToUndo) {
+		t.Fatalf("a second undo: %v, want nothing left", err)
+	}
 }
