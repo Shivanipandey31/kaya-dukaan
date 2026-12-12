@@ -58,7 +58,7 @@ func numbers(l line, groups ...[]string) rich {
 	for i, g := range groups {
 		var s, v line
 		for j, masked := range g {
-			last := strings.Join(strings.Split(masked[len(masked)-2:], ""), " ")
+			last := strings.Join(strings.Split(masked[max(0, len(masked)-2):], ""), " ")
 			n := line{masked, masked, masked}
 			sp := line{"aakhir mein " + last + " wala number", "आख़िर में " + last + " वाला नंबर", "the number ending in " + last}
 			if j > 0 {
@@ -292,7 +292,7 @@ func (a *Agent) Join(ctx context.Context, phone, text string, known bool) (r *Re
 // so a failure here is only logged.
 func (a *Agent) helperJoined(ctx context.Context, shop *store.Shop, m *store.Member, lang string) {
 	masked := store.MaskPhone(m.Phone)
-	if err := a.Store.RecordAction(ctx, shop.ID, "helper", "Helper juda: "+masked, "shop_members", m.ID, &m.ID); err != nil {
+	if err := a.Store.RecordAction(ctx, shop.ID, "helper", "Helper juda: "+masked, "shop_members", m.ID, m.AddedBy); err != nil {
 		a.Log.Warn("helper joined", "shop", shop.ID, "err", err)
 	}
 	owner, err := a.Store.Owner(ctx, shop.ID)

@@ -262,7 +262,9 @@ func TestAHelpersEntryLandsInTheOwnersKhata(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.expect(ownerA, "status batao", "(98xxxx12)")
+	if got := h.expect(ownerA, "status batao", "₹200 udhaar · Ramesh (98xxxx12)", "Helper juda: 98xxxx12"); strings.Contains(got, "juda: 98xxxx12 (") {
+		t.Fatalf("the join is credited to the helper, not the owner who made the code: %q", got)
+	}
 	if len(acts) == 0 || acts[0].WrittenBy == nil || acts[0].WrittenBy.MemberID != helper.ID {
 		t.Fatalf("shop A's last action: %+v", acts)
 	}
