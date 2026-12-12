@@ -119,6 +119,7 @@ test("the owner adds an email from the menu and signs in with it elsewhere", { s
   await page.click("#emailItem");
   await page.waitForSelector("#addEmail", { timeout: WAIT });
   assert.equal(await page.$eval("#emailPop h2", (e) => e.textContent), "ईमेल बदलें");
+  assert.equal(await page.$eval("#emailPop .sub b", (e) => e.textContent), added);
   assert.match(await page.$eval("#emailPop form button", (e) => e.textContent), /कोड भेजिए/);
   await page.click("#emailPop [data-close]");
   await page.click('#langs [data-lang="en-IN"]');
