@@ -178,9 +178,18 @@ func (s *Store) ShopByPhone(ctx context.Context, phone string) (*Shop, error) {
 	return s.scanShop(s.system().row(ctx, `SELECT `+shopCols+` FROM shops WHERE phone = $1`, phone))
 }
 
+// CreateShop makes a shop with phone as its owner. shops.phone keeps a copy of the owner's number.
 func (s *Store) CreateShop(ctx context.Context, phone string) (*Shop, error) {
-	return s.scanShop(s.system().row(ctx,
-		`INSERT INTO shops (phone) VALUES ($1) RETURNING `+shopCols, phone))
+	var sh *Shop
+	err := s.inSystem(ctx, func(tx pgx.Tx) error {
+		var err error
+		if sh, err = s.scanShop(tx.QueryRow(ctx, `INSERT INTO shops (phone) VALUES ($1) RETURNING `+shopCols, phone)); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO shop_members (shop_id, phone, role) VALUES ($1, $2, 'owner')`, sh.ID, phone)
+		return err
+	})
+	return sh, err
 }
 
 // StartTrial starts a shop's trial when it finishes onboarding, so a number that messaged once
