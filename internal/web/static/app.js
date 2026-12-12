@@ -310,7 +310,7 @@ function renderCustomers(list, today) {
       const open = S.openCustomer === c.id;
       return `<li>
         <button class="cust ${S.flashCustomer === c.id ? "flash" : ""}" data-cust="${c.id}" aria-expanded="${open}">
-          <span><span class="name">${esc(c.name)}</span> ${c.overdue ? `<span class="chip warn">${esc(t("overdue"))}</span>` : ""}<br><span class="alias">${esc(alias)}</span></span>
+          <span><span class="name">${esc(c.name)}</span> ${c.overdue ? `<span class="chip warn">${esc(t("overdue"))}</span>` : ""}${c.reminders_off ? ` <span class="chip grey">reminders off</span>` : ""}<br><span class="alias">${esc(alias)}</span></span>
           <span><div class="bal ${c.balance <= 0 ? "zero" : ""}">${c.balance > 0 ? rs(c.balance) : c.balance < 0 ? rs(-c.balance) + " " + t("advance") : t("clear")}</div>
           <div class="when">${c.last_entry ? ago(c.last_entry) : ""}</div></span>
         </button>
@@ -366,7 +366,7 @@ function renderStock(products, orders) {
 function renderReminders(list) {
   $("#remindersWrap").hidden = !list.length;
   $("#reminders").innerHTML = list
-    .map((r) => `<li><span>${esc(r.customer_name)} · ${rs(r.amount)}<br><span class="sm">${ago(r.created_at)}</span></span><span class="chip ${r.status === "sent" ? "ok" : r.status === "expired" ? "grey" : "warn"}">${r.status === "sent" ? "sent on WhatsApp" : r.status === "expired" ? "expired" : "ready to send"}</span></li>`)
+    .map((r) => `<li><span>${esc(r.customer_name)} · ${rs(r.amount)}<br><span class="sm">${ago(r.created_at)}</span></span><span class="chip ${r.status === "sent" ? "ok" : r.status === "expired" || r.status === "opted_out" ? "grey" : "warn"}">${r.status === "sent" ? "sent on WhatsApp" : r.status === "expired" ? "expired" : r.status === "opted_out" ? "reminders off" : "ready to send"}</span></li>`)
     .join("");
 }
 
@@ -433,6 +433,14 @@ function messageHTML(m, isNew) {
       <div class="meta">${via}${m.audio_id ? `<button class="iconbtn" data-audio="${m.audio_id}" title="Play what was said">${ICON.play}</button>` : ""}<span>${clock(m.created_at)}</span></div>
     </div>`;
   }
+  if (m.role === "contact") {
+    const c = meta.contact || {};
+    const note = meta.reminders ? ` · reminders ${meta.reminders}` : "";
+    return `<div class="msg kaya contact ${isNew ? "" : "still"}">
+      <div class="bubble">${esc(m.text)}</div>
+      <div class="meta">${via}${m.audio_id ? `<button class="iconbtn" data-audio="${m.audio_id}" title="Play what was said">${ICON.play}</button>` : ""}<span><span class="who">${esc(c.name || "")}</span> (${esc(c.kind || "")})${esc(note)} · ${clock(m.created_at)}</span></div>
+    </div>`;
+  }
   const card = meta.card ? cardHTML(meta.card) : "";
   const opts = isLatest(m) && meta.options && meta.options.length ? `<div class="opts">${meta.options.map((o) => `<button class="opt" data-say="${esc(o)}">${esc(o)}</button>`).join("")}</div>` : "";
   return `<div class="msg kaya ${isNew ? "" : "still"}">
@@ -444,7 +452,7 @@ function messageHTML(m, isNew) {
 }
 
 function isLatest(m) {
-  const msgs = S.data.messages;
+  const msgs = S.data.messages.filter((x) => x.role !== "contact");
   return msgs.length && msgs[msgs.length - 1].id === m.id;
 }
 

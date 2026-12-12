@@ -26,7 +26,9 @@ type Store struct {
 
 func New(pool *pgxpool.Pool) *Store { return &Store{pool: pool, Periods: billing.Defaults()} }
 
-// ErrNotFound means the row does not exist in this shop.
+// ErrNotFound means the row the caller named by id does not exist in this shop. A lookup that may
+// find nothing (Shop, DemoShop, Member, Owner, MemberByPhone, AdminShop, GetPending, LastTurn)
+// returns nil and no error instead, so callers check for nil.
 var ErrNotFound = errors.New("not found in this shop")
 
 func found(err error) error {
@@ -57,15 +59,17 @@ type Shop struct {
 }
 
 type Customer struct {
-	ID          int64      `json:"id"`
-	Name        string     `json:"name"`
-	Aliases     []string   `json:"aliases"`
-	Phone       string     `json:"phone,omitempty"`
-	Balance     int64      `json:"balance"`
-	LastPayment *time.Time `json:"last_payment,omitempty"`
-	LastEntry   *time.Time `json:"last_entry,omitempty"`
-	FirstEntry  *time.Time `json:"first_entry,omitempty"`
-	Overdue     bool       `json:"overdue"`
+	ID           int64      `json:"id"`
+	Name         string     `json:"name"`
+	Aliases      []string   `json:"aliases"`
+	Phone        string     `json:"phone,omitempty"`
+	Balance      int64      `json:"balance"`
+	LastPayment  *time.Time `json:"last_payment,omitempty"`
+	LastEntry    *time.Time `json:"last_entry,omitempty"`
+	FirstEntry   *time.Time `json:"first_entry,omitempty"`
+	Overdue      bool       `json:"overdue"`
+	RemindersOff bool       `json:"reminders_off"`
+	Replied      bool       `json:"replied"`
 }
 
 type Entry struct {
@@ -100,6 +104,20 @@ type Product struct {
 	DistributorID   *int64   `json:"distributor_id,omitempty"`
 	DistributorName string   `json:"distributor_name"`
 }
+
+// The statuses an order or a reminder is stored with. The database refuses any other.
+// OrderCancelled is only shown, for an undone order.
+const (
+	OrderConfirmed = "confirmed"
+	OrderSent      = "sent"
+	OrderCancelled = "cancelled"
+
+	ReminderApproved = "approved"
+	ReminderSent     = "sent"
+	ReminderNoPhone  = "no_phone"
+	ReminderExpired  = "expired"
+	ReminderOptedOut = "opted_out"
+)
 
 type Order struct {
 	ID              int64     `json:"id"`
@@ -245,9 +263,11 @@ func (s *Store) StartTrial(ctx context.Context, shopID int64) error {
 
 // StartTrials gives onboarded shops that have no paid_until yet (those from before billing) a fresh trial.
 // It is always the default trial, so a first start with short demo periods cannot cut it short.
+// A shop with an unknown plan is skipped, since its row breaks a check and would stop every start.
 func (s *Store) StartTrials(ctx context.Context) (int64, error) {
-	tag, err := s.system().exec(ctx, `UPDATE shops SET paid_until = now() + make_interval(secs => $1) WHERE paid_until IS NULL AND onboarded AND NOT is_demo`,
-		billing.DefaultTrial.Seconds())
+	tag, err := s.system().exec(ctx, `UPDATE shops SET paid_until = now() + make_interval(secs => $1)
+WHERE paid_until IS NULL AND onboarded AND NOT is_demo AND plan IN ($2, $3)`,
+		billing.DefaultTrial.Seconds(), billing.PlanTrial, billing.PlanPaid)
 	return tag.RowsAffected(), err
 }
 
@@ -287,7 +307,8 @@ SELECT c.id, c.name, c.aliases, COALESCE(c.phone, ''),
        COALESCE(SUM(CASE WHEN e.kind = 'credit' THEN e.amount ELSE -e.amount END) FILTER (WHERE e.undone_at IS NULL), 0)::BIGINT,
        MAX(e.created_at) FILTER (WHERE e.kind = 'payment' AND e.undone_at IS NULL),
        MAX(e.created_at) FILTER (WHERE e.undone_at IS NULL),
-       MIN(e.created_at) FILTER (WHERE e.kind = 'credit' AND e.undone_at IS NULL)
+       MIN(e.created_at) FILTER (WHERE e.kind = 'credit' AND e.undone_at IS NULL),
+       c.reminders_off_at IS NOT NULL, c.replied_at IS NOT NULL
 FROM customers c
 LEFT JOIN entries e ON e.customer_id = c.id AND e.shop_id = c.shop_id
 WHERE c.shop_id = $1 %s
@@ -296,7 +317,7 @@ ORDER BY 5 DESC, c.name`
 
 func scanCustomer(r pgx.CollectableRow) (Customer, error) {
 	var c Customer
-	err := r.Scan(&c.ID, &c.Name, &c.Aliases, &c.Phone, &c.Balance, &c.LastPayment, &c.LastEntry, &c.FirstEntry)
+	err := r.Scan(&c.ID, &c.Name, &c.Aliases, &c.Phone, &c.Balance, &c.LastPayment, &c.LastEntry, &c.FirstEntry, &c.RemindersOff, &c.Replied)
 	cutoff := time.Now().Add(-OverdueAfter)
 	c.Overdue = c.Balance > 0 && c.FirstEntry != nil && c.FirstEntry.Before(cutoff) && (c.LastPayment == nil || c.LastPayment.Before(cutoff))
 	return c, err
@@ -399,7 +420,8 @@ RETURNING id`, shopID, distributorID, productID, qty, unit, message).Scan(&id)
 }
 
 func (s *Store) SetOrderStatus(ctx context.Context, shopID, id int64, status string) error {
-	return changed(s.shop(shopID).exec(ctx, `UPDATE orders SET status = $3 WHERE id = $2 AND shop_id = $1`, shopID, id, status))
+	return changed(s.shop(shopID).exec(ctx, `UPDATE orders SET status = $3, sent_at = CASE WHEN $3 = 'sent' THEN now() ELSE sent_at END
+WHERE id = $2 AND shop_id = $1`, shopID, id, status))
 }
 
 func (s *Store) Orders(ctx context.Context, shopID int64, limit int) ([]Order, error) {
@@ -433,7 +455,10 @@ SELECT o.id, o.status, d.name, COALESCE(d.phone, ''), COALESCE(p.name, ''), o.qt
 FROM orders o JOIN distributors d ON d.id = o.distributor_id AND d.shop_id = o.shop_id
 LEFT JOIN products p ON p.id = o.product_id AND p.shop_id = o.shop_id
 WHERE o.id = $2 AND o.shop_id = $1`, shopID, id).Scan(&o.ID, &o.Status, &o.Distributor, &o.Phone, &o.Product, &o.Qty, &o.Unit)
-	return &o, found(err)
+	if err != nil {
+		return nil, found(err)
+	}
+	return &o, nil
 }
 
 // QueuedReminder is an approved reminder waiting for WhatsApp.
@@ -444,11 +469,12 @@ type QueuedReminder struct {
 	Message string
 }
 
-// QueuedReminders lists reminders waiting to go out, leaving out the shops in skip.
+// QueuedReminders lists reminders waiting to go out, leaving out the shops in skip and customers
+// who turned reminders off.
 func (s *Store) QueuedReminders(ctx context.Context, limit int, skip []int64) ([]QueuedReminder, error) {
 	return query(ctx, s.system(), `
 SELECT r.id, r.shop_id, c.phone, r.message FROM reminders r JOIN customers c ON c.id = r.customer_id AND c.shop_id = r.shop_id
-WHERE r.status = 'approved' AND COALESCE(c.phone, '') <> '' AND r.shop_id <> ALL(COALESCE($2::bigint[], '{}')) ORDER BY r.id LIMIT $1`, []any{limit, skip}, func(r pgx.CollectableRow) (QueuedReminder, error) {
+WHERE r.status = 'approved' AND COALESCE(c.phone, '') <> '' AND c.reminders_off_at IS NULL AND r.shop_id <> ALL(COALESCE($2::bigint[], '{}')) ORDER BY r.id LIMIT $1`, []any{limit, skip}, func(r pgx.CollectableRow) (QueuedReminder, error) {
 		var q QueuedReminder
 		err := r.Scan(&q.ID, &q.ShopID, &q.Phone, &q.Message)
 		return q, err
@@ -456,14 +482,15 @@ WHERE r.status = 'approved' AND COALESCE(c.phone, '') <> '' AND r.shop_id <> ALL
 }
 
 func (s *Store) SetReminderStatus(ctx context.Context, shopID, id int64, status string) error {
-	return changed(s.shop(shopID).exec(ctx, `UPDATE reminders SET status = $3 WHERE id = $2 AND shop_id = $1`, shopID, id, status))
+	return changed(s.shop(shopID).exec(ctx, `UPDATE reminders SET status = $3, sent_at = CASE WHEN $3 = 'sent' THEN now() ELSE sent_at END
+WHERE id = $2 AND shop_id = $1`, shopID, id, status))
 }
 
 func (s *Store) CreateReminder(ctx context.Context, shopID, customerID, amount int64, message, status string) (int64, error) {
 	var id int64
 	err := s.shop(shopID).row(ctx, `
-INSERT INTO reminders (shop_id, customer_id, amount, message, status)
-SELECT $1, c.id, $3::bigint, $4, $5 FROM customers c WHERE c.id = $2 AND c.shop_id = $1
+INSERT INTO reminders (shop_id, customer_id, amount, message, status, sent_at)
+SELECT $1, c.id, $3::bigint, $4, $5, CASE WHEN $5 = 'sent' THEN now() END FROM customers c WHERE c.id = $2 AND c.shop_id = $1
 RETURNING id`, shopID, customerID, amount, message, status).Scan(&id)
 	return id, found(err)
 }
@@ -619,11 +646,17 @@ FROM entries WHERE shop_id = $1 AND undone_at IS NULL AND created_at >= $2`, sho
 	return &d, nil
 }
 
+// A question is forgotten PendingFor after it was asked, except setup, which waits until it is done.
+const (
+	PendingOnboard = "onboard"
+	PendingFor     = 15 * time.Minute
+)
+
 func (s *Store) GetPending(ctx context.Context, shopID int64) (*Pending, error) {
 	var p Pending
 	err := s.shop(shopID).row(ctx, `
 SELECT kind, payload, member_id FROM pending
-WHERE shop_id = $1 AND (kind = 'onboard' OR created_at > now() - interval '15 minutes')`, shopID).
+WHERE shop_id = $1 AND (kind = $2 OR created_at > now() - make_interval(secs => $3))`, shopID, PendingOnboard, PendingFor.Seconds()).
 		Scan(&p.Kind, &p.Payload, &p.MemberID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil

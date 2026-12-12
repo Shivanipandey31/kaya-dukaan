@@ -182,6 +182,68 @@ CREATE TABLE IF NOT EXISTS admin_audit (
     actor       TEXT NOT NULL DEFAULT ''
 );
 
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS reminders_off_at TIMESTAMPTZ;
+CREATE INDEX IF NOT EXISTS customers_phone_key ON customers ((ltrim(regexp_replace(phone, '[^0-9]', '', 'g'), '0')));
+CREATE INDEX IF NOT EXISTS distributors_phone_key ON distributors ((ltrim(regexp_replace(phone, '[^0-9]', '', 'g'), '0')));
+
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'messages'::regclass AND conname = 'messages_role_check'
+            AND pg_get_constraintdef(oid) NOT LIKE '%contact%') THEN
+        ALTER TABLE messages DROP CONSTRAINT messages_role_check;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'messages'::regclass AND conname = 'messages_role_check') THEN
+        ALTER TABLE messages ADD CONSTRAINT messages_role_check CHECK (role IN ('owner', 'kaya', 'contact'));
+    END IF;
+END $$;
+
+CREATE TABLE IF NOT EXISTS contact_state (
+    phone       TEXT NOT NULL,
+    key         TEXT NOT NULL,
+    value       JSONB NOT NULL DEFAULT '{}',
+    expires_at  TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (phone, key)
+);
+CREATE INDEX IF NOT EXISTS contact_state_phone_expires ON contact_state (phone, expires_at);
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS replied_at TIMESTAMPTZ;
+
+ALTER TABLE reminders ADD COLUMN IF NOT EXISTS sent_at TIMESTAMPTZ;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS sent_at TIMESTAMPTZ;
+CREATE INDEX IF NOT EXISTS contact_state_expires ON contact_state (expires_at);
+
+-- A check is added NOT VALID so old rows never stop a start, then validated once they all pass.
+-- To change one, give it a new name and drop the old one.
+DO $$
+DECLARE
+    c record;
+BEGIN
+    FOR c IN SELECT * FROM (VALUES
+        ('orders', 'orders_status_check', $q$status IN ('confirmed', 'sent')$q$),
+        ('reminders', 'reminders_status_check', $q$status IN ('approved', 'sent', 'no_phone', 'expired', 'opted_out')$q$),
+        ('actions', 'actions_ref_table_check', $q$ref_table IN ('', 'customers', 'entries', 'orders', 'reminders', 'stock_moves', 'shop_members')$q$),
+        ('shops', 'shops_plan_check', $q$plan IN ('trial', 'paid')$q$),
+        ('shops', 'shops_paid_has_end', $q$plan <> 'paid' OR paid_until IS NOT NULL$q$)
+    ) v(tbl, name, def) LOOP
+        IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = c.tbl::regclass AND conname = c.name) THEN
+            EXECUTE format('ALTER TABLE %I ADD CONSTRAINT %I CHECK (%s) NOT VALID', c.tbl, c.name, c.def);
+        END IF;
+        IF EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = c.tbl::regclass AND conname = c.name AND NOT convalidated) THEN
+            BEGIN
+                EXECUTE format('ALTER TABLE %I VALIDATE CONSTRAINT %I', c.tbl, c.name);
+            EXCEPTION WHEN check_violation THEN
+                RAISE WARNING '% has old rows that break %: new rows are checked, and those rows cannot be changed until they are fixed', c.tbl, c.name;
+            END;
+        END IF;
+    END LOOP;
+END $$;
+
+DO $$
+BEGIN
+    CREATE UNIQUE INDEX IF NOT EXISTS shops_one_demo ON shops (is_demo) WHERE is_demo;
+EXCEPTION WHEN unique_violation THEN
+    RAISE WARNING 'there is more than one demo shop, so another one is not refused yet';
+END $$;
+
 DO $$
 BEGIN
     IF EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'shops'::regclass AND conname = 'shops_phone_key') THEN
