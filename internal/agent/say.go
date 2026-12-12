@@ -135,7 +135,7 @@ var (
 		line{"① Aapki dukaan ka naam kya hai?", "① आपकी दुकान का नाम क्या है?", "① What's your shop called?"},
 		line{"Aapki dukaan ka naam kya hai?", "आपकी दुकान का नाम क्या है?", "What's your shop called?"},
 	}
-	rHoldCredit = plain(line{"Pehle dukaan ka naam bata dijiye, phir %s ka %s likh dungi.", "पहले दुकान का नाम बता दीजिए, फिर %s का %s रुपये लिख दूँगी।", "First tell me your shop's name, then I'll write %s's %s."})
+	rHoldCredit = plain(line{"Pehle dukaan ka naam bata dijiye, phir %s ka %s likh dungi.", "पहले दुकान का नाम बता दीजिए, फिर %s के %s रुपये लिख दूँगी।", "First tell me your shop's name, then I'll write %s's %s."})
 	rHoldPaid   = plain(line{"Pehle dukaan ka naam bata dijiye, phir %s ke %s jama kar lungi.", "पहले दुकान का नाम बता दीजिए, फिर %s के %s रुपये जमा कर लूँगी।", "First tell me your shop's name, then I'll record %[2]s paid by %[1]s."})
 	rNiceName   = rich{
 		line{"%s ✨ bahut pyaara naam hai!", "%s ✨ बहुत प्यारा नाम है!", "%s ✨ what a lovely name!"},

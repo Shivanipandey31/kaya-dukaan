@@ -130,7 +130,7 @@ func TestOtherQuestionsDoNotBlockTheFirstEntry(t *testing.T) {
 
 func TestEntryBeforeSetupIsWrittenAfterIt(t *testing.T) {
 	r := newShopRig(t)
-	rep := r.expect("Ramesh ne 200 ka udhaar liya", "पहले दुकान का नाम बता दीजिए, फिर Ramesh का ₹200 लिख दूँगी।\n① आपकी दुकान का नाम क्या है?")
+	rep := r.expect("Ramesh ne 200 ka udhaar liya", "पहले दुकान का नाम बता दीजिए, फिर Ramesh के ₹200 लिख दूँगी।\n① आपकी दुकान का नाम क्या है?")
 	if !strings.HasPrefix(rep.Text, "नमस्ते 🙏") {
 		t.Fatalf("a first message that is an entry still needs Kaya's hello: %q", rep.Text)
 	}
