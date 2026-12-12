@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dhananjay6561/kaya-dukaan/internal/nlu"
 	"github.com/dhananjay6561/kaya-dukaan/internal/store"
@@ -257,4 +258,43 @@ func TestListingsIgnoreRowsLinkedAcrossShops(t *testing.T) {
 			t.Fatalf("demo shop product shows another shop's distributor %q", p.DistributorName)
 		}
 	}
+}
+
+func TestUndoPointingOutsideTheShopChangesNothing(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	b, _ := r.shopWithRamesh("919800000012", 300)
+	r.expect("Ramesh bhaiya ne 100 udhaar liya", "₹980")
+	r.expect("2 bori cheeni bik gayi", "स्टॉक खत्म हो गया")
+	r.expect("nahi", "कैंसल")
+	r.expect("aata ka order bhej do", "ऑर्डर भेजूँ")
+	r.expect("haan, bhej do", "ऑर्डर पक्का")
+	acts, _ := r.st.Actions(ctx, r.shop, 10)
+	for _, a := range acts {
+		if err := r.st.RecordAction(ctx, b.shop, a.Kind, a.Summary, a.RefTable, a.RefID); err != nil {
+			t.Fatal(err)
+		}
+		_, err := r.st.UndoLast(ctx, b.shop, time.Minute)
+		notFound(t, "undo of "+a.RefTable, err)
+		if mine, _ := r.st.Actions(ctx, b.shop, 1); mine[0].UndoneAt != nil {
+			t.Fatalf("shop b's %s action was marked undone though nothing changed", a.RefTable)
+		}
+	}
+	b.expect("galat hai, hata do", "पक्का समझ नहीं आया")
+
+	if after, _ := r.st.Actions(ctx, r.shop, 10); len(after) != len(acts) {
+		t.Fatalf("demo shop has %d actions, want %d", len(after), len(acts))
+	} else {
+		for _, a := range after {
+			if a.UndoneAt != nil {
+				t.Fatalf("demo shop's %s was undone from shop b", a.RefTable)
+			}
+		}
+	}
+	r.expect("Ramesh bhaiya ka kitna baaki hai?", "₹980")
+	r.expect("cheeni kitni bachi hai", "Cheeni का स्टॉक खत्म हो गया है")
+	if o := r.orders(); o[0].Status == "cancelled" {
+		t.Fatal("demo shop's order was cancelled from shop b")
+	}
+	r.expect("galat hai, hata do", "हटा दिया")
 }
