@@ -129,11 +129,48 @@ func TestAShopCannotSaveATokenForAnotherShopsSession(t *testing.T) {
 	}
 }
 
-func TestAPhoneHearsEachShopItIsSignedInTo(t *testing.T) {
+func TestAPhoneSignedInByANewNumberStopsHearingTheOldShop(t *testing.T) {
 	st := New(dbtest.New(t))
 	ctx := context.Background()
 	shop, owner := newShop(t, st, "919812345601")
 	other, otherOwner := newShop(t, st, "919812345602")
+	old := session(t, st, shop.ID, owner.ID, "h1")
+	now := session(t, st, other.ID, otherOwner.ID, "h2")
+	if err := st.SavePushToken(ctx, shop.ID, old, "one-phone", "android"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SavePushToken(ctx, other.ID, now, "one-phone", "android"); err != nil {
+		t.Fatal(err)
+	}
+	if got := pushTokens(t, st, shop.ID, false); len(got) != 0 {
+		t.Fatalf("the old shop still reaches the phone, though it was never logged out: %v", got)
+	}
+	if got := pushTokens(t, st, other.ID, false); !slices.Equal(got, []string{"one-phone"}) {
+		t.Fatalf("the new shop: %v", got)
+	}
+
+	again := session(t, st, other.ID, otherOwner.ID, "h3")
+	if err := st.SavePushToken(ctx, other.ID, again, "one-phone", "android"); err != nil {
+		t.Fatal(err)
+	}
+	if list, err := st.PushTokens(ctx, other.ID, true); err != nil || len(list) != 1 {
+		t.Fatalf("a phone signed in again to the same shop is told twice: %v %v", list, err)
+	}
+}
+
+func TestAPhoneHearsEachShopItsNumberRuns(t *testing.T) {
+	pool := dbtest.New(t)
+	st := New(pool)
+	ctx := context.Background()
+	shop, owner := newShop(t, st, "919812345601")
+	other, otherOwner := newShop(t, st, "919812345602")
+	// One number owning several shops, as it will once a number can run more than one.
+	if _, err := pool.Exec(ctx, `DROP INDEX shop_members_phone`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.system().exec(ctx, `UPDATE shop_members SET phone = $2 WHERE id = $1`, otherOwner.ID, owner.Phone); err != nil {
+		t.Fatal(err)
+	}
 	first := session(t, st, shop.ID, owner.ID, "h1")
 	second := session(t, st, other.ID, otherOwner.ID, "h2")
 	if err := st.SavePushToken(ctx, shop.ID, first, "one-phone", "android"); err != nil {
@@ -144,19 +181,10 @@ func TestAPhoneHearsEachShopItIsSignedInTo(t *testing.T) {
 	}
 	for _, id := range []int64{shop.ID, other.ID} {
 		if got := pushTokens(t, st, id, true); !slices.Equal(got, []string{"one-phone"}) {
-			t.Fatalf("shop %d reaches %v, want the phone signed in to it", id, got)
+			t.Fatalf("shop %d reaches %v, want the phone of the number that runs it", id, got)
 		}
 	}
-
-	again := session(t, st, shop.ID, owner.ID, "h3")
-	if err := st.SavePushToken(ctx, shop.ID, again, "one-phone", "android"); err != nil {
-		t.Fatal(err)
-	}
-	list, err := st.PushTokens(ctx, shop.ID, true)
-	if err != nil || len(list) != 1 {
-		t.Fatalf("a phone signed in again to the same shop is told twice: %v %v", list, err)
-	}
-	if err := st.EndSession(ctx, shop.ID, owner.ID, again); err != nil {
+	if err := st.EndSession(ctx, shop.ID, owner.ID, first); err != nil {
 		t.Fatal(err)
 	}
 	if got := pushTokens(t, st, shop.ID, true); len(got) != 0 {
