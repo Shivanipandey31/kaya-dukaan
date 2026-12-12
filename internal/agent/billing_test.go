@@ -137,6 +137,15 @@ func TestASuspendedShopOnlyGetsTheOffLine(t *testing.T) {
 	r.expect("haan", "Kamla didi के खाते में ₹300")
 }
 
+func TestASuspendedShopIsStillRateLimited(t *testing.T) {
+	r := newShopRig(t)
+	r.must(r.st.MakeSuspended(context.Background(), r.shop))
+	r.a.RateLimit = 2
+	r.expectExactly("haan", suspendedText)
+	r.expectExactly("haan", suspendedText)
+	r.expect("haan", "थोड़ा रुककर बोलिए")
+}
+
 func TestAdminPauseSuspendsAPaidShop(t *testing.T) {
 	r := newShopRig(t)
 	ctx := context.Background()
