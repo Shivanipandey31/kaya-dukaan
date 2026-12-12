@@ -229,7 +229,7 @@ func TestAnEnglishShopSignsInInEnglish(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.expect(ownerA, "KAYA "+st.Code, "you're signed in")
+	h.expect(ownerA, "KAYA "+st.Code, "signed in on the app or the website")
 }
 
 func TestAHelperSignsInAsAHelper(t *testing.T) {

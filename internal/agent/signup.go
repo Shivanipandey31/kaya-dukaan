@@ -310,7 +310,7 @@ func (a *Agent) VerifySignup(ctx context.Context, phone, text string, shop *stor
 		if !ok && shopID == 0 {
 			a.codeTried(phone, shopID, now)
 		}
-		return say(lSignupStale, lang).with("signup", nil), true, nil
+		return sayRich(rSignupStale, lang).with("signup", nil), true, nil
 	}
 	if !a.codeTriesLeft(phone, shopID, now) {
 		return say(lCodeWait, lang).with("signup", nil), true, nil
@@ -355,7 +355,7 @@ func (a *Agent) VerifySignup(ctx context.Context, phone, text string, shop *stor
 	s.mu.Unlock()
 
 	if !isNew {
-		r = say(lSignedIn, lang).with("signed_in", nil)
+		r = sayRich(rSignedIn, lang).with("signed_in", nil)
 		a.finish(ctx, r)
 		return r, true, nil
 	}
@@ -408,9 +408,9 @@ func (a *Agent) Stranger(phone, text string, now time.Time) *Reply {
 	if nlu.DetectLang(text) == "en" {
 		lang = "en"
 	}
-	l := lNotSignedUp
+	r := rNotSignedUp
 	if a.SignupURL != "" {
-		l = l.join(lSignupAt.f(a.SignupURL))
+		r = r.then(rSignupAt.shows(a.SignupURL))
 	}
-	return say(l, lang).with("not_signed_up", nil)
+	return sayRich(r, lang).with("not_signed_up", nil)
 }
