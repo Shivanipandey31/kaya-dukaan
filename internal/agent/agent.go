@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"math"
 	"regexp"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -385,7 +386,7 @@ func (a *Agent) respond(ctx context.Context, shop *store.Shop, in Input) (*Reply
 		pc.Onboarding = setup.question(shop)
 	}
 	for _, p := range data.products {
-		pc.Products = append(pc.Products, nlu.Candidate{ID: p.ID, Name: p.Name, Aliases: p.Aliases})
+		pc.Products = append(pc.Products, nlu.Candidate{ID: p.ID, Name: p.Name, Aliases: p.Aliases, Detail: productDetail(p)})
 	}
 	for _, d := range data.distributors {
 		pc.Distributors = append(pc.Distributors, d.Name)
@@ -979,6 +980,20 @@ func stockCard(p *store.Product, now, delta float64) map[string]any {
 		data["delta"], data["delta_text"] = delta, amt(math.Abs(delta), p.Unit, nil).hi
 	}
 	return data
+}
+
+// productDetail tells the model how a product is counted: "kilo; 1 bori = 50 kilo".
+func productDetail(p store.Product) string {
+	parts := []string{p.Unit}
+	keys := make([]string, 0, len(p.Packs))
+	for k := range p.Packs {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		parts = append(parts, fmt.Sprintf("1 %s = %s %s", k, units.Num(p.Packs[k]), p.Unit))
+	}
+	return strings.Join(parts, "; ")
 }
 
 // amt is a quantity said in each language of a reply line, with the product's packs if given.
