@@ -10,6 +10,7 @@ import com.kayadukaan.app.data.api.apiCall
 import com.kayadukaan.app.data.api.apiCallNoContent
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 
 /**
  * The logged-in session: made from a verified sign-up, and the account calls that need it
@@ -40,7 +41,8 @@ class HttpSessionRepository(
     private val device: String,
     private val now: () -> Long = System::currentTimeMillis,
 ) : SessionRepository {
-    override val session = store.session
+    /** A session made up by a mock build is not one the server knows, so it means signed out here. */
+    override val session: Flow<Session?> = store.session.map { s -> s?.takeUnless { it.mock } }
     override val mocked = false
 
     /** Only the first verified answer carries the session; one without it cannot sign in. */
