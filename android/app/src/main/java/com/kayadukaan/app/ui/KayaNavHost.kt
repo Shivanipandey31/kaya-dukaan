@@ -1,0 +1,126 @@
+package com.kayadukaan.app.ui
+
+import android.widget.Toast
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
+import com.kayadukaan.app.AppContainer
+import com.kayadukaan.app.R
+import com.kayadukaan.app.ui.home.HomeScreen
+import com.kayadukaan.app.ui.home.HomeViewModel
+import com.kayadukaan.app.ui.language.LanguageScreen
+import com.kayadukaan.app.ui.login.LoginScreen
+import com.kayadukaan.app.ui.login.LoginViewModel
+import com.kayadukaan.app.ui.settings.SettingsScreen
+import com.kayadukaan.app.ui.settings.SettingsViewModel
+import com.kayadukaan.app.ui.splash.SplashIntro
+import com.kayadukaan.app.util.Lang
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+
+private object Routes {
+    const val SPLASH = "splash"
+    const val LANGUAGE = "language"
+    const val LOGIN = "login"
+    const val HOME = "home"
+    const val SETTINGS = "settings"
+}
+
+private fun NavHostController.startOver(route: String) = navigate(route) {
+    popUpTo(0) { inclusive = true }
+    launchSingleTop = true
+}
+
+@Composable
+fun KayaNavHost(container: AppContainer) {
+    val nav = rememberNavController()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(container) {
+        container.loggedOut.collect {
+            container.sessions.forget()
+            Toast.makeText(context, R.string.error_logged_out, Toast.LENGTH_LONG).show()
+            nav.startOver(Routes.LOGIN)
+        }
+    }
+
+    NavHost(
+        navController = nav,
+        startDestination = Routes.SPLASH,
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+        enterTransition = { fadeIn(tween(300)) },
+        exitTransition = { fadeOut(tween(300)) },
+    ) {
+        composable(Routes.SPLASH) {
+            var next by remember { mutableStateOf<String?>(null) }
+            var short by remember { mutableStateOf<Boolean?>(null) }
+            var played by remember { mutableStateOf(false) }
+            LaunchedEffect(Unit) {
+                short = container.settings.introPlayed.first()
+                container.ready()
+                next = when {
+                    !container.settings.languageChosen.first() -> Routes.LANGUAGE
+                    container.sessions.session.first() != null -> Routes.HOME
+                    else -> Routes.LOGIN
+                }
+            }
+            LaunchedEffect(next, played) {
+                val to = next
+                if (to != null && played) {
+                    container.settings.setIntroPlayed()
+                    nav.startOver(to)
+                }
+            }
+            short?.let { s -> SplashIntro(short = s, onDone = { played = true }) }
+        }
+        composable(Routes.LANGUAGE) {
+            LanguageScreen(onChosen = { lang ->
+                scope.launch {
+                    container.settings.setLanguageChosen()
+                    nav.startOver(Routes.LOGIN)
+                    Lang.apply(lang)
+                }
+            })
+        }
+        composable(Routes.LOGIN) {
+            val vm: LoginViewModel = viewModel(factory = viewModelFactory {
+                initializer { LoginViewModel(container.auth, container.sessions) }
+            })
+            LoginScreen(vm, onSignedIn = { nav.startOver(Routes.HOME) })
+        }
+        composable(Routes.HOME) {
+            val vm: HomeViewModel = viewModel(factory = viewModelFactory {
+                initializer { HomeViewModel(container.shop, container.sessions, container.events) }
+            })
+            HomeScreen(vm, onSettings = { nav.navigate(Routes.SETTINGS) { launchSingleTop = true } })
+        }
+        composable(Routes.SETTINGS) {
+            val vm: SettingsViewModel = viewModel(factory = viewModelFactory {
+                initializer { SettingsViewModel(container.sessions, container.settings, container.shop) }
+            })
+            SettingsScreen(vm, onBack = { nav.popBackStack() }, onLoggedOut = { nav.startOver(Routes.LOGIN) })
+        }
+    }
+}
