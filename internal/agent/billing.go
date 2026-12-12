@@ -26,6 +26,11 @@ func (a *Agent) SuspendedReply(ctx context.Context, shop *store.Shop, in Input) 
 		return nil, false, nil
 	}
 	defer a.lockShop(shop.ID)()
+	m, err := a.member(ctx, shop.ID, in.Member)
+	if err != nil {
+		return nil, true, err
+	}
+	in.Member = m
 	lang := in.Lang
 	if lang == "" || lang == "auto" {
 		lang = shop.Lang

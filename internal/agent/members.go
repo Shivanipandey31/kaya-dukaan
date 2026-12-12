@@ -41,15 +41,23 @@ func (t *turn) record(ctx context.Context, kind, summary, refTable string, refID
 	return t.a.Store.RecordAction(ctx, t.shop.ID, kind, summary, refTable, refID, t.memberID())
 }
 
-// member is who a message is from: m, who must belong to the shop, or the owner for the dashboard.
+// ErrNotMember is a message from a member who is not, or no longer, in the shop.
+var ErrNotMember = errors.New("not a member of this shop")
+
+// member is who a message is from: m, read again under the shop's lock so a helper removed a
+// moment ago cannot still write, or the owner for the dashboard.
 func (a *Agent) member(ctx context.Context, shopID int64, m *store.Member) (*store.Member, error) {
 	if m == nil {
 		return a.Store.Owner(ctx, shopID)
 	}
 	if m.ShopID != shopID {
-		return nil, fmt.Errorf("member %d is not in shop %d", m.ID, shopID)
+		return nil, fmt.Errorf("member %d in shop %d: %w", m.ID, shopID, ErrNotMember)
 	}
-	return m, nil
+	cur, err := a.Store.Member(ctx, shopID, m.ID)
+	if err == nil && cur == nil {
+		err = fmt.Errorf("member %d in shop %d: %w", m.ID, shopID, ErrNotMember)
+	}
+	return cur, err
 }
 
 // numbers fills each %s of l with masked numbers: shown as 98xxxx12, spoken by their last digits.

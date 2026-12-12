@@ -100,6 +100,11 @@ ORDER BY role = 'owner' DESC, id`, []any{shopID}, func(r pgx.CollectableRow) (Me
 	})
 }
 
+// Member is a current member of the shop, nil once removed.
+func (s *Store) Member(ctx context.Context, shopID, memberID int64) (*Member, error) {
+	return scanMember(s.shop(shopID).row(ctx, `SELECT `+memberCols+` FROM shop_members WHERE id = $2 AND shop_id = $1 AND removed_at IS NULL`, shopID, memberID))
+}
+
 // Owner is the shop's owner member, nil for a shop with no number (the demo shop before one is attached).
 func (s *Store) Owner(ctx context.Context, shopID int64) (*Member, error) {
 	return scanMember(s.shop(shopID).row(ctx, `SELECT `+memberCols+` FROM shop_members WHERE shop_id = $1 AND role = 'owner' AND removed_at IS NULL`, shopID))

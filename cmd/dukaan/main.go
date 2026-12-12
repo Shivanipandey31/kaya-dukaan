@@ -263,6 +263,9 @@ func handleWhatsApp(ctx context.Context, srv *web.Server, ag *agent.Agent, st *s
 		input.Text, input.Lang, input.STTConfidence = t.Text, t.Lang, t.Confidence
 	}
 	reply, err := ag.Handle(ctx, shop.ID, input)
+	if errors.Is(err, agent.ErrNotMember) {
+		return nil, nil
+	}
 	if err != nil {
 		return nil, err
 	}
