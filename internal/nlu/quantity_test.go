@@ -81,3 +81,30 @@ func TestADecimalPointStaysInOneToken(t *testing.T) {
 		}
 	}
 }
+
+func TestAPackSizeIsReadOnlyWhenOneIsSaid(t *testing.T) {
+	for text, want := range map[string]Intent{
+		"cheeni ki 1 bori 50 kilo ki hoti hai": {Type: SetPack, Product: "Cheeni", Pack: "bori", Qty: 50, Unit: "kilo"},
+		"dal ki ek bori mein 30 kilo hota hai": {Type: SetPack, Product: "Toor dal", Pack: "bori", Qty: 30, Unit: "kilo"},
+		"sabun ke 1 dibba mein 12 piece":       {Type: SetPack, Product: "Sabun", Pack: "dibba", Qty: 12, Unit: "piece"},
+		"1 bag of sugar has 50 kg":             {Type: SetPack, Product: "Cheeni", Pack: "bag", Qty: 50, Unit: "kg"},
+	} {
+		in, _ := Rules{}.Parse(context.Background(), text, "", qtyCtx)
+		if in.Type != want.Type || in.Product != want.Product || in.Pack != want.Pack || in.Qty != want.Qty || in.Unit != want.Unit {
+			t.Errorf("%q: got %+v", text, in)
+		}
+	}
+	notPacks := []string{
+		"cheeni ki 1 bori aa gayi",
+		"1 bori cheeni aur 2 kilo dal bik gayi",
+		"1 kilo cheeni aur 2 kilo dal",
+		"1 bori mein kitne kilo hote hain",
+		"cheeni ki 1 bori 50 kilo ka order bhej do",
+		"cheeni 2 bori 50 kilo hai",
+	}
+	for _, text := range notPacks {
+		if in, _ := (Rules{}).Parse(context.Background(), text, "", qtyCtx); in.Type == SetPack {
+			t.Errorf("%q read as a pack size: %+v", text, in)
+		}
+	}
+}

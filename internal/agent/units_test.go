@@ -86,3 +86,16 @@ func TestAnOrderIsWrittenInWholePacks(t *testing.T) {
 	}
 	r.expect("dedh kilo dal mangwa do", "Gupta Traders को डेढ़ kilo Toor dal का ऑर्डर भेजूँ?")
 }
+
+func TestAPackSizeCanBeToldWithoutBeingAsked(t *testing.T) {
+	r := newRig(t)
+	r.expect("dal ki 1 bori 30 kilo ki hoti hai", "याद रख लिया: 1 bori में 30 kilo।")
+	if _, packs := r.stockOf("Toor dal"); packs["bori"] != 30 {
+		t.Fatalf("packs %v, want a 30 kilo bori", packs)
+	}
+	r.expect("dal ki 2 bori aa gayi", "Toor dal की 2 bori जोड़ दी। अब 2 bori 18 kilo है।")
+	r.expect("sabun ka 1 peti 10 bottle ka hota hai", "Sabun का स्टॉक piece में गिनते हैं।")
+	if _, packs := r.stockOf("Sabun"); len(packs) != 1 {
+		t.Fatalf("an unrelated pack was saved: %v", packs)
+	}
+}

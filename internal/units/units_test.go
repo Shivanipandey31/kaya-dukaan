@@ -111,3 +111,38 @@ func TestBigger(t *testing.T) {
 		}
 	}
 }
+
+func TestLearnSavesAPackAgainstTheStockUnit(t *testing.T) {
+	for _, c := range []struct {
+		name, big, small string
+		n                float64
+		stock            string
+		packs            Packs
+		key              string
+		want             float64
+	}{
+		{"bori of a kilo product", "bori", "kilo", 50, "kilo", nil, "bori", 50},
+		{"kilo in a bori product", "bori", "kilo", 50, "bori", nil, "kg", 0.02},
+		{"bori said in gram", "bori", "gram", 50000, "kilo", nil, "bori", 50},
+		{"peti of bottles", "peti", "bottle", 12, "bottle", nil, "peti", 12},
+		{"dibba through a known packet", "dibba", "packet", 24, "piece", Packs{"packet": 10}, "dibba", 240},
+		{"a third of a bori", "bori", "kilo", 30, "bori", nil, "kg", 1.0 / 30},
+	} {
+		got, ok := Learn(c.big, c.small, c.n, c.stock, c.packs)
+		if !ok || got[c.key] != c.want {
+			t.Errorf("%s: %v %v, want %s %v", c.name, got, ok, c.key, c.want)
+		}
+	}
+	old := Packs{"bori": 50}
+	if got, _ := Learn("peti", "kilo", 20, "kilo", old); len(old) != 1 || got["bori"] != 50 || got["peti"] != 20 {
+		t.Errorf("learning a second pack changed the first or the old map: %v %v", old, got)
+	}
+	for _, c := range [][2]string{{"peti", "bottle"}, {"bori", "bori"}, {"", "kilo"}} {
+		if _, ok := Learn(c[0], c[1], 12, "kilo", nil); ok {
+			t.Errorf("Learn(%s, %s) on a kilo product should not save", c[0], c[1])
+		}
+	}
+	if _, ok := Learn("bori", "kilo", 0, "kilo", nil); ok {
+		t.Error("a zero size was saved")
+	}
+}
