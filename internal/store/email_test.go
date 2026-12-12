@@ -302,3 +302,18 @@ func TestAnEmailMovesFromAShopItMadeThatWasNeverSetUp(t *testing.T) {
 		t.Fatalf("the stray shop kept %q (err %v)", got, err)
 	}
 }
+
+func TestEmailCodesOlderThanADayAreDeleted(t *testing.T) {
+	st := New(dbtest.New(t))
+	ctx := context.Background()
+	now := time.Now()
+	if _, _, err := st.NewEmailCode(ctx, "ramesh@example.com", PurposeLogin, 0, now.Add(-25*time.Hour), codeLife, perHour); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := st.NewEmailCode(ctx, "suresh@example.com", PurposeLogin, 0, now, codeLife, perHour); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := st.EmailCodesSince(ctx, now.Add(-48*time.Hour)); n != 1 || err != nil {
+		t.Fatalf("%d codes kept (err %v), want only today's", n, err)
+	}
+}
