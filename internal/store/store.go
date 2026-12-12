@@ -235,6 +235,13 @@ VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
 	return id, err
 }
 
+// EntriesEver counts every entry the shop has written, undone ones included.
+func (s *Store) EntriesEver(ctx context.Context, shopID int64) (int, error) {
+	var n int
+	err := s.pool.QueryRow(ctx, `SELECT count(*) FROM entries WHERE shop_id = $1`, shopID).Scan(&n)
+	return n, err
+}
+
 const entryQuery = `
 SELECT e.id, e.customer_id, c.name, e.kind, e.amount, e.items, e.transcript, e.audio_id, e.source, e.created_at, e.undone_at
 FROM entries e JOIN customers c ON c.id = e.customer_id
