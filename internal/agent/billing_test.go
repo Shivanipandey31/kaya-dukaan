@@ -1,0 +1,253 @@
+package agent
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/dhananjay6561/kaya-dukaan/internal/billing"
+)
+
+const suspendedText = "सर्विस अभी बंद है। दोबारा चालू करने के लिए एडमिन से संपर्क करें।"
+
+// newShopRig is a rig on a fresh, onboarded, non-demo shop that starts on a trial.
+func newShopRig(t *testing.T) *rig {
+	t.Helper()
+	r := newRig(t)
+	ctx := context.Background()
+	shop, err := r.st.CreateShop(ctx, "919800000077")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.st.FinishOnboarding(ctx, shop.ID, "Naya Kirana", "hi"); err != nil {
+		t.Fatal(err)
+	}
+	r.shop = shop.ID
+	return r
+}
+
+func (r *rig) billing() billing.State {
+	r.t.Helper()
+	shop, err := r.st.Shop(context.Background(), r.shop)
+	if err != nil || shop == nil {
+		r.t.Fatalf("shop %d: %v", r.shop, err)
+	}
+	return shop.Billing
+}
+
+func (r *rig) must(err error) {
+	r.t.Helper()
+	if err != nil {
+		r.t.Fatal(err)
+	}
+}
+
+func (r *rig) expectExactly(text, want string) {
+	r.t.Helper()
+	if got := r.say(text).Text; got != want {
+		r.t.Fatalf("%q\n  got  %q\n  want %q", text, got, want)
+	}
+}
+
+func TestANewShopStartsOnATrialAndWorks(t *testing.T) {
+	r := newShopRig(t)
+	if b := r.billing(); b.Status != billing.Trial || b.Plan != "trial" || b.DaysLeft != 30 {
+		t.Fatalf("new shop billing %+v, want a 30 day trial", b)
+	}
+	rep := r.expect("Kamla didi ne 300 ka udhaar liya", "नया खाता खोलूँ")
+	if strings.Contains(rep.Text, "प्लान") {
+		t.Fatalf("a trial shop was warned: %q", rep.Text)
+	}
+}
+
+func TestADueShopIsWarnedOnceAndKeepsWorking(t *testing.T) {
+	r := newShopRig(t)
+	ctx := context.Background()
+	r.must(r.st.MakeOverdue(ctx, r.shop))
+	if b := r.billing(); b.Status != billing.Due || b.DaysLeft != 7 {
+		t.Fatalf("billing %+v, want due with 7 days left", b)
+	}
+	rep := r.expect("Kamla didi ne 300 ka udhaar liya", "नया खाता खोलूँ")
+	if !strings.HasSuffix(rep.Text, "आपका प्लान खत्म हो गया है, 7 दिन में सर्विस रुक जाएगी।") {
+		t.Fatalf("no warning on the first reply after the plan ended: %q", rep.Text)
+	}
+	if !strings.Contains(rep.Speak, "सात दिन में सर्विस रुक जाएगी") {
+		t.Fatalf("the warning is not spoken: %q", rep.Speak)
+	}
+	rep = r.expect("haan", "Kamla didi के खाते में ₹300")
+	if strings.Contains(rep.Text, "प्लान") {
+		t.Fatalf("warned twice: %q", rep.Text)
+	}
+	if rep = r.say("status batao"); strings.Contains(rep.Text, "प्लान") {
+		t.Fatalf("warned a third time: %q", rep.Text)
+	}
+
+	r.must(r.st.MarkPaid(ctx, r.shop, 30*24*time.Hour))
+	if rep = r.say("status batao"); strings.Contains(rep.Text, "प्लान") {
+		t.Fatalf("a paid shop was warned: %q", rep.Text)
+	}
+	r.must(r.st.MakeOverdue(ctx, r.shop))
+	r.expect("status batao", "प्लान खत्म")
+}
+
+func TestASuspendedShopOnlyGetsTheOffLine(t *testing.T) {
+	r := newShopRig(t)
+	ctx := context.Background()
+	r.expect("Kamla didi ne 300 ka udhaar liya", "नया खाता खोलूँ")
+	r.must(r.st.MakeSuspended(ctx, r.shop))
+	if b := r.billing(); b.Status != billing.Suspended {
+		t.Fatalf("billing %+v, want suspended", b)
+	}
+	r.expectExactly("haan", suspendedText)
+	r.expectExactly("Sharma ji ne 500 diye", suspendedText)
+	r.expectExactly("ruk jao", suspendedText)
+	r.expectExactly("chalu karo", suspendedText)
+	r.expectExactly("galat hai, hata do", suspendedText)
+	rep, err := r.a.Handle(ctx, r.shop, Input{Text: "please turn the service back on", Lang: "en", STTConfidence: -1, Source: "test"})
+	r.must(err)
+	if rep.Text != "Service is off right now. Please contact the admin to turn it back on." {
+		t.Fatalf("English suspended reply %q", rep.Text)
+	}
+
+	cust, err := r.st.Customers(ctx, r.shop)
+	r.must(err)
+	entries, err := r.st.Entries(ctx, r.shop, 10)
+	r.must(err)
+	acts, err := r.st.Actions(ctx, r.shop, 10)
+	r.must(err)
+	if len(cust) != 0 || len(entries) != 0 || len(acts) != 0 {
+		t.Fatalf("a suspended shop wrote %d customers, %d entries, %d actions", len(cust), len(entries), len(acts))
+	}
+	shop, err := r.st.Shop(ctx, r.shop)
+	r.must(err)
+	if shop.Paused {
+		t.Fatal("owner words reached the owner's pause while suspended")
+	}
+	if b := r.billing(); b.Status != billing.Suspended {
+		t.Fatalf("owner words lifted the suspension: %+v", b)
+	}
+
+	r.must(r.st.MarkPaid(ctx, r.shop, 30*24*time.Hour))
+	if b := r.billing(); b.Status != billing.Active || b.Plan != "paid" || b.DaysLeft != 30 {
+		t.Fatalf("after paying: %+v, want active for 30 days", b)
+	}
+	r.expect("Kamla didi ne 300 ka udhaar liya", "नया खाता खोलूँ")
+	r.expect("haan", "Kamla didi के खाते में ₹300")
+}
+
+func TestAdminPauseSuspendsAPaidShop(t *testing.T) {
+	r := newShopRig(t)
+	ctx := context.Background()
+	r.must(r.st.MarkPaid(ctx, r.shop, 30*24*time.Hour))
+	r.must(r.st.SetAdminPaused(ctx, r.shop, true))
+	if b := r.billing(); b.Status != billing.Suspended || !b.AdminPaused {
+		t.Fatalf("billing %+v, want suspended by the admin", b)
+	}
+	r.expectExactly("chalu karo", suspendedText)
+	r.must(r.st.SetAdminPaused(ctx, r.shop, false))
+	r.expect("Kamla didi ne 300 ka udhaar liya", "नया खाता खोलूँ")
+}
+
+func TestMarkPaidExtendsFromTheEndOfPaidTime(t *testing.T) {
+	r := newShopRig(t)
+	ctx := context.Background()
+	r.must(r.st.MarkPaid(ctx, r.shop, 30*24*time.Hour))
+	if b := r.billing(); b.DaysLeft != 60 {
+		t.Fatalf("paying during a 30 day trial gave %d days, want 60", b.DaysLeft)
+	}
+	r.must(r.st.MakeSuspended(ctx, r.shop))
+	r.must(r.st.MarkPaid(ctx, r.shop, 10*24*time.Hour))
+	if b := r.billing(); b.Status != billing.Active || b.DaysLeft != 10 {
+		t.Fatalf("paying when suspended gave %+v, want 10 days from now", b)
+	}
+	if err := r.st.MarkPaid(ctx, r.shop, 0); err == nil {
+		t.Fatal("a zero payment period was accepted")
+	}
+	if err := r.st.MarkPaid(ctx, 999999, time.Hour); err == nil {
+		t.Fatal("marking an unknown shop paid did not fail")
+	}
+}
+
+func TestTheDemoShopIsNeverBilled(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	r.must(r.st.MakeSuspended(ctx, r.shop))
+	r.must(r.st.SetAdminPaused(ctx, r.shop, true))
+	if b := r.billing(); b.Status != billing.Active {
+		t.Fatalf("demo billing %+v, want active", b)
+	}
+	rep := r.expect("Sharma ji ka kitna baaki hai?", "₹1,750")
+	if strings.Contains(rep.Text, "प्लान") {
+		t.Fatalf("the demo shop was warned: %q", rep.Text)
+	}
+	if _, err := r.a.DailySummary(ctx, r.shop, "scheduled"); err != nil {
+		t.Fatalf("demo daily summary: %v", err)
+	}
+}
+
+func TestExistingShopsGetATrialOnStart(t *testing.T) {
+	r := newShopRig(t)
+	ctx := context.Background()
+	r.must(r.st.MakeSuspended(ctx, r.shop))
+	_, err := r.pool.Exec(ctx, `UPDATE shops SET paid_until = NULL`)
+	r.must(err)
+	r.st.Periods.Trial = 10 * 24 * time.Hour
+	n, err := r.st.StartTrials(ctx)
+	r.must(err)
+	if n != 1 {
+		t.Fatalf("started %d trials, want 1 (the demo shop is left alone)", n)
+	}
+	if b := r.billing(); b.Status != billing.Trial || b.DaysLeft != 10 {
+		t.Fatalf("after start: %+v, want a 10 day trial", b)
+	}
+	if n, _ := r.st.StartTrials(ctx); n != 0 {
+		t.Fatalf("a second start reset %d trials", n)
+	}
+}
+
+func TestASuspendedShopGetsNoDailySummary(t *testing.T) {
+	r := newShopRig(t)
+	ctx := context.Background()
+	r.must(r.st.MakeSuspended(ctx, r.shop))
+	before, err := r.st.Messages(ctx, r.shop, 100)
+	r.must(err)
+	if _, err := r.a.DailySummary(ctx, r.shop, "scheduled"); !errors.Is(err, ErrSuspended) {
+		t.Fatalf("daily summary for a suspended shop: %v, want ErrSuspended", err)
+	}
+	after, err := r.st.Messages(ctx, r.shop, 100)
+	r.must(err)
+	if len(after) != len(before) {
+		t.Fatal("a summary was written for a suspended shop")
+	}
+	r.must(r.st.MarkPaid(ctx, r.shop, time.Hour))
+	if _, err := r.a.DailySummary(ctx, r.shop, "scheduled"); err != nil {
+		t.Fatalf("daily summary after paying: %v", err)
+	}
+}
+
+func TestASuspendedShopsQueuedRemindersWait(t *testing.T) {
+	r := newShopRig(t)
+	ctx := context.Background()
+	cust, err := r.st.CreateCustomer(ctx, r.shop, "Kamla Devi", []string{})
+	r.must(err)
+	r.must(r.st.SetCustomersPhone(ctx, r.shop, "919800000003"))
+	_, err = r.st.CreateReminder(ctx, r.shop, cust, 300, "Kamla ji, 300 baaki hai", "approved")
+	r.must(err)
+	r.must(r.st.MakeSuspended(ctx, r.shop))
+	r.sender.setConnected(true)
+	if n, err := r.a.FlushReminders(ctx); err != nil || n != 0 {
+		t.Fatalf("flush for a suspended shop sent %d (%v)", n, err)
+	}
+	if len(r.sender.messages()) != 0 {
+		t.Fatal("a suspended shop's reminder went out")
+	}
+	r.must(r.st.MarkPaid(ctx, r.shop, time.Hour))
+	if n, err := r.a.FlushReminders(ctx); err != nil || n != 1 {
+		t.Fatalf("flush after paying sent %d (%v), want 1", n, err)
+	}
+	if got := r.sender.messages(); len(got) != 1 || !strings.HasPrefix(got[0], "919800000003|") {
+		t.Fatalf("sent %v", got)
+	}
+}
