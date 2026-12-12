@@ -48,10 +48,10 @@ body.signin {
   align-self: center; justify-self: center; width: 100%; max-width: 440px; box-sizing: border-box;
   padding: 40px 32px; margin: 24px;
 }
-.signin .brandline { display: flex; align-items: center; gap: 10px; margin-bottom: 36px; }
+.signin .brandline { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 10px; margin-bottom: 32px; }
 .signin .brandline .mark { width: 34px; height: 34px; }
-.signin .brandline .wm { font-weight: 600; font-size: 19px; flex: 1; }
-.signin .langs { display: flex; gap: 4px; background: none; padding: 0; }
+.signin .brandline .wm { font-weight: 600; font-size: 19px; flex: 1; white-space: nowrap; }
+.signin .langs { display: flex; flex-wrap: wrap; gap: 6px; background: none; padding: 0; width: 100%; }
 .signin .langs button {
   font: inherit; font-size: 14px; height: auto; padding: 5px 12px; border-radius: 999px;
   border: 1px solid var(--border); background: var(--surface); color: var(--ink-2); cursor: pointer; box-shadow: none;
