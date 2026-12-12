@@ -103,7 +103,6 @@
     <string name="settings_title">அமைப்புகள்</string>
     <string name="settings_back">பின்செல்</string>
     <string name="settings_language">மொழி</string>
-    <string name="settings_account">உங்கள் விவரம்</string>
     <string name="settings_shop">கடை #%1$d</string>
     <string name="role_owner">உரிமையாளர்</string>
     <string name="role_helper">உதவியாளர்</string>

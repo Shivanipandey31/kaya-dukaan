@@ -239,7 +239,7 @@ private val door = PathParser().parsePathString("M14 24v-4h4v4Z").toPath()
 
 /** The shop mark from the website's header: a white shop on a green tile. */
 @Composable
-fun ShopMark(size: Dp = 36.dp, modifier: Modifier = Modifier, tile: Color = Kaya.Brand, ink: Color = Color.White) {
+fun ShopMark(size: Dp, modifier: Modifier = Modifier, tile: Color = Kaya.Brand, ink: Color = Color.White) {
     Canvas(modifier.size(size)) {
         val k = this.size.width / 32f
         scale(k, k, pivot = Offset.Zero) {

@@ -109,7 +109,6 @@
     <string name="settings_title">Settings</string>
     <string name="settings_back">Back</string>
     <string name="settings_language">Language</string>
-    <string name="settings_account">Account</string>
     <string name="settings_shop">Shop #%1$d</string>
     <string name="role_owner">Owner</string>
     <string name="role_helper">Helper</string>

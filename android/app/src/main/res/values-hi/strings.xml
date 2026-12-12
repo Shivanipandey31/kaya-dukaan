@@ -103,7 +103,6 @@
     <string name="settings_title">सेटिंग्स</string>
     <string name="settings_back">वापस</string>
     <string name="settings_language">भाषा</string>
-    <string name="settings_account">खाता</string>
     <string name="settings_shop">दुकान #%1$d</string>
     <string name="role_owner">मालिक</string>
     <string name="role_helper">हेल्पर</string>
