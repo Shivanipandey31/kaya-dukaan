@@ -26,6 +26,7 @@ type fakeSender struct {
 	mu        sync.Mutex
 	connected bool
 	sent      []string // "phone|text"
+	onSend    func()
 }
 
 func (f *fakeSender) Connected() bool {
@@ -35,6 +36,9 @@ func (f *fakeSender) Connected() bool {
 }
 
 func (f *fakeSender) SendText(_ context.Context, phone, text string) error {
+	if f.onSend != nil {
+		f.onSend()
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.sent = append(f.sent, phone+"|"+text)
@@ -100,7 +104,7 @@ func newRig(t *testing.T) *rig {
 	}
 	sender := &fakeSender{}
 	a := &Agent{Store: st, Fallback: nlu.Rules{}, Sender: sender, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), RateLimit: 1000}
-	return &rig{t: t, a: a, st: st, shop: demo.ID, sender: sender, pool: pool}
+	return &rig{t: t, a: a, st: st, pool: pool, shop: demo.ID, sender: sender}
 }
 
 func (r *rig) say(text string) *Reply {
@@ -204,6 +208,36 @@ func TestQueuedRemindersGoOutOnceWhatsAppConnects(t *testing.T) {
 	}
 	if again, _ := r.a.FlushReminders(context.Background()); again != 0 {
 		t.Fatalf("a second flush re-sent %d reminders", again)
+	}
+}
+
+func TestFlushCarriesOnPastAReminderThatVanished(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	if err := r.st.SetCustomersPhone(ctx, r.shop, "919800000002"); err != nil {
+		t.Fatal(err)
+	}
+	r.expect("aaj ka hisaab sunao", "याद दिलाऊँ")
+	r.expect("haan", "व्हाट्सऐप जुड़ते ही")
+	queued := r.reminders()
+	if len(queued) < 2 {
+		t.Fatalf("want at least two queued reminders, got %d", len(queued))
+	}
+	r.sender.onSend = func() {
+		r.sender.onSend = nil
+		if _, err := r.pool.Exec(ctx, `DELETE FROM reminders WHERE id = (SELECT MIN(id) FROM reminders)`); err != nil {
+			t.Error(err)
+		}
+	}
+	r.sender.setConnected(true)
+	n, err := r.a.FlushReminders(ctx)
+	if err != nil || n != len(queued)-1 {
+		t.Fatalf("flush sent %d of the %d left (%v)", n, len(queued)-1, err)
+	}
+	for _, m := range r.reminders() {
+		if m.Status != "sent" {
+			t.Fatalf("reminder for %s still %s after flush", m.CustomerName, m.Status)
+		}
 	}
 }
 

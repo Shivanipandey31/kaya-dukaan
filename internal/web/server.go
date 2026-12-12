@@ -70,7 +70,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/shops/{id}/summary", s.summary)
 	mux.HandleFunc("POST /api/shops/{id}/reset", s.reset)
 	mux.HandleFunc("POST /api/shops/{id}/lang", s.setLang)
-	mux.HandleFunc("GET /api/audio/{id}", s.audio)
+	mux.HandleFunc("GET /api/shops/{id}/audio/{audioId}", s.audio)
 	mux.HandleFunc("POST /api/tts", s.tts)
 	mux.HandleFunc("GET /api/events", s.events)
 	mux.HandleFunc("GET /api/whatsapp/qr.png", s.qr)
@@ -434,14 +434,23 @@ func (s *Server) reset(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) audio(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	shopID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
 		http.NotFound(w, r)
 		return
 	}
-	mime, data, err := s.Store.Audio(r.Context(), id)
+	id, err := strconv.ParseInt(r.PathValue("audioId"), 10, 64)
 	if err != nil {
 		http.NotFound(w, r)
+		return
+	}
+	mime, data, err := s.Store.Audio(r.Context(), shopID, id)
+	if errors.Is(err, store.ErrNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		fail(w, http.StatusInternalServerError, "db", err.Error())
 		return
 	}
 	if i := strings.Index(mime, ";"); i > 0 {
