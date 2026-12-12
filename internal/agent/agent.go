@@ -25,6 +25,7 @@ const (
 	undoWindow = 10 * time.Minute
 	setupPause = 15 * time.Minute
 	heldFor    = 24 * time.Hour
+	heldUpTo   = 20 // entries kept until setup is done; past these the owner is asked to finish it
 )
 
 // Sender delivers messages to other people (distributors, customers) over WhatsApp.
@@ -322,33 +323,66 @@ func (a *Agent) parse(ctx context.Context, text, lang string, pc nlu.Context) nl
 	return in
 }
 
+// pendingKind is the question a shop is waiting on, as kept in its pending row, so a value never
+// changes once used. pendOnboard holds a setupState; every other kind holds a pendingEntry.
+type pendingKind string
+
+const (
+	pendAskAmount      pendingKind = "ask_amount"
+	pendAskCustomer    pendingKind = "ask_customer"
+	pendChooseCustomer pendingKind = "choose_customer"
+	pendChooseKind     pendingKind = "choose_kind"
+	pendCreateCustomer pendingKind = "create_customer"
+	pendChooseHelper   pendingKind = "choose_helper"
+	pendConfirmHelper  pendingKind = "confirm_helper"
+	pendSendOrder      pendingKind = "send_order"
+	pendSendReminders  pendingKind = "send_reminders"
+	pendAskPack        pendingKind = "ask_pack"
+	pendOnboard        pendingKind = "onboard"
+)
+
+// asking is the question as the parser is told it. known is false for a kind this version does not
+// handle, as one left by an older version.
+func (k pendingKind) asking() (q string, known bool) {
+	switch k {
+	case pendChooseCustomer, pendChooseHelper:
+		return nlu.AskChoose, true
+	case pendAskAmount:
+		return "amount", true
+	case pendAskCustomer:
+		return "customer name", true
+	case pendChooseKind:
+		return "credit or payment", true
+	case pendCreateCustomer, pendConfirmHelper, pendSendOrder, pendSendReminders:
+		return "confirm", true
+	case pendAskPack:
+		return "pack size (a number)", true
+	case pendOnboard:
+		return "", true
+	}
+	return "", false
+}
+
 func askingFor(p *store.Pending) string {
 	if p == nil {
 		return ""
 	}
-	switch p.Kind {
-	case "choose_customer", "choose_helper":
-		return "choose"
-	case "ask_amount":
-		return "amount"
-	case "ask_customer":
-		return "customer name"
-	case "choose_kind":
-		return "credit or payment"
-	case "ask_pack":
-		return "pack size (a number)"
-	case "onboard":
-		return ""
-	}
-	return "confirm"
+	q, _ := pendingKind(p.Kind).asking()
+	return q
+}
+
+// stalePending is a question the shop can no longer be asked: a kind Kaya does not handle, which
+// would otherwise be read as a yes or no question until it expires, or setup's held entries once
+// setup is done.
+func stalePending(p *store.Pending, shop *store.Shop) bool {
+	k := pendingKind(p.Kind)
+	_, known := k.asking()
+	return !known || k == pendOnboard && shop.Onboarded
 }
 
 func (a *Agent) respond(ctx context.Context, shop *store.Shop, in Input) (*Reply, error) {
 	text := strings.TrimSpace(in.Text)
-	lang := in.Lang
-	if lang == "" || lang == "auto" {
-		lang = shop.Lang
-	}
+	lang := inputLang(in.Lang, shop.Lang)
 	if !a.allow(shop.ID, time.Now()) {
 		return say(lSlowDown, replyLang(lang, text)).with("limited", nil), nil
 	}
@@ -367,6 +401,12 @@ func (a *Agent) respond(ctx context.Context, shop *store.Shop, in Input) (*Reply
 	pending, err := a.Store.GetPending(ctx, shop.ID)
 	if err != nil {
 		return nil, err
+	}
+	if pending != nil && stalePending(pending, shop) {
+		if err := a.Store.ClearPending(ctx, shop.ID); err != nil {
+			return nil, err
+		}
+		pending = nil
 	}
 	if pending != nil && !pending.For(in.Member) {
 		pending = nil
@@ -396,12 +436,9 @@ func (a *Agent) respond(ctx context.Context, shop *store.Shop, in Input) (*Reply
 	if last, err := a.Store.LastTurn(ctx, shop.ID, 10*time.Minute, memberID(in.Member)); err == nil && last != nil {
 		pc.PrevIntent, pc.PrevProduct, pc.PrevCustomer, pc.PrevReply = last.Intent, last.Product, last.Customer, last.Reply
 	}
-	hint := in.Lang
-	if hint == "" || hint == "auto" {
-		hint = shop.Lang
-	}
+	hint := inputLang(in.Lang, shop.Lang)
 	intent := a.parse(ctx, text, hint, pc)
-	if detected := nlu.DetectLang(text); detected != "" && (intent.Engine != "groq-llm" || intent.Lang == "" || nativeScript[detected]) {
+	if detected := nlu.DetectLang(text); detected != "" && (intent.Engine != nlu.EngineLLM || intent.Lang == "" || nlu.OwnScript(detected)) {
 		intent.Lang = detected
 	}
 	if intent.Lang == "" {
@@ -428,8 +465,14 @@ func (a *Agent) respond(ctx context.Context, shop *store.Shop, in Input) (*Reply
 	return t.tag(r), err
 }
 
-// nativeScript languages are recognised from their own script, which is more certain than any guess.
-var nativeScript = map[string]bool{"kn": true, "ta": true, "te": true, "bn": true, "gu": true, "ml": true}
+// inputLang is the language a message came in, as the app or speech to text named it, else the
+// shop's. "" and "auto" name none.
+func inputLang(named, shop string) string {
+	if named == "" || named == "auto" {
+		return shop
+	}
+	return named
+}
 
 func replyLang(lang, text string) string {
 	return nlu.LangOr(text, lang)
@@ -518,7 +561,7 @@ func (t *turn) dispatch(ctx context.Context) (*Reply, error) {
 	if in.Customer != "" && in.Amount > 0 {
 		cust, call, _, _ := t.findCustomer(in.Customer)
 		if cust != nil {
-			if err := t.setPending(ctx, "choose_kind", pendingEntry{CustomerID: cust.ID, Call: call, Amount: in.Amount, Said: t.text, AudioID: t.in.AudioID}); err != nil {
+			if err := t.setPending(ctx, pendChooseKind, pendingEntry{CustomerID: cust.ID, Call: call, Amount: in.Amount, Said: t.text, AudioID: t.in.AudioID}); err != nil {
 				return nil, err
 			}
 			return t.say(lChooseKind.f(call, rupees(in.Amount))).with("ask", nil, "Udhaar", "Jama"), nil
@@ -675,7 +718,7 @@ func (t *turn) write(ctx context.Context, kind string, amount int64, items strin
 	in := t.intent
 	if in.Customer == "" {
 		if amount > 0 {
-			if err := t.setPending(ctx, "ask_customer", pendingEntry{Kind: kind, Amount: amount, Items: items, Said: t.text, AudioID: t.in.AudioID}); err != nil {
+			if err := t.setPending(ctx, pendAskCustomer, pendingEntry{Kind: kind, Amount: amount, Items: items, Said: t.text, AudioID: t.in.AudioID}); err != nil {
 				return nil, err
 			}
 			return t.say(lAskCustomer.f(rupees(amount))).with("ask", nil), nil
@@ -697,7 +740,7 @@ func (t *turn) write(ctx context.Context, kind string, amount int64, items strin
 		return t.newCustomer(ctx, pe, t.text, t.in.AudioID)
 	case amount <= 0:
 		pe.CustomerID, pe.Call = cust.ID, call
-		if err := t.setPending(ctx, "ask_amount", pe); err != nil {
+		if err := t.setPending(ctx, pendAskAmount, pe); err != nil {
 			return nil, err
 		}
 		return t.say(lAskAmount.f(call)).with("ask", nil), nil
@@ -709,7 +752,7 @@ func (t *turn) write(ctx context.Context, kind string, amount int64, items strin
 // khata straight away, since there is nobody to mix them up with; any later one is asked about first.
 func (t *turn) newCustomer(ctx context.Context, pe pendingEntry, said string, audio *int64) (*Reply, error) {
 	if len(t.data.customers) > 0 {
-		if err := t.setPending(ctx, "create_customer", pe); err != nil {
+		if err := t.setPending(ctx, pendCreateCustomer, pe); err != nil {
 			return nil, err
 		}
 		return t.say(lNewCustomer.f(pe.Name)).with("confirm", map[string]any{"name": pe.Name}, "Haan", "Nahi"), nil
@@ -741,7 +784,7 @@ func (t *turn) askChoose(ctx context.Context, pe pendingEntry, ties []nlu.Match)
 	for _, m := range ties {
 		pe.Options = append(pe.Options, pendingOpt{ID: m.ID, Call: m.Name})
 	}
-	if err := t.setPending(ctx, "choose_customer", pe); err != nil {
+	if err := t.setPending(ctx, pendChooseCustomer, pe); err != nil {
 		return nil, err
 	}
 	return t.say(lChoose.f(ties[0].Name, ties[1].Name)).with("choose", nil, ties[0].Name, ties[1].Name), nil
@@ -905,7 +948,7 @@ func (t *turn) reorder(ctx context.Context) (*Reply, error) {
 	if len(valid) == 0 {
 		return t.say(lWhichProduct).with("ask", nil), nil
 	}
-	if err := t.setPending(ctx, "send_order", pendingEntry{Orders: valid, Said: t.text}); err != nil {
+	if err := t.setPending(ctx, pendSendOrder, pendingEntry{Orders: valid, Said: t.text}); err != nil {
 		return nil, err
 	}
 	if len(valid) == 1 {
@@ -966,7 +1009,7 @@ func (t *turn) stock(ctx context.Context) (*Reply, error) {
 		}
 		return t.say(lStockStatusLo.fl(name, left)).with("stock", data), nil
 	}
-	if err := t.setPending(ctx, "send_order", pendingEntry{Orders: []pendingOrder{o}, Said: t.text}); err != nil {
+	if err := t.setPending(ctx, pendSendOrder, pendingEntry{Orders: []pendingOrder{o}, Said: t.text}); err != nil {
 		return nil, err
 	}
 	order := amt(o.Qty, o.Unit, nil)
@@ -1084,7 +1127,7 @@ func (t *turn) moveStock(ctx context.Context) (*Reply, error) {
 	opts := []string{"Galat hai, hata do"}
 	if delta < 0 && now <= prod.ReorderLevel && !t.member.IsHelper() {
 		if o := t.orderFor(prod, 0, ""); o.DistributorID != 0 {
-			if err := t.setPending(ctx, "send_order", pendingEntry{Orders: []pendingOrder{o}, Said: t.text}); err != nil {
+			if err := t.setPending(ctx, pendSendOrder, pendingEntry{Orders: []pendingOrder{o}, Said: t.text}); err != nil {
 				return nil, err
 			}
 			if now == 0 {
@@ -1122,7 +1165,7 @@ func (t *turn) askPack(ctx context.Context, prod *store.Product, unit string) (*
 	}
 	pe := pendingEntry{Kind: in.Type, ProductID: prod.ID, Qty: in.Qty, Unit: in.Unit, QtyPlus: in.QtyPlus, UnitPlus: in.UnitPlus,
 		Pack: big, PackOf: small, Said: t.text, AudioID: t.in.AudioID}
-	if err := t.setPending(ctx, "ask_pack", pe); err != nil {
+	if err := t.setPending(ctx, pendAskPack, pe); err != nil {
 		return nil, err
 	}
 	return t.say(lAskPack.f(prod.Name, big, small)).with("ask", nil), nil
@@ -1158,7 +1201,7 @@ func (t *turn) packAnswered(ctx context.Context, pe pendingEntry, n float64, uni
 		return nil, err
 	}
 	if !ok {
-		if err := t.setPending(ctx, "ask_pack", pe); err != nil {
+		if err := t.setPending(ctx, pendAskPack, pe); err != nil {
 			return nil, err
 		}
 		if _, fixedPair := units.Ratio(big, small, nil); fixedPair {
@@ -1360,7 +1403,7 @@ func (t *turn) summary(ctx context.Context) (*Reply, error) {
 		}
 		shown = l.join(lOverdue.f(len(s.Overdue), strings.Join(withDigits, ", ")))
 		l = l.join(lOverdue.f(len(s.Overdue), strings.Join(names, ", ")))
-		if err := t.setPending(ctx, "send_reminders", pendingEntry{Customers: ids, Said: t.text}); err != nil {
+		if err := t.setPending(ctx, pendSendReminders, pendingEntry{Customers: ids, Said: t.text}); err != nil {
 			return nil, err
 		}
 		opts = []string{"Haan, yaad dilao", "Nahi"}
@@ -1418,7 +1461,7 @@ func (t *turn) askRemind(ctx context.Context, cust *store.Customer, call string)
 	if cust.RemindersOff {
 		return t.say(lRemindOff.f(call)).with("reminders", nil), nil
 	}
-	if err := t.setPending(ctx, "send_reminders", pendingEntry{Customers: []int64{cust.ID}, Said: t.text}); err != nil {
+	if err := t.setPending(ctx, pendSendReminders, pendingEntry{Customers: []int64{cust.ID}, Said: t.text}); err != nil {
 		return nil, err
 	}
 	r := t.say(lRemindAsk.f(call, rupees(cust.Balance)))
@@ -1599,7 +1642,7 @@ type heldEntry struct {
 
 func (a *Agent) readSetup(ctx context.Context, shopID int64, p *store.Pending) (setupState, error) {
 	var s setupState
-	if p != nil && p.Kind == "onboard" {
+	if p != nil && pendingKind(p.Kind) == pendOnboard {
 		if err := json.Unmarshal(p.Payload, &s); err != nil {
 			return s, err
 		}
@@ -1679,7 +1722,7 @@ func (t *turn) onboard(ctx context.Context, s setupState) (*Reply, error) {
 	}
 	var err error
 	if len(s.Held) > 0 {
-		err = t.setPending(ctx, "onboard", s)
+		err = t.setPending(ctx, pendOnboard, s)
 	} else {
 		err = t.a.Store.ClearPending(ctx, t.shop.ID)
 	}
@@ -1713,8 +1756,11 @@ func (t *turn) setupStep(ctx context.Context, s setupState) (*Reply, error) {
 func (t *turn) hold(ctx context.Context, s setupState, q string) (*Reply, error) {
 	in := t.intent
 	if h := t.heldNow(); !s.holds(h) {
+		if len(s.Held) >= heldUpTo {
+			return sayRich(rHeldFull.f(heldUpTo).then(rAskShop), t.lang).with("ask", nil), nil
+		}
 		s.Held = append(s.Held, h)
-		if err := t.setPending(ctx, "onboard", s); err != nil {
+		if err := t.setPending(ctx, pendOnboard, s); err != nil {
 			return nil, err
 		}
 	}
@@ -1950,8 +1996,8 @@ func (t *turn) resolvePending(ctx context.Context, p *store.Pending) (*Reply, er
 		audio = t.in.AudioID
 	}
 
-	switch p.Kind {
-	case "ask_amount":
+	switch pendingKind(p.Kind) {
+	case pendAskAmount:
 		amount := in.Amount
 		if amount == 0 {
 			for _, n := range nlu.Numbers(nlu.Tokens(t.text)) {
@@ -1964,7 +2010,7 @@ func (t *turn) resolvePending(ctx context.Context, p *store.Pending) (*Reply, er
 			}
 			return t.saveEntry(ctx, pe.CustomerID, pe.Call, pe.Kind, amount, pe.Items, said, audio)
 		}
-	case "ask_customer":
+	case pendAskCustomer:
 		name := in.Customer
 		if name == "" {
 			name = t.text
@@ -1984,7 +2030,7 @@ func (t *turn) resolvePending(ctx context.Context, p *store.Pending) (*Reply, er
 			}
 			return t.saveEntry(ctx, cust.ID, call, pe.Kind, pe.Amount, pe.Items, said, audio)
 		}
-	case "choose_customer":
+	case pendChooseCustomer:
 		var chosen *pendingOpt
 		if in.Choice >= 1 && in.Choice <= len(pe.Options) {
 			chosen = &pe.Options[in.Choice-1]
@@ -2022,13 +2068,13 @@ func (t *turn) resolvePending(ctx context.Context, p *store.Pending) (*Reply, er
 		}
 		if pe.Amount <= 0 {
 			pe.CustomerID, pe.Call, pe.Said = chosen.ID, chosen.Call, said
-			if err := t.setPending(ctx, "ask_amount", pe); err != nil {
+			if err := t.setPending(ctx, pendAskAmount, pe); err != nil {
 				return nil, err
 			}
 			return t.say(lAskAmount.f(chosen.Call)).with("ask", nil), nil
 		}
 		return t.saveEntry(ctx, chosen.ID, chosen.Call, pe.Kind, pe.Amount, pe.Items, said, audio)
-	case "create_customer":
+	case pendCreateCustomer:
 		if in.Type == nlu.Yes {
 			if err := clear(); err != nil {
 				return nil, err
@@ -2039,14 +2085,14 @@ func (t *turn) resolvePending(ctx context.Context, p *store.Pending) (*Reply, er
 			}
 			if pe.Amount <= 0 {
 				pe.CustomerID, pe.Call, pe.Said = id, pe.Name, said
-				if err := t.setPending(ctx, "ask_amount", pe); err != nil {
+				if err := t.setPending(ctx, pendAskAmount, pe); err != nil {
 					return nil, err
 				}
 				return t.say(lAskAmount.f(pe.Name)).with("ask", nil), nil
 			}
 			return t.saveEntry(ctx, id, pe.Name, pe.Kind, pe.Amount, pe.Items, said, audio)
 		}
-	case "choose_kind":
+	case pendChooseKind:
 		kind := ""
 		canon := strings.ToLower(nlu.Translit(t.text))
 		switch {
@@ -2061,15 +2107,15 @@ func (t *turn) resolvePending(ctx context.Context, p *store.Pending) (*Reply, er
 			}
 			return t.saveEntry(ctx, pe.CustomerID, pe.Call, kind, pe.Amount, pe.Items, said, audio)
 		}
-	case "choose_helper":
+	case pendChooseHelper:
 		if r, err := t.chooseHelper(ctx, pe); r != nil || err != nil {
 			return r, err
 		}
-	case "confirm_helper":
+	case pendConfirmHelper:
 		if r, err := t.confirmHelper(ctx, pe); r != nil || err != nil {
 			return r, err
 		}
-	case "ask_pack":
+	case pendAskPack:
 		// Only a plain answer counts ("30", "50 kilo ki hoti hai"). Anything else goes on as a new
 		// message, and Kaya says the stock move that was waiting was not written.
 		var cand nlu.Candidate
@@ -2088,7 +2134,7 @@ func (t *turn) resolvePending(ctx context.Context, p *store.Pending) (*Reply, er
 		}
 		name, amount := t.waitingMove(pe)
 		return t.say(lPackDropped.fl(name, amount, same(pe.Pack))).and(r), nil
-	case "send_order":
+	case pendSendOrder:
 		if t.member.IsHelper() {
 			break
 		}
@@ -2098,7 +2144,7 @@ func (t *turn) resolvePending(ctx context.Context, p *store.Pending) (*Reply, er
 			}
 			return t.placeOrders(ctx, pe.Orders)
 		}
-	case "send_reminders":
+	case pendSendReminders:
 		if t.member.IsHelper() {
 			break
 		}
@@ -2151,10 +2197,8 @@ func (a *Agent) finish(ctx context.Context, r *Reply) {
 	}
 }
 
-var langNames = map[string]string{"kn": "Kannada", "ta": "Tamil", "te": "Telugu", "mr": "Marathi", "bn": "Bengali", "gu": "Gujarati", "pa": "Punjabi", "ml": "Malayalam"}
-
 func (a *Agent) translate(ctx context.Context, text, lang string) (string, error) {
-	name := langNames[lang]
+	name := nlu.LangName(lang)
 	if name == "" {
 		return "", errors.New("unsupported language")
 	}
