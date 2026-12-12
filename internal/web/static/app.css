@@ -264,6 +264,7 @@ code { font-size: 13px; background: var(--raised); padding: 1px 6px; border-radi
 .pair input { flex: 1; min-width: 0; height: var(--control-height); border: 1px solid var(--control); border-radius: var(--radius-control); padding: 0 12px; font: inherit; font-size: 14px; background: #fff; color: var(--text); }
 .pair input::placeholder { color: var(--muted); }
 .small { display: inline-flex; align-items: center; gap: 6px; height: 32px; border: 1px solid var(--control); background: var(--surface); border-radius: var(--radius-control); padding: 0 12px; font-size: 14px; font-weight: 500; }
+.small svg { width: 10px; height: 10px; fill: currentColor; }
 .small:hover { border-color: var(--text); }
 .wa .code { font-size: 28px; font-weight: 600; line-height: 1.2; letter-spacing: .12em; margin: 12px 0 2px; }
 .muted { color: var(--muted); }
