@@ -147,7 +147,7 @@ func TestATokenFirebaseForgotIsDroppedAndOthersKept(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	for _, m := range s.got {
-		if m.Channel != "entries" || m.Data["kind"] != "entry" || m.Tag != "entry" {
+		if m.Channel != "entries" || m.Data["kind"] != "entry" || m.Tag != "entry-7" {
 			t.Fatalf("a helper's entry sent as %+v", m)
 		}
 	}
@@ -306,4 +306,20 @@ func TestASummaryWaitsForRoomInAFullQueue(t *testing.T) {
 		}
 	}
 	t.Fatal("the summary never reached the owner")
+}
+
+func TestOneShopsNotificationNeverReplacesAnothers(t *testing.T) {
+	tags := map[string]bool{}
+	for _, shop := range []int64{1, 2} {
+		for _, kind := range []Kind{Summary, HelperEntry} {
+			tag := message(kind, shop, "en", "one-phone").Tag
+			if tags[tag] {
+				t.Fatalf("tag %q is shared, so one notification would replace another", tag)
+			}
+			tags[tag] = true
+		}
+	}
+	if message(Summary, 1, "en", "x").Tag != message(SummaryOverdue, 1, "en", "x").Tag {
+		t.Fatal("a shop's summary should replace its own older summary")
+	}
 }

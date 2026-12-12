@@ -58,8 +58,8 @@ func TestSendPostsAHTTPv1Message(t *testing.T) {
 		"token":        "phone-token",
 		"notification": map[string]any{"title": "📒 आज का हिसाब", "body": "आज का हिसाब तैयार है। देखने के लिए खोलिए।"},
 		"data":         map[string]any{"screen": "home", "kind": "summary", "shop_id": "7"},
-		"android": map[string]any{"priority": "high", "collapse_key": "summary",
-			"notification": map[string]any{"channel_id": "summary", "tag": "summary"}},
+		"android": map[string]any{"priority": "high", "collapse_key": "summary-7",
+			"notification": map[string]any{"channel_id": "summary", "tag": "summary-7"}},
 	}
 	wantJSON, _ := json.Marshal(want)
 	gotJSON, _ := json.Marshal(msg)
