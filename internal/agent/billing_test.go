@@ -25,6 +25,9 @@ func newShopRig(t *testing.T) *rig {
 	if err := r.st.FinishOnboarding(ctx, shop.ID, "Naya Kirana", "hi"); err != nil {
 		t.Fatal(err)
 	}
+	if err := r.st.StartTrial(ctx, shop.ID); err != nil {
+		t.Fatal(err)
+	}
 	r.shop = shop.ID
 	return r
 }
@@ -60,6 +63,40 @@ func TestANewShopStartsOnATrialAndWorks(t *testing.T) {
 	rep := r.expect("Kamla didi ne 300 ka udhaar liya", "नया खाता खोलूँ")
 	if strings.Contains(rep.Text, "प्लान") {
 		t.Fatalf("a trial shop was warned: %q", rep.Text)
+	}
+}
+
+func TestTheTrialStartsWhenOnboardingFinishes(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	shop, err := r.st.CreateShop(ctx, "919800000088")
+	r.must(err)
+	r.shop = shop.ID
+	if b := r.billing(); b.Status != billing.Trial || b.PaidUntil != nil {
+		t.Fatalf("a shop that has not onboarded has billing %+v, want a trial not started yet", b)
+	}
+	r.expect("namaste", "दुकान का नाम")
+	n, err := r.st.StartTrials(ctx)
+	r.must(err)
+	if b := r.billing(); n != 0 || b.PaidUntil != nil {
+		t.Fatalf("a restart started %d trials, billing %+v: a shop still onboarding must wait", n, b)
+	}
+	r.expect("Naya Kirana Store, Hindi", "खाता तैयार है")
+	if b := r.billing(); b.Status != billing.Trial || b.PaidUntil == nil || b.DaysLeft != 30 {
+		t.Fatalf("after onboarding: %+v, want a 30 day trial", b)
+	}
+}
+
+func TestNoDueWarningWhileOnboarding(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	shop, err := r.st.CreateShop(ctx, "919800000089")
+	r.must(err)
+	r.shop = shop.ID
+	_, err = r.pool.Exec(ctx, `UPDATE shops SET paid_until = now() - interval '1 day' WHERE id = $1`, r.shop)
+	r.must(err)
+	if rep := r.expect("namaste", "दुकान का नाम"); strings.Contains(rep.Text, "प्लान") {
+		t.Fatalf("warned under the welcome question: %q", rep.Text)
 	}
 }
 
