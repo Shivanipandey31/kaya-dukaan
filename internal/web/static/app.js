@@ -1233,6 +1233,7 @@ function bindUI() {
   });
   $("#devicesPop").addEventListener("click", async (e) => {
     if (e.target.closest("[data-close]")) {
+      devicesSeq++;
       $("#devicesPop").hidden = true;
       return;
     }
