@@ -212,31 +212,42 @@ func say(l line, lang string) *Reply {
 	return &Reply{Text: text, Speak: speak, Lang: lang}
 }
 
-// under puts the reply below head, as one message.
-func (r *Reply) under(head *Reply) *Reply {
-	r.Text = head.Text + "\n" + r.Text
-	r.Speak = head.Speak + " " + r.Speak
-	r.cardAt += strings.Count(head.Text, "\n") + 1
+// and puts next below r as one message. The khata card stays under its own line, and a question in
+// next brings its buttons along.
+func (r *Reply) and(next *Reply) *Reply {
+	if r.Ledger == "" && next.Ledger != "" {
+		r.Ledger, r.cardAt = next.Ledger, next.cardAt+strings.Count(r.Text, "\n")+1
+	}
+	if r.Card == nil || next.Ledger != "" {
+		r.Card = next.Card
+	}
+	if len(r.Options) == 0 || !next.Saved && len(next.Options) > 0 {
+		r.Options = next.Options
+	}
+	r.Text += "\n" + next.Text
+	r.Speak += " " + next.Speak
+	r.Saved = r.Saved || next.Saved
 	return r
 }
 
-// stack joins replies into one message. The first-entry reply, with its khata card and tips, goes
-// last so the tips end the message.
+// stack joins replies into one message: entries written, then the first-entry card and tips, then
+// any question, so the message ends with what the owner has to answer.
 func stack(rs []*Reply) *Reply {
-	last := len(rs) - 1
-	for i, r := range rs {
-		if r.Ledger != "" {
-			last = i
+	var saved, card, asks []*Reply
+	for _, r := range rs {
+		switch {
+		case r.Ledger != "":
+			card = append(card, r)
+		case r.Saved:
+			saved = append(saved, r)
+		default:
+			asks = append(asks, r)
 		}
 	}
-	out := rs[last]
-	for i := len(rs) - 1; i >= 0; i-- {
-		if i != last {
-			out = out.under(rs[i])
-		}
-		if !rs[i].Saved && len(rs[i].Options) > 0 {
-			out.Options = rs[i].Options
-		}
+	order := append(append(saved, card...), asks...)
+	out := order[0]
+	for _, r := range order[1:] {
+		out = out.and(r)
 	}
 	return out
 }
@@ -1441,7 +1452,7 @@ func (t *turn) finishWith(ctx context.Context, s setupState, owner string, lead 
 		if err != nil {
 			return nil, err
 		}
-		return r.under(sayRich(head, t.lang)), nil
+		return sayRich(head, t.lang).and(r), nil
 	}
 	data := map[string]any{"name": t.shop.Name, "owner": owner, "lang": t.lang}
 	return sayRich(head.then(rTryEntry), t.lang).with("onboarded", data), nil
@@ -1766,7 +1777,7 @@ func (a *Agent) DailySummary(ctx context.Context, shopID int64, source string) (
 		return nil, err
 	}
 	if shop.OwnerName != "" {
-		r = r.under(t.say(lHello.f(shop.OwnerName)))
+		r = t.say(lHello.f(shop.OwnerName)).and(r)
 	}
 	a.finish(ctx, r)
 	meta, _ := json.Marshal(map[string]any{"card": r.Card, "options": r.Options, "scheduled": true})
