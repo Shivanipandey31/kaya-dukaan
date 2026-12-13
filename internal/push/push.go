@@ -158,11 +158,16 @@ func (p *Pusher) deliver(ctx context.Context, j job) {
 	}
 	for _, t := range list {
 		sctx, scancel := context.WithTimeout(ctx, sendTimeout)
-		err := p.sender.Send(sctx, message(j, shop.Lang, t.Token))
+		name := ""
+		if t.Shops > 1 {
+			name = shop.Name
+		}
+		err := p.sender.Send(sctx, message(j, shop.Lang, t.Token, name))
 		scancel()
 		switch {
 		case errors.Is(err, ErrGone):
-			if err := p.tokens.DropPushToken(ctx, j.shopID, t.ID); err != nil {
+			// The token is kept with the shop its session signed in to, which may be another of the number's.
+			if err := p.tokens.DropPushToken(ctx, t.ShopID, t.ID); err != nil {
 				p.log.Warn("drop push token", "shop", j.shopID, "err", err)
 			}
 		case err != nil:

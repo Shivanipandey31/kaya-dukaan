@@ -79,7 +79,7 @@ class HttpSessionRepositoryTest {
         val me = (repo.me() as Outcome.Ok).value
         assertEquals(901L, me.sessionId)
         val req = server.takeRequest()
-        assertEquals("/api/me", req.path)
+        assertEquals("the shop open on the phone", "/api/me?shop=12", req.path)
         assertEquals("Bearer real-token", req.getHeader("Authorization"))
     }
 
@@ -111,7 +111,7 @@ class HttpSessionRepositoryTest {
         server.takeRequest()
         val del = server.takeRequest()
         assertEquals("DELETE", del.method)
-        assertEquals("/api/auth/sessions/902", del.path)
+        assertEquals("/api/auth/sessions/902?shop=12", del.path)
         assertEquals("Bearer real-token", del.getHeader("Authorization"))
     }
 
@@ -181,7 +181,7 @@ class HttpSessionRepositoryTest {
         assertEquals("https://wa.me/919800000001?text=Hi", c.waLink)
         val req = server.takeRequest()
         assertEquals("POST", req.method)
-        assertEquals("/api/auth/whatsapp/link-code", req.path)
+        assertEquals("/api/auth/whatsapp/link-code?shop=12", req.path)
         assertEquals("Bearer real-token", req.getHeader("Authorization"))
     }
 
@@ -205,7 +205,7 @@ class HttpSessionRepositoryTest {
         assertTrue(repo.unlinkWhatsApp() is Outcome.Ok)
         val req = server.takeRequest()
         assertEquals("DELETE", req.method)
-        assertEquals("/api/auth/whatsapp/link", req.path)
+        assertEquals("/api/auth/whatsapp/link?shop=12", req.path)
         assertEquals(ApiError.NOT_LINKED, (repo.unlinkWhatsApp() as Outcome.Fail).error.code)
     }
 

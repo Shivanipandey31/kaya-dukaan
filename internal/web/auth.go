@@ -90,7 +90,9 @@ func sessionFrom(ctx context.Context) *store.Session {
 	return x
 }
 
-// signedIn wraps a handler that needs a session, in either login mode.
+// signedIn wraps a handler that needs a session, in either login mode. The session opens the shop
+// in ?shop= when its number is in it (403 not_your_shop otherwise), or else the shop it signed in to,
+// or else the first of the number's shops.
 func (s *Server) signedIn(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -102,38 +104,87 @@ func (s *Server) signedIn(h http.HandlerFunc) http.HandlerFunc {
 			fail(w, http.StatusUnauthorized, "login", "sign in first")
 			return
 		}
-		h(w, r.WithContext(context.WithValue(r.Context(), sessionKey{}, x)))
+		want := int64(0)
+		if q := r.URL.Query().Get("shop"); q != "" {
+			id, err := strconv.ParseInt(q, 10, 64)
+			if err != nil {
+				fail(w, http.StatusBadRequest, "bad_shop", "shop id must be a number")
+				return
+			}
+			want = id
+		}
+		in, err := s.sessionIn(r.Context(), x, want)
+		if err != nil {
+			s.broke(w, "db", err)
+			return
+		}
+		if in == nil {
+			notYourShop(w)
+			return
+		}
+		h(w, r.WithContext(context.WithValue(r.Context(), sessionKey{}, in)))
 	}
 }
 
+// sessionIn is the session as it opens a shop: shopID, or with 0 the shop it signed in to, or the
+// first other shop of its number when it is no longer in that one. nil when the number is not in
+// the shop. Every request checks this, so a number taken out of a shop loses it at once.
+func (s *Server) sessionIn(ctx context.Context, x *store.Session, shopID int64) (*store.Session, error) {
+	if shopID == 0 {
+		shopID = x.HomeShop
+		if x.Role == "" {
+			shops, err := s.Store.PhoneShops(ctx, x.Phone)
+			if err != nil || len(shops) == 0 {
+				return nil, err
+			}
+			shopID = shops[0].Shop.ID
+		}
+	}
+	m, err := s.Store.NumberMember(ctx, shopID, x.Phone)
+	if err != nil || m == nil {
+		return nil, err
+	}
+	in := *x
+	in.ShopID, in.MemberID, in.Role = shopID, m.ID, m.Role
+	return &in, nil
+}
+
+func notYourShop(w http.ResponseWriter) {
+	fail(w, http.StatusForbidden, "not_your_shop", "this number is not in this shop any more: pick one of your shops")
+}
+
 // shopGate wraps the /api/shops/{id}/... routes. With WEB_LOGIN=required the request needs a
-// session for that very shop; open, anyone may use any shop as before, and a session only says who
-// is writing.
+// session whose number is in that very shop, checked on every request; open, anyone may use any
+// shop as before, and a session only says who is writing, in a shop its number is in.
 func (s *Server) shopGate(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		x, ok := s.session(w, r)
 		if !ok {
 			return
 		}
-		if s.LoginRequired {
-			if x == nil {
-				fail(w, http.StatusUnauthorized, "login", "sign in first")
-				return
-			}
-			if id, err := strconv.ParseInt(r.PathValue("id"), 10, 64); err == nil && id != x.ShopID {
-				fail(w, http.StatusForbidden, "not_your_shop", "this is not your shop")
-				return
-			}
+		if x == nil && s.LoginRequired {
+			fail(w, http.StatusUnauthorized, "login", "sign in first")
+			return
 		}
-		if x != nil && x.ShopID != pathShop(r) {
-			x = nil
+		if x != nil {
+			in, err := s.sessionIn(r.Context(), x, pathShop(r))
+			if err != nil {
+				s.broke(w, "db", err)
+				return
+			}
+			if in == nil && s.LoginRequired {
+				notYourShop(w)
+				return
+			}
+			x = in
 		}
 		h(w, r.WithContext(context.WithValue(r.Context(), sessionKey{}, x)))
 	}
 }
 
-// ownerGate is shopGate for what only the owner may do or see, as on WhatsApp: a helper's session
-// gets 403 owner_only. Without a session (WEB_LOGIN=open) it changes nothing.
+// ownerGate is shopGate for what only the owner may do or see, as on WhatsApp: a session whose
+// number is a helper in this shop gets 403 owner_only, even when it owns another shop. Without a
+// session (WEB_LOGIN=open) it changes nothing.
 func (s *Server) ownerGate(h http.HandlerFunc) http.HandlerFunc {
 	return s.shopGate(func(w http.ResponseWriter, r *http.Request) {
 		if x := sessionFrom(r.Context()); x != nil && x.Role != store.RoleOwner {
@@ -315,13 +366,12 @@ type sessionView struct {
 	Current bool `json:"current"`
 }
 
+// sessionList lists the devices signed in to the open shop. A session belongs to a number and opens
+// all its shops, so the owner sees every device whose number is in this shop, wherever it signed
+// in, and a helper sees their own number's.
 func (s *Server) sessionList(w http.ResponseWriter, r *http.Request) {
 	x := sessionFrom(r.Context())
-	// The owner sees every device in the shop, so a helper's lost phone can be signed out too.
-	list, err := s.Store.Sessions(r.Context(), x.ShopID, x.MemberID, time.Now())
-	if x.Role == store.RoleOwner {
-		list, err = s.Store.ShopSessions(r.Context(), x.ShopID, time.Now())
-	}
+	list, err := s.Store.ShopSessions(r.Context(), x.ShopID, ownPhone(x), time.Now())
 	if err != nil {
 		s.broke(w, "db", err)
 		return
@@ -333,6 +383,16 @@ func (s *Server) sessionList(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+// ownPhone is "" for an owner, who may see and sign out every device of the shop, or the number
+// of a helper, who may only see and sign out their own.
+func ownPhone(x *store.Session) string {
+	if x.Role == store.RoleOwner {
+		return ""
+	}
+	return x.Phone
+}
+
+// endSession signs a device out of every shop, since its session is one for all of them.
 func (s *Server) endSession(w http.ResponseWriter, r *http.Request) {
 	x := sessionFrom(r.Context())
 	id, err := strconv.ParseInt(r.PathValue("sid"), 10, 64)
@@ -340,11 +400,7 @@ func (s *Server) endSession(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "bad_session", "session id must be a number")
 		return
 	}
-	end := func() error { return s.Store.EndSession(r.Context(), x.ShopID, x.MemberID, id) }
-	if x.Role == store.RoleOwner {
-		end = func() error { return s.Store.EndShopSession(r.Context(), x.ShopID, id) }
-	}
-	if err := end(); err != nil {
+	if err := s.Store.EndShopSession(r.Context(), x.ShopID, ownPhone(x), id); err != nil {
 		fail(w, http.StatusNotFound, "no_session", "no such session")
 		return
 	}
@@ -356,7 +412,7 @@ func (s *Server) endSession(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	x := sessionFrom(r.Context())
-	if err := s.Store.EndSession(r.Context(), x.ShopID, x.MemberID, x.ID); err != nil {
+	if err := s.Store.EndSession(r.Context(), x.HomeShop, x.ID); err != nil {
 		s.broke(w, "db", err)
 		return
 	}

@@ -49,6 +49,7 @@ object Notifications {
         val open = Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         PushTarget.screen(data[PushTarget.EXTRA_SCREEN])?.let { open.putExtra(PushTarget.EXTRA_SCREEN, it) }
+        PushTarget.shop(data[PushTarget.EXTRA_SHOP])?.let { open.putExtra(PushTarget.EXTRA_SHOP, it.toString()) }
         val tap = PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = NotificationCompat.Builder(context, if (channel == ENTRIES) ENTRIES else SUMMARY)
             .setSmallIcon(R.drawable.ic_notification)

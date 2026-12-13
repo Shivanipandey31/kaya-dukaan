@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -77,6 +78,7 @@ type Server struct {
 	codeSends  clientLimiter
 	codeChecks clientLimiter
 	linkCodes  clientLimiter
+	shopAdds   clientLimiter
 
 	authMu         sync.Mutex
 	sessionsBefore int64
@@ -142,6 +144,7 @@ func (s *Server) Routes() http.Handler {
 	s.adminRoutes(mux)
 	s.signupRoutes(mux)
 	s.authRoutes(mux)
+	s.shopRoutes(mux)
 	s.pushRoutes(mux)
 	mux.HandleFunc("GET /healthz", s.healthz)
 	return logRequests(s.Log, mux)
@@ -385,16 +388,12 @@ func (s *Server) shopView(shop *store.Shop) *store.Shop {
 	return &v
 }
 
-// myShops is the shop list a signed-in page gets: its own shop.
+// myShops is the shop list a signed-in page gets: every shop its number is in.
 func (s *Server) myShops(w http.ResponseWriter, r *http.Request) {
-	shop, err := s.Store.Shop(r.Context(), sessionFrom(r.Context()).ShopID)
+	list, err := s.numberShops(r.Context(), sessionFrom(r.Context()))
 	if err != nil {
 		s.broke(w, "db", err)
 		return
-	}
-	list := []*store.Shop{}
-	if shop != nil {
-		list = append(list, shop)
 	}
 	writeJSON(w, http.StatusOK, list)
 }
@@ -885,8 +884,23 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.signedIn(func(w http.ResponseWriter, r *http.Request) {
-		shopID := sessionFrom(r.Context()).ShopID
-		// A signed-in page hears about its own shop, and whether Kaya's WhatsApp is up, never its QR code.
+		x := sessionFrom(r.Context())
+		// A signed-in page hears about the shops of its number, and whether Kaya's WhatsApp is up,
+		// never its QR code. The shops are looked up again with every check that the session is
+		// alive, so a shop the number joins or leaves is heard or dropped within a ping.
+		var mine atomic.Pointer[map[int64]bool]
+		load := func() bool {
+			list, err := s.Store.PhoneShops(r.Context(), x.Phone)
+			if err != nil {
+				return true
+			}
+			ids := map[int64]bool{}
+			for _, m := range list {
+				ids[m.Shop.ID] = true
+			}
+			mine.Store(&ids)
+			return len(ids) > 0
+		}
 		keep := func(msg string) bool {
 			var e struct {
 				Type   eventType `json:"type"`
@@ -895,11 +909,15 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 			if json.Unmarshal([]byte(msg), &e) != nil {
 				return false
 			}
-			return e.Type == eventWhatsApp || (e.Type == eventShop && e.ShopID == shopID)
+			ids := mine.Load()
+			return e.Type == eventWhatsApp || (e.Type == eventShop && ids != nil && (*ids)[e.ShopID])
 		}
 		alive := func() bool {
 			still, err := s.Store.SessionByToken(r.Context(), sessionHash(mustToken(r)), time.Now(), sessionTouch, sessionKeep)
-			return err != nil || still != nil
+			if err != nil {
+				return true
+			}
+			return still != nil && load()
 		}
 		s.streamKept(w, r, &s.subs, first, alive, keep)
 	})(w, r)

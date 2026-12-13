@@ -12,6 +12,11 @@ data class Session(
     val device: String,
     val createdAt: Long,
     val mock: Boolean,
+    /**
+     * True once a shop was chosen on this phone (or the number has only one): [shopId] and [role]
+     * are then the shop the app opens, remembered until logout.
+     */
+    val picked: Boolean = false,
 )
 
 /** Where the logged-in session lives on the phone. */

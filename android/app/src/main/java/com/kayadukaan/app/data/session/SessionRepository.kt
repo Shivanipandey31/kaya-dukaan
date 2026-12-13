@@ -1,10 +1,13 @@
 package com.kayadukaan.app.data.session
 
+import com.kayadukaan.app.data.api.AddShopRequest
 import com.kayadukaan.app.data.api.ApiError
 import com.kayadukaan.app.data.api.DeviceSession
 import com.kayadukaan.app.data.api.KayaApi
 import com.kayadukaan.app.data.api.LinkCode
 import com.kayadukaan.app.data.api.Me
+import com.kayadukaan.app.data.api.MyShop
+import com.kayadukaan.app.data.api.MyShops
 import com.kayadukaan.app.data.api.Outcome
 import com.kayadukaan.app.data.api.SignedIn
 import com.kayadukaan.app.data.api.apiCall
@@ -37,6 +40,15 @@ interface SessionRepository {
 
     /** Forgets the session on this phone only, after the server said it is gone. */
     suspend fun forget()
+
+    /** Every shop the signed-in number is in. */
+    suspend fun shops(): Outcome<MyShops>
+
+    /** Makes a new shop the number owns; [open] it to use it. */
+    suspend fun addShop(name: String): Outcome<MyShop>
+
+    /** Opens [shop] on this phone, with the number's role there, until another is picked or logout. */
+    suspend fun open(shop: MyShop)
 }
 
 private val notLoggedIn = Outcome.Fail(ApiError(401, ApiError.LOGIN, "not logged in"))
@@ -64,11 +76,21 @@ class HttpSessionRepository(
         return Outcome.Ok(s)
     }
 
-    override suspend fun me() = apiCall { api().me() }
-    override suspend fun devices() = apiCall { api().sessions() }
-    override suspend fun removeDevice(id: String) = apiCallNoContent { api().removeSession(id) }
-    override suspend fun linkCode() = apiCall { api().linkCode() }
-    override suspend fun unlinkWhatsApp() = apiCallNoContent { api().unlinkWhatsApp() }
+    /** The shop open on this phone, which the account calls name. */
+    private suspend fun openShop(): Long? = store.session.first()?.shopId?.takeIf { it > 0 }
+
+    override suspend fun me() = apiCall { api().me(openShop()) }
+    override suspend fun devices() = apiCall { api().sessions(openShop()) }
+    override suspend fun removeDevice(id: String) = apiCallNoContent { api().removeSession(id, openShop()) }
+    override suspend fun linkCode() = apiCall { api().linkCode(openShop()) }
+    override suspend fun unlinkWhatsApp() = apiCallNoContent { api().unlinkWhatsApp(openShop()) }
+    override suspend fun shops() = apiCall { api().myShops() }
+    override suspend fun addShop(name: String) = apiCall { api().addShop(AddShopRequest(name)) }
+
+    override suspend fun open(shop: MyShop) {
+        val s = store.session.first() ?: return
+        store.save(s.copy(shopId = shop.id, memberId = if (shop.id == s.shopId) s.memberId else 0, role = shop.role, picked = true))
+    }
 
     override suspend fun logout(): Outcome<Unit> {
         beforeLogout()
@@ -142,6 +164,19 @@ class MockSessionRepository(
     }
 
     override suspend fun forget() = store.clear()
+
+    /** A made-up session has only the shop it signed in to. */
+    override suspend fun shops(): Outcome<MyShops> {
+        val s = store.session.first() ?: return notLoggedIn
+        return Outcome.Ok(MyShops(listOf(MyShop(s.shopId, role = s.role)), owned = if (s.role == "owner") 1 else 0))
+    }
+
+    override suspend fun addShop(name: String): Outcome<MyShop> = Outcome.Fail(ApiError(401, ApiError.LOGIN, "mock session"))
+
+    override suspend fun open(shop: MyShop) {
+        val s = store.session.first() ?: return
+        store.save(s.copy(shopId = shop.id, role = shop.role, picked = true))
+    }
 
     /** Lets a test or a demo show more than one device. */
     fun addOtherDevice(d: DeviceSession) {

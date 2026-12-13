@@ -46,7 +46,7 @@ func fakeFCM(t *testing.T, status int, body string) (*httptest.Server, *[]sent) 
 func TestSendPostsAHTTPv1Message(t *testing.T) {
 	srv, got := fakeFCM(t, 200, `{"name":"projects/kaya-test/messages/1"}`)
 	f := newFCM(srv.URL+"/v1/projects/kaya-test/messages:send", srv.Client())
-	err := f.Send(context.Background(), message(job{shopID: 7, kind: Summary}, "hi", "phone-token"))
+	err := f.Send(context.Background(), message(job{shopID: 7, kind: Summary}, "hi", "phone-token", ""))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +87,7 @@ func TestSendTellsAGoneTokenFromOtherErrors(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			srv, _ := fakeFCM(t, c.status, c.body)
-			err := newFCM(srv.URL, srv.Client()).Send(context.Background(), message(job{shopID: 7, kind: HelperEntry}, "en", "x"))
+			err := newFCM(srv.URL, srv.Client()).Send(context.Background(), message(job{shopID: 7, kind: HelperEntry}, "en", "x", ""))
 			if err == nil || errors.Is(err, ErrGone) != c.gone {
 				t.Fatalf("err %v, gone want %v", err, c.gone)
 			}
@@ -102,7 +102,7 @@ func TestSendGivesUpWhenFirebaseIsSlow(t *testing.T) {
 	defer close(block)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if err := newFCM(srv.URL, srv.Client()).Send(ctx, message(job{shopID: 7, kind: Summary}, "en", "x")); err == nil {
+	if err := newFCM(srv.URL, srv.Client()).Send(ctx, message(job{shopID: 7, kind: Summary}, "en", "x", "")); err == nil {
 		t.Fatal("a send with its time up did not fail")
 	}
 }
@@ -159,7 +159,7 @@ func TestNewFCMSignsInWithTheServiceAccount(t *testing.T) {
 	srv, got := fakeFCM(t, 200, `{}`)
 	f.url = srv.URL + "/send"
 	for range 2 {
-		if err := f.Send(context.Background(), message(job{shopID: 7, kind: Summary}, "en", "x")); err != nil {
+		if err := f.Send(context.Background(), message(job{shopID: 7, kind: Summary}, "en", "x", "")); err != nil {
 			t.Fatal(err)
 		}
 	}

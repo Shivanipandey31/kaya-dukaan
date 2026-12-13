@@ -6,6 +6,9 @@ import assert from "node:assert/strict";
 import puppeteer from "puppeteer-core";
 
 const BASE = process.env.KD_URL || "http://localhost:3000";
+
+// numberShops is /api/auth/shops for a faked sign-in: the number is in the one shop, with role.
+const numberShops = (id, role) => ({ shops: [{ id, name: "Demo", is_demo: true, role, whatsapp_active: false, billing: { status: "trial" } }], owned: role === "owner" ? 1 : 0, max_owned: 5 });
 const CHROME = process.env.CHROME_PATH || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const WAIT = 12000;
 
@@ -214,6 +217,10 @@ async function signedInPage(whatsapp) {
       }
       if (url.pathname === "/api/me") {
         json(r, { shop_id: id, member_id: 1, role: "owner", session_id: 1, shop_name: "Demo", lang: "hi", onboarded: true });
+        return true;
+      }
+      if (url.pathname === "/api/auth/shops") {
+        json(r, numberShops(id, "owner"));
         return true;
       }
       return false;

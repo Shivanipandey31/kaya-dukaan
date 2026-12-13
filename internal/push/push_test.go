@@ -14,15 +14,17 @@ import (
 )
 
 type fakeTokens struct {
-	mu      sync.Mutex
-	lang    map[int64]string
-	tokens  map[int64][]store.PushToken
-	dropped []int64
-	asked   []bool
+	mu        sync.Mutex
+	lang      map[int64]string
+	tokens    map[int64][]store.PushToken
+	dropped   []int64
+	asked     []bool
+	name      map[int64]string
+	droppedIn []int64
 }
 
 func (f *fakeTokens) Shop(_ context.Context, id int64) (*store.Shop, error) {
-	return &store.Shop{ID: id, Lang: f.lang[id]}, nil
+	return &store.Shop{ID: id, Lang: f.lang[id], Name: f.name[id]}, nil
 }
 
 func (f *fakeTokens) PushTokens(_ context.Context, shopID int64, ownerOnly bool) ([]store.PushToken, error) {
@@ -36,6 +38,7 @@ func (f *fakeTokens) DropPushToken(_ context.Context, shopID, id int64) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.dropped = append(f.dropped, id)
+	f.droppedIn = append(f.droppedIn, shopID)
 	var kept []store.PushToken
 	for _, t := range f.tokens[shopID] {
 		if t.ID != id {
@@ -234,7 +237,7 @@ func TestNotificationsNameNoCustomerOrAmount(t *testing.T) {
 				t.Errorf("kind %d %s carries an amount or a blank to fill: %q", kind, lang, w.body)
 			}
 		}
-		m := message(job{shopID: 7, kind: kind}, "en", "t")
+		m := message(job{shopID: 7, kind: kind}, "en", "t", "")
 		if len(m.Data) != 3 || m.Data["screen"] == "" || m.Data["kind"] == "" || m.Data["shop_id"] != "7" {
 			t.Errorf("kind %d data %v", kind, m.Data)
 		}
@@ -312,14 +315,48 @@ func TestOneShopsNotificationNeverReplacesAnothers(t *testing.T) {
 	tags := map[string]bool{}
 	for _, shop := range []int64{1, 2} {
 		for _, kind := range []Kind{Summary, HelperEntry} {
-			tag := message(job{shopID: shop, kind: kind}, "en", "one-phone").Tag
+			tag := message(job{shopID: shop, kind: kind}, "en", "one-phone", "").Tag
 			if tags[tag] {
 				t.Fatalf("tag %q is shared, so one notification would replace another", tag)
 			}
 			tags[tag] = true
 		}
 	}
-	if message(job{shopID: 1, kind: Summary}, "en", "x").Tag != message(job{shopID: 1, kind: SummaryOverdue}, "en", "x").Tag {
+	if message(job{shopID: 1, kind: Summary}, "en", "x", "").Tag != message(job{shopID: 1, kind: SummaryOverdue}, "en", "x", "").Tag {
 		t.Fatal("a shop's summary should replace its own older summary")
+	}
+}
+
+func TestANumberInSeveralShopsSeesWhichShopANotificationIsFor(t *testing.T) {
+	tokens := &fakeTokens{lang: map[int64]string{7: "hi"}, name: map[int64]string{7: "Balaji Kirana"}, tokens: map[int64][]store.PushToken{
+		// The owner's phone signed in once, kept with shop 9; another phone whose number has one shop.
+		7: {{ID: 1, ShopID: 9, Token: "many", Shops: 3}, {ID: 2, ShopID: 7, Token: "one", Shops: 1}},
+	}}
+	s := &fakeSender{done: make(chan struct{}, 10), fail: map[string]error{"many": ErrGone}}
+	p := New(s, tokens, quiet())
+	running(t, p)
+	p.Notify(7, Summary)
+	wait(t, s, 2)
+	for _, m := range s.got {
+		named := strings.HasSuffix(m.Title, " · Balaji Kirana")
+		if named != (m.Token == "many") || !strings.HasPrefix(m.Title, "📒 आज का हिसाब") || m.Data["shop_id"] != "7" {
+			t.Errorf("%s got title %q data %v", m.Token, m.Title, m.Data)
+		}
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		tokens.mu.Lock()
+		in := append([]int64(nil), tokens.droppedIn...)
+		tokens.mu.Unlock()
+		if len(in) == 1 {
+			if in[0] != 9 {
+				t.Fatalf("a token Firebase forgot was dropped in shop %d, not shop 9 where it is kept", in[0])
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the forgotten token was not dropped")
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
