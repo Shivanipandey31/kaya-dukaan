@@ -267,23 +267,139 @@ func TestAWrongExpiredOrUsedLinkCodeChangesNothing(t *testing.T) {
 	}
 }
 
-func TestANumberOfAnotherShopIsLinkedAsOneMoreShop(t *testing.T) {
+func TestANumberWithShopsThatLinksStaysWhereItWas(t *testing.T) {
 	h := newCodeHub(t)
 	shopB := h.openShopByCode(ownerB, "Balaji Stores")
 	in := h.signUpOnWeb(ownerA, "en")
-	h.expect(ownerB, h.linkLine(in, "en"), "WhatsApp linked ✅")
+	h.expect(ownerB, h.linkLine(in, "en"), "This WhatsApp is now also linked to *new shop* as its owner", `say "dukaan badlo"`)
 	list := h.phoneShops(ownerB)
-	if len(list) != 2 || list[0].Shop.ID != in.ShopID || !list[0].Member.IsOwner() || list[1].Shop.ID != shopB {
-		t.Fatalf("the linked number has %+v, want the new shop first and its own shop kept", list)
+	if len(list) != 2 || list[0].Shop.ID != shopB || list[1].Shop.ID != in.ShopID || !list[1].Member.IsOwner() {
+		t.Fatalf("the linked number has %+v, want its own shop still first and the linked one kept", list)
 	}
-	h.expect(ownerB, "Shree Ganesh Kirana", "Shree Ganesh Kirana")
-	h.expect(ownerB, "Sharma ji", "Sharma ji")
-	h.expect(ownerB, "Balaji pe chalo", "Balaji Stores")
-	if shop, m := h.whoIs(ownerB); shop == nil || shop.ID != shopB || !m.IsOwner() || m.WAPhone != "" {
-		t.Fatalf("after switching back the number finds %+v as %+v", shop, m)
+	h.expect(ownerB, "Ramesh ne 100 udhaar liya", "*[Balaji Stores]*", "₹100")
+	if got := h.balance(shopB, "Ramesh"); got != 100 {
+		t.Fatalf("Ramesh owes %d in the number's own shop, want 100", got)
+	}
+	h.send(ownerB, "dukaan badlo")
+	if shop, m := h.whoIs(ownerB); shop == nil || shop.ID != in.ShopID || !m.IsOwner() || m.WAPhone != ownerB {
+		t.Fatalf("after switching the number finds %+v as %+v", shop, m)
 	}
 	if shop, _ := h.whoIs(ownerA); shop == nil || shop.ID != in.ShopID {
 		t.Fatalf("the sign-in number finds %+v", shop)
+	}
+}
+
+func TestLinkingNeverMovesTheSignInNumbersShop(t *testing.T) {
+	h := newHub(t)
+	shopA := h.openShop(ownerA, "Shree Ganesh Kirana")
+	shopB := h.secondShop(ownerA, "Balaji General Store")
+	h.expect(ownerA, "Shree Ganesh pe chalo", "Shree Ganesh Kirana")
+	var ownerB int64
+	for _, m := range h.phoneShops(ownerA) {
+		if m.Shop.ID == shopB {
+			ownerB = m.Member.ID
+		}
+	}
+	line, err := h.ag.NewLinkCode(shopB, ownerB, "hi", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.expect(business, line.Text, "WhatsApp जुड़ गया ✅")
+	h.expect(business, "Suresh ne 200 udhaar liya", "₹200")
+	h.expect(ownerA, "Ramesh ne 100 udhaar liya", "*[Shree Ganesh Kirana]*", "₹100")
+	if a, b := h.balance(shopA, "Ramesh"), h.balance(shopB, "Suresh"); a != 100 || b != 200 {
+		t.Fatalf("Ramesh owes %d in shop A, Suresh %d in shop B; want 100 and 200", a, b)
+	}
+	h.send(business, "dukaan badlo")
+	if shop, _ := h.whoIs(ownerA); shop == nil || shop.ID != shopA {
+		t.Fatalf("the linked number's switch moved the sign-in number to %+v", shop)
+	}
+}
+
+func TestLinkingDropsTheShopTheNumberOnlyStarted(t *testing.T) {
+	h := newHub(t)
+	h.send(business, "namaste")
+	if n := len(h.phoneShops(business)); n != 1 {
+		t.Fatalf("hello made %d shops", n)
+	}
+	in := h.signUpOnWeb(ownerA, "hi")
+	h.expect(business, h.linkLine(in, "hi"), "WhatsApp जुड़ गया ✅", "आपकी दुकान का नाम क्या है?")
+	if list := h.phoneShops(business); len(list) != 1 || list[0].Shop.ID != in.ShopID {
+		t.Fatalf("the linked number has %+v, want only the linked shop", list)
+	}
+	if n := h.shops(); n != 1 {
+		t.Fatalf("%d shops, want only the signed-up one", n)
+	}
+}
+
+func TestTheOldLinkedNumbersSessionsEnd(t *testing.T) {
+	h := newCodeHub(t)
+	ctx := context.Background()
+	in := h.signUpOnWeb(ownerA, "hi")
+	h.send(business, h.linkLine(in, "hi"))
+	session := func(hash, phone string) {
+		if _, err := h.st.CreateSession(ctx, in.ShopID, in.MemberID, hash, phone, "app", "", time.Now().Add(time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	live := func(hash string) bool {
+		x, err := h.st.SessionByToken(ctx, hash, time.Now(), time.Hour, time.Hour)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return x != nil
+	}
+	session("own", ownerA)
+	session("linked", business)
+	h.send(business2, h.linkLine(in, "hi"))
+	if live("linked") || !live("own") {
+		t.Fatalf("after replacing the link: linked number's session %v, sign-in number's %v", live("linked"), live("own"))
+	}
+	session("linked2", business2)
+	if err := h.ag.UnlinkWhatsApp(ctx, in.ShopID, in.MemberID, "hi"); err != nil {
+		t.Fatal(err)
+	}
+	if live("linked2") || !live("own") {
+		t.Fatalf("after unlinking: linked number's session %v, sign-in number's %v", live("linked2"), live("own"))
+	}
+}
+
+func TestALinkedNumberAddsItsOwnShopWithTheModel(t *testing.T) {
+	h := newHub(t)
+	in := h.signUpOnWeb(ownerA, "hi")
+	h.send(business, h.linkLine(in, "hi"))
+	h.send(business, "Shree Ganesh Kirana")
+	h.expect(business, "Sharma ji", "Sharma ji")
+	h.withGroq(&fakeGroq{said: `{"intent":"new_shop","confidence":0.95}`})
+	h.expect(business, "ek aur dukaan kholni hai", "नई दुकान जोड़ूँ?")
+	h.expect(business, "haan", "नई दुकान का नाम बोलिए")
+	list := h.phoneShops(business)
+	if len(list) != 2 || list[0].Member.Phone != business || !list[0].Member.IsOwner() {
+		t.Fatalf("the linked number has %+v, want a new shop of its own first", list)
+	}
+	if n := len(h.phoneShops(ownerA)); n != 1 {
+		t.Fatalf("the sign-in number got %d shops", n)
+	}
+}
+
+func TestAContactsReplyGoesToTheLinkedNumber(t *testing.T) {
+	h := newCodeHub(t)
+	in := h.signUpOnWeb(ownerA, "hi")
+	h.send(business, h.linkLine(in, "hi"))
+	h.send(business, "Shree Ganesh Kirana")
+	h.expect(business, "Sharma ji", "Sharma ji")
+	h.saved(in.ShopID, "customer", "Ramesh Yadav", ramesh, 880)
+	h.withGroq(&fakeGroq{heard: "शाम को पैसे दे दूँगा", said: `{"want":"none"}`})
+	if _, err := handleWhatsApp(context.Background(), h.srv, h.ag, h.st, "", wa.Incoming{Phone: ramesh, Audio: []byte("OggS fake"), AudioMime: "audio/ogg"}); err != nil {
+		t.Fatal(err)
+	}
+	if told := h.wa.to(business); len(told) == 0 || !strings.Contains(told[len(told)-1], "शाम को पैसे दे दूँगा") {
+		t.Fatalf("the linked number was told %q", told)
+	}
+	for _, m := range h.wa.to(ownerA) {
+		if strings.Contains(m, "शाम को पैसे") {
+			t.Fatalf("the sign-in number was told the reply too: %q", m)
+		}
 	}
 }
 
