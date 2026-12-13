@@ -517,6 +517,12 @@ func (k pendingKind) asking() (q string, known bool) {
 		return "confirm", true
 	case pendAskPack:
 		return "pack size (a number)", true
+	case pendAskSupplier:
+		return "who supplies the item (a distributor's name)", true
+	case pendSupplierPhone:
+		return "the distributor's mobile number", true
+	case pendGoods:
+		return "add the ordered goods to stock now, or keep them pending until they arrive", true
 	case pendOnboard:
 		return "", true
 	}
@@ -668,6 +674,8 @@ type turn struct {
 	lang   string
 	text   string
 	member *store.Member
+	// target is the order whose goods a stock line is for, when one was picked.
+	target *int64
 	// soonSaid is set once the reply already says which languages are coming.
 	soonSaid bool
 }
@@ -708,6 +716,8 @@ func (t *turn) dispatch(ctx context.Context) (*Reply, error) {
 		return t.stock(ctx)
 	case nlu.StockIn, nlu.StockOut:
 		return t.moveStock(ctx)
+	case nlu.Receive:
+		return t.receive(ctx)
 	case nlu.SetPack:
 		return t.setPack(ctx)
 	case nlu.Summary:
@@ -784,6 +794,7 @@ type pendingEntry struct {
 	Options    []pendingOpt   `json:"options,omitempty"`
 	Orders     []pendingOrder `json:"orders,omitempty"`
 	Customers  []int64        `json:"customers,omitempty"`
+	OrderIDs   []int64        `json:"order_ids,omitempty"`
 	// A stock move waiting for a pack size: Qty of Unit of the product, and the question asked,
 	// how many PackOf are in one Pack.
 	ProductID int64   `json:"product_id,omitempty"`
@@ -1148,82 +1159,32 @@ func (t *turn) reorder(ctx context.Context) (*Reply, error) {
 	if in.QtyTooBig {
 		return t.say(qtyTooBig()).with("unsure", nil), nil
 	}
-	var orders []pendingOrder
 	if in.Product != "" {
-		var prod *store.Product
-		cands := make([]nlu.Candidate, len(t.data.products))
-		for i, p := range t.data.products {
-			cands[i] = nlu.Candidate{ID: p.ID, Name: p.Name, Aliases: p.Aliases}
-		}
-		if m := nlu.FindNames(nlu.Tokens(in.Product), cands); len(m) > 0 {
-			for i := range t.data.products {
-				if t.data.products[i].ID == m[0].ID {
-					prod = &t.data.products[i]
-				}
-			}
-		}
-		if prod == nil {
-			return t.say(lWhichProduct).with("ask", nil), nil
-		}
-		orders = append(orders, t.orderFor(prod, in.Qty, in.Unit))
-	} else {
-		for i := range t.data.products {
-			p := &t.data.products[i]
-			if p.Stock <= p.ReorderLevel {
-				orders = append(orders, t.orderFor(p, 0, ""))
-			}
-		}
-		if len(orders) == 0 {
-			return t.say(lStockFine).with("stock", nil), nil
-		}
+		return t.orderItem(ctx, in.Product, in.Distributor, in.Qty, in.Unit)
 	}
 	var valid []pendingOrder
-	for _, o := range orders {
-		if o.DistributorID != 0 {
+	var orphans []string
+	for i := range t.data.products {
+		p := &t.data.products[i]
+		if p.Stock > p.ReorderLevel {
+			continue
+		}
+		switch o := t.orderFor(p, 0, ""); {
+		case o.DistributorID == 0:
+			orphans = append(orphans, p.Name)
+		case o.Qty > 0:
 			valid = append(valid, o)
 		}
 	}
-	if len(valid) == 0 {
-		return t.say(lWhichProduct).with("ask", nil), nil
+	switch {
+	case len(valid) > 0:
+		return t.askOrder(ctx, nil, valid, false)
+	case len(orphans) > 0:
+		return sayRich(rLowNoSupplier.f(strings.Join(orphans, ", ")).then(rOrderHow), t.lang).with("stock", nil), nil
+	case in.Type == nlu.Reorder:
+		return sayRich(plain(lStockFine).then(plain(lWhichProduct)).then(rOrderHow), t.lang).with("ask", nil), nil
 	}
-	if err := t.setPending(ctx, pendSendOrder, pendingEntry{Orders: valid, Said: t.text}); err != nil {
-		return nil, err
-	}
-	if len(valid) == 1 {
-		o := valid[0]
-		ask := lOrderAsk.fl(same(o.Distributor), amt(o.Qty, o.Unit, nil), same(o.Product))
-		if p := t.product(o.ProductID); p != nil {
-			ask = t.stockStatus(p).join(ask)
-		}
-		return t.say(ask).with("order_confirm", valid, "Haan, bhej do", "Nahi"), nil
-	}
-	var hi, sp, en, dists []string
-	seen := map[string]bool{}
-	for _, o := range valid {
-		p := t.product(o.ProductID)
-		switch {
-		case p != nil && p.Stock == 0:
-			hi = append(hi, o.Product+" khatam")
-			sp = append(sp, o.Product+" खत्म")
-			en = append(en, o.Product+" out of stock")
-		case p != nil:
-			left := amt(p.Stock, p.Unit, p.Packs)
-			hi = append(hi, o.Product+" sirf "+left.hi)
-			sp = append(sp, o.Product+" सिर्फ़ "+left.hiSpeak)
-			en = append(en, o.Product+" only "+left.en)
-		}
-		if !seen[o.Distributor] {
-			seen[o.Distributor] = true
-			dists = append(dists, o.Distributor)
-		}
-	}
-	d := strings.Join(dists, ", ")
-	l := line{
-		fmt.Sprintf(lLowStock.hi, strings.Join(hi, ", "), d),
-		fmt.Sprintf(lLowStock.hiSpeak, strings.Join(sp, ", "), d),
-		fmt.Sprintf(lLowStock.en, strings.Join(en, ", "), d),
-	}
-	return t.say(l).with("order_confirm", valid, "Haan, bhej do", "Nahi"), nil
+	return t.say(lStockFine).with("stock", nil), nil
 }
 
 // stock answers "aate ki kitni bori bachi hai?" and offers to reorder when it is low.
@@ -1263,7 +1224,7 @@ func (t *turn) notStocked(said string) *Reply {
 	if name := cleanName(said); name != "" {
 		return t.say(lNotStocked.f(name)).with("unknown", nil)
 	}
-	return t.say(lWhichProduct).with("ask", nil)
+	return sayRich(rNameItem, t.lang).with("ask", nil)
 }
 
 // stockCard is the dashboard card for a product's stock, with the amounts already said.
@@ -1305,10 +1266,47 @@ func amt(qty float64, unit string, packs units.Packs) line {
 // back and offers a reorder when a sale takes the product to its reorder level.
 func (t *turn) moveStock(ctx context.Context) (*Reply, error) {
 	in := t.intent
+	var n notes
 	prod := t.findProduct(in.Product)
 	if prod == nil {
-		return t.notStocked(in.Product), nil
+		name := newItemName(in.Product)
+		switch {
+		case name == "":
+			return t.notStocked(in.Product), nil
+		case in.Type == nlu.StockOut:
+			return sayRich(rNotKept.f(name, name), t.lang).with("unknown", nil), nil
+		case in.Qty <= 0 || in.QtyTooBig || in.Confidence > 0 && in.Confidence < minSure:
+			return t.notStocked(in.Product), nil
+		}
+		var created bool
+		var err error
+		if prod, created, err = t.addItem(ctx, name, in.Unit, in.Qty); err != nil {
+			return nil, err
+		}
+		if created {
+			n = append(n, rNewItem.f(prod.Name))
+		}
 	}
+	var awaited *store.Awaited
+	if in.Type == nlu.StockIn {
+		var err error
+		if awaited, err = t.awaitedFor(ctx, prod, in.Distributor); err != nil {
+			return nil, err
+		}
+		if awaited != nil && in.Qty <= 0 && !in.QtyTooBig {
+			in.Qty, in.Unit, in.QtyPlus, in.UnitPlus = awaited.Qty, awaited.Unit, 0, ""
+		}
+	}
+	r, err := t.move(ctx, prod, awaited)
+	if err != nil || r == nil {
+		return r, err
+	}
+	return n.before(t, r), nil
+}
+
+// move adds or takes off stock of prod as the intent says, filling the awaited order if one is given.
+func (t *turn) move(ctx context.Context, prod *store.Product, awaited *store.Awaited) (*Reply, error) {
+	in := t.intent
 	if in.Qty <= 0 && in.QtyTooBig {
 		return t.say(qtyTooBig().join(lAskQty.f(prod.Name, prod.Unit))).with("ask", nil), nil
 	}
@@ -1363,7 +1361,13 @@ func (t *turn) moveStock(ctx context.Context) (*Reply, error) {
 		if moved < 0 {
 			sign = "-"
 		}
-		return t.record(ctx, "stock", fmt.Sprintf("Stock: %s%s %s %s (%s)", sign, units.Num(math.Abs(moved)), prod.Unit, prod.Name, verb), "stock_moves", moveID)
+		if err := t.record(ctx, "stock", fmt.Sprintf("Stock: %s%s %s %s (%s)", sign, units.Num(math.Abs(moved)), prod.Unit, prod.Name, verb), "stock_moves", moveID); err != nil {
+			return err
+		}
+		if awaited != nil {
+			return t.a.Store.GoodsCame(ctx, t.shop.ID, awaited.ID, moveID)
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err
@@ -1397,7 +1401,15 @@ func (t *turn) moveStock(ctx context.Context) (*Reply, error) {
 	}
 	r := t.say(l)
 	r.Saved = true
-	return r.with("stock", data, opts...), nil
+	r.with("stock", data, opts...)
+	if awaited != nil {
+		got := rGoodsOf.f(awaited.Distributor)
+		if ordered, ok := units.Convert(awaited.Qty, awaited.Unit, prod.Unit, prod.Packs); ok && units.Round(ordered) != units.Round(qty) {
+			got = got.then(rGoodsDiff.fl(amt(awaited.Qty, units.Say(awaited.Unit), nil)))
+		}
+		r = r.and(sayRich(got, t.lang))
+	}
+	return r, nil
 }
 
 // orUnit is the unit said, in the word a reply uses for it ("boree" is "bori"), or the product's own
@@ -1649,7 +1661,11 @@ func (t *turn) placeOrders(ctx context.Context, orders []pendingOrder) (*Reply, 
 	}
 	rep := t.say(r)
 	rep.Saved = true
-	return rep.with("order_placed", placed, "Galat hai, hata do"), nil
+	var all []int64
+	for _, did := range distOrder {
+		all = append(all, ids[did]...)
+	}
+	return t.askGoods(ctx, rep.with("order_placed", placed, "Galat hai, hata do"), all)
 }
 
 func startOfDay(now time.Time) time.Time {
@@ -1679,6 +1695,10 @@ func (t *turn) summary(ctx context.Context) (*Reply, error) {
 			return nil, err
 		}
 		opts = []string{"Haan, yaad dilao", "Nahi"}
+	}
+	if s.GoodsAwaited > 0 {
+		w := rGoodsWaiting.f(s.GoodsAwaited)
+		shown, l = shown.join(w.show), l.join(w.voice)
 	}
 	r := t.say(l)
 	r.Text, _ = shown.in(t.lang)
@@ -2326,6 +2346,9 @@ func (t *turn) resolvePending(ctx context.Context, p *store.Pending) (*Reply, er
 		return nil, nil
 	}
 
+	if in.Type == nlu.No && pendingKind(p.Kind) == pendGoods {
+		return t.goodsCame(ctx, pe)
+	}
 	if in.Type == nlu.No {
 		if err := clear(); err != nil {
 			return nil, err
@@ -2499,11 +2522,15 @@ func (t *turn) resolvePending(ctx context.Context, p *store.Pending) (*Reply, er
 		if t.member.IsHelper() {
 			break
 		}
+		if in.Type == nlu.Yes && len(pe.Orders) == 1 && pe.Orders[0].Qty <= 0 {
+			o := pe.Orders[0]
+			return sayRich(rAskOrderQty.f(o.Distributor, o.Product), t.lang).with("ask", nil), nil
+		}
 		if in.Type == nlu.Yes {
 			if err := clear(); err != nil {
 				return nil, err
 			}
-			return t.placeOrders(ctx, pe.Orders)
+			return t.sendOrders(ctx, nil, pe.Orders)
 		}
 		if in.Type == nlu.Ack {
 			return sayRich(rOrderAgain, t.lang).with("order_confirm", pe.Orders, "Haan, bhej do", "Nahi"), nil
@@ -2514,10 +2541,25 @@ func (t *turn) resolvePending(ctx context.Context, p *store.Pending) (*Reply, er
 				return nil, err
 			}
 			t.intent.Product = pe.Orders[0].Product
+			if t.intent.Distributor == "" {
+				t.intent.Distributor = pe.Orders[0].Distributor
+			}
 			if t.intent.Unit == "" {
 				t.intent.Unit = pe.Orders[0].Unit
 			}
 			return t.reorder(ctx)
+		}
+	case pendAskSupplier:
+		if r, err := t.supplierGiven(ctx, pe); r != nil || err != nil {
+			return r, err
+		}
+	case pendSupplierPhone:
+		if r, err := t.phoneGiven(ctx, pe); r != nil || err != nil {
+			return r, err
+		}
+	case pendGoods:
+		if r, err := t.goodsCame(ctx, pe); r != nil || err != nil {
+			return r, err
 		}
 	case pendSendReminders:
 		if t.member.IsHelper() {
