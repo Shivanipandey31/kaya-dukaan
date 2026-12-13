@@ -51,6 +51,33 @@ func clockHHMM(s string) (string, bool) {
 	return t.Format("15:04"), true
 }
 
+// switchSetting reads a setting that is off or on. Any other value stops the start, so a typo in a
+// security switch never leaves it open.
+func switchSetting(key, off, on string) (bool, error) {
+	switch v := strings.ToLower(env(key, off)); v {
+	case off:
+		return false, nil
+	case on:
+		return true, nil
+	default:
+		return false, fmt.Errorf("%s is %q; use %s or %s", key, v, off, on)
+	}
+}
+
+// period reads a billing period; a value that does not read is logged, so a typo is not silently
+// replaced by the default.
+func period(log *slog.Logger, key string, def time.Duration) time.Duration {
+	v := env(key, "")
+	if v == "" {
+		return def
+	}
+	if d := billing.ParsePeriod(v, 0); d > 0 {
+		return d
+	}
+	log.Warn(key+" is not a period like 30d or 10m, using the default", "value", v, "default", def)
+	return def
+}
+
 func digits(s string) string {
 	var b strings.Builder
 	for _, r := range s {
@@ -83,8 +110,8 @@ func main() {
 	}
 	st := store.New(pool)
 	st.Periods = billing.Periods{
-		Trial: billing.ParsePeriod(env("TRIAL_PERIOD", ""), billing.DefaultTrial),
-		Grace: billing.ParsePeriod(env("GRACE_PERIOD", ""), billing.DefaultGrace),
+		Trial: period(log, "TRIAL_PERIOD", billing.DefaultTrial),
+		Grace: period(log, "GRACE_PERIOD", billing.DefaultGrace),
 	}
 	if n, err := st.StartTrials(ctx); err != nil {
 		log.Error("start trials", "err", err)
@@ -109,20 +136,14 @@ func main() {
 		log.Warn("SUMMARY_TIME is not HH:MM, using 21:00", "value", env("SUMMARY_TIME", ""))
 	}
 	ag := &agent.Agent{Store: st, Fallback: nlu.Rules{}, SummaryAt: summaryAt, SignupURL: env("SIGNUP_URL", ""), Log: log}
-	switch mode := env("WHATSAPP_SIGNUP", "open"); mode {
-	case "code":
-		ag.SignupOnly = true
-	case "open":
-	default:
-		log.Warn("WHATSAPP_SIGNUP is open or code, using open", "value", mode)
+	if ag.SignupOnly, err = switchSetting("WHATSAPP_SIGNUP", "open", "code"); err != nil {
+		log.Error("settings", "err", err)
+		os.Exit(1)
 	}
 	srv := &web.Server{Store: st, Agent: ag, Log: log, AdminPassword: env("ADMIN_PASSWORD", ""), AdminKey: []byte(env("ADMIN_SESSION_KEY", ""))}
-	switch mode := env("WEB_LOGIN", "open"); mode {
-	case "required":
-		srv.LoginRequired = true
-	case "open":
-	default:
-		log.Warn("WEB_LOGIN is open or required, using open", "value", mode)
+	if srv.LoginRequired, err = switchSetting("WEB_LOGIN", "open", "required"); err != nil {
+		log.Error("settings", "err", err)
+		os.Exit(1)
 	}
 	ag.OnChange = srv.Notify
 	if srv.TrustProxy, err = web.ParseTrustProxy(env("TRUST_PROXY", "")); err != nil {
@@ -169,6 +190,7 @@ func main() {
 		if err != nil {
 			log.Error("whatsapp disabled", "err", err)
 		} else {
+			client.OnFail = failReply
 			srv.WA = client
 			ag.Sender = client
 			if err := client.Start(ctx); err != nil {
@@ -205,6 +227,8 @@ func main() {
 		os.Exit(1)
 	}
 	log.Info("kaya dukaan is up", "url", "http://localhost"+addr)
+	stopBy := make(chan time.Time, 1)
+	context.AfterFunc(ctx, func() { stopBy <- time.Now().Add(shutdownGrace) })
 	err = serve(ctx, httpServer(srv), ln, shutdownGrace)
 	if errors.Is(err, context.DeadlineExceeded) {
 		log.Warn("requests still open at shutdown were cut", "after", shutdownGrace)
@@ -212,9 +236,17 @@ func main() {
 		log.Error("http", "err", err)
 		os.Exit(1)
 	}
+	turns, cancel := context.WithDeadline(context.Background(), <-stopBy)
+	defer cancel()
+	if err := ag.Shutdown(turns); err != nil {
+		log.Warn("turns still running at shutdown were cut", "err", err)
+	}
 }
 
-const shutdownGrace = 5 * time.Second
+// shutdownGrace is how long shutdown waits, all told, for open requests and then for the turns they
+// started to finish writing before the database closes. It covers a turn whose model call and
+// translation both run out their 8 s budgets; docker-compose.yml waits a little longer.
+const shutdownGrace = 30 * time.Second
 
 // httpServer serves the dashboard; its live streams end as soon as shutdown starts, since they
 // never finish on their own.
@@ -270,9 +302,25 @@ func applyDemoPhones(ctx context.Context, st *store.Store, demoID int64, log *sl
 func handleWhatsApp(ctx context.Context, srv *web.Server, ag *agent.Agent, st *store.Store, owner string, in wa.Incoming) (*wa.Outgoing, error) {
 	shop, member, err := st.MemberByPhone(ctx, in.Phone)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", wa.ErrTryAgain, err)
 	}
-	if len(in.Audio) == 0 {
+	if len(in.Audio) > wa.MaxAudioBytes {
+		in.Audio, in.TooBig = nil, true
+	}
+	voiceNote := len(in.Audio) > 0 || in.TooBig
+	if shop != nil && !voiceNote {
+		reply, handled, err := ag.ReminderReply(ctx, in.Phone, in.Text, shop.ID)
+		if err != nil {
+			return nil, err
+		}
+		if handled {
+			if reply == "" {
+				return nil, nil
+			}
+			return &wa.Outgoing{Text: reply}, nil
+		}
+	}
+	if !voiceNote {
 		r, handled, err := ag.VerifySignup(ctx, in.Phone, in.Text, shop, member)
 		if err != nil {
 			return nil, err
@@ -334,12 +382,15 @@ func handleWhatsApp(ctx context.Context, srv *web.Server, ag *agent.Agent, st *s
 		}
 	}
 	said := in.Text
-	if len(in.Audio) > 0 {
+	if voiceNote {
 		said = "🎙️"
 	}
 	off, suspended, err := ag.SuspendedReply(ctx, shop, agent.Input{Text: said, Source: "whatsapp", Member: member})
 	if errors.Is(err, agent.ErrNotMember) {
 		return nil, nil
+	}
+	if errors.Is(err, agent.ErrNotHandled) {
+		return nil, unsaved(err, voiceNote)
 	}
 	if err != nil {
 		return nil, err
@@ -350,15 +401,33 @@ func handleWhatsApp(ctx context.Context, srv *web.Server, ag *agent.Agent, st *s
 		}
 		return &wa.Outgoing{Text: off.Text}, nil
 	}
-	input := agent.Input{Text: in.Text, STTConfidence: -1, Source: "whatsapp", Member: member}
-	if len(in.Audio) > 0 {
-		audioID, err := st.SaveAudio(ctx, shop.ID, in.AudioMime, in.Audio)
-		if err != nil {
-			return nil, err
+	input := agent.Input{Text: in.Text, STTConfidence: -1, Source: "whatsapp", Member: member, Admitted: true}
+	if ok, slow := ag.Admit(shop, input); !ok {
+		if slow == nil {
+			return nil, nil
 		}
-		input.AudioID = &audioID
+		return &wa.Outgoing{Text: slow.Text}, nil
+	}
+	if voiceNote {
 		if srv.Groq == nil {
 			return &wa.Outgoing{Text: "Voice note sunne ke liye GROQ_API_KEY set nahi hai. Abhi text mein likh kar bhejiye, jaise: Ramesh ne 200 udhaar liya."}, nil
+		}
+		if in.TooBig {
+			return &wa.Outgoing{Text: agent.VoiceRefused(shop.Lang, false)}, nil
+		}
+		mime := in.AudioMime
+		if mime == "" {
+			mime = "audio/ogg"
+		}
+		// Past the shop's quota a note is not heard; one of a type a page cannot play is heard, not kept.
+		audioID, err := st.SaveAudio(ctx, shop.ID, mime, in.Audio)
+		switch {
+		case err == nil:
+			input.AudioID = &audioID
+		case errors.Is(err, store.ErrAudioQuota):
+			return &wa.Outgoing{Text: agent.VoiceRefused(shop.Lang, true)}, nil
+		case !errors.Is(err, store.ErrNotAudio):
+			return nil, unsaved(err, true)
 		}
 		lang := shop.Lang
 		if lang == "" {
@@ -374,11 +443,14 @@ func handleWhatsApp(ctx context.Context, srv *web.Server, ag *agent.Agent, st *s
 	if errors.Is(err, agent.ErrNotMember) {
 		return nil, nil
 	}
+	if errors.Is(err, agent.ErrNotHandled) {
+		return nil, unsaved(err, voiceNote)
+	}
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("%w: %w", errAfterWrite, err)
 	}
 	out := &wa.Outgoing{Text: reply.WhatsAppText()}
-	if len(in.Audio) > 0 && input.Text != "" {
+	if voiceNote && input.Text != "" {
 		out.Text = "🎙️ " + input.Text + "\n\n" + out.Text
 	}
 	if srv.TTS != nil && voice.FFmpegAvailable() {
@@ -391,12 +463,44 @@ func handleWhatsApp(ctx context.Context, srv *web.Server, ag *agent.Agent, st *s
 	return out, nil
 }
 
+// errNothingSaved marks a member's message that failed before anything about it was written, but
+// that is not tried again: a voice note, so speech to text is never paid twice. errAfterWrite marks
+// one that failed after the turn may have written, so the owner checks "status batao" first.
+var (
+	errNothingSaved = errors.New("nothing was saved")
+	errAfterWrite   = errors.New("the turn may have written")
+)
+
+// unsaved is a failure from before anything was saved: tried again, unless it was a voice note.
+func unsaved(err error, voiceNote bool) error {
+	if voiceNote {
+		return fmt.Errorf("%w: %w", errNothingSaved, err)
+	}
+	return fmt.Errorf("%w: %w", wa.ErrTryAgain, err)
+}
+
+// failReply is the WhatsApp answer to a message that failed for good: that nothing was saved when
+// that is so, and to check what was written only after a member's turn failed part way. Anything
+// else, as a contact's message, gets no line.
+func failReply(err error) string {
+	switch {
+	case errors.Is(err, wa.ErrTryAgain), errors.Is(err, errNothingSaved):
+		return agent.FailedLine(true)
+	case errors.Is(err, errAfterWrite):
+		return agent.FailedLine(false)
+	}
+	return ""
+}
+
 // contactInput is a contact's message for the agent. A voice note is only heard with Groq, and
 // then for the shop it goes to.
 func contactInput(srv *web.Server, in wa.Incoming) agent.ContactInput {
-	c := agent.ContactInput{Phone: in.Phone, Text: in.Text, Audio: in.Audio, AudioMime: in.AudioMime}
+	c := agent.ContactInput{Phone: in.Phone, Text: in.Text, Audio: in.Audio, AudioMime: in.AudioMime, Voice: in.TooBig}
 	if len(in.Audio) > 0 && srv.Groq != nil {
 		c.Hear = func(ctx context.Context, shop *store.Shop) (string, error) {
+			if room, err := srv.Store.AudioRoom(ctx, shop.ID, len(in.Audio)); err != nil || !room {
+				return "", err
+			}
 			lang := shop.Lang
 			if lang == "" {
 				lang = "hi"
@@ -409,57 +513,4 @@ func contactInput(srv *web.Server, in wa.Incoming) agent.ContactInput {
 		}
 	}
 	return c
-}
-
-// dailySummaries speaks each shop's day at SUMMARY_TIME (IST): on the dashboard, and on WhatsApp
-// to the owner's phone. Helpers never get it.
-func dailySummaries(ctx context.Context, srv *web.Server, ag *agent.Agent, st *store.Store, log *slog.Logger, at string) {
-	ist := time.FixedZone("IST", 19800)
-	done := map[int64]string{}
-	t := time.NewTicker(30 * time.Second)
-	defer t.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-		}
-		now := time.Now().In(ist)
-		if now.Format("15:04") != at {
-			continue
-		}
-		shops, err := st.Shops(ctx)
-		if err != nil {
-			continue
-		}
-		day := now.Format("2006-01-02")
-		for _, shop := range shops {
-			if !shop.Onboarded || done[shop.ID] == day {
-				continue
-			}
-			done[shop.ID] = day
-			reply, err := ag.DailySummary(ctx, shop.ID, "scheduled")
-			if errors.Is(err, agent.ErrSuspended) {
-				continue
-			}
-			if err != nil {
-				log.Warn("daily summary", "shop", shop.ID, "err", err)
-				continue
-			}
-			if srv.WA == nil || !srv.WA.Connected() || shop.Phone == "" || strings.HasPrefix(shop.Phone, "web-") {
-				continue
-			}
-			out := &wa.Outgoing{Text: reply.Text}
-			if srv.TTS != nil && voice.FFmpegAvailable() {
-				if mp3, err := srv.TTS.Speak(ctx, reply.Speak); err == nil {
-					if ogg, secs, err := voice.ToVoiceNote(ctx, mp3); err == nil {
-						out.Voice, out.Seconds = ogg, secs
-					}
-				}
-			}
-			if err := srv.WA.SendVoice(ctx, shop.Phone, out); err != nil {
-				log.Warn("daily summary send", "shop", shop.ID, "err", err)
-			}
-		}
-	}
 }
