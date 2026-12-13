@@ -54,6 +54,33 @@ object NameMatch {
             .take(limit)
             .map { it.first }
 
+    /** What the phone book says about a name: one likely contact, several, or none. */
+    sealed interface Pick {
+        data class One(val contact: PhoneContact) : Pick
+        data class Several(val contacts: List<PhoneContact>) : Pick
+        data object None : Pick
+    }
+
+    /** A score from which a contact counts as this customer by itself: every word of the name fits. */
+    const val GOOD = 70
+
+    /**
+     * One when exactly one contact fits the whole name, so the app can propose it without a list
+     * (Kaya still asks the owner, naming the contact). Several when more fit, or only partly, best
+     * first. None when nothing looks like the name.
+     */
+    fun pick(name: String, aliases: List<String>, contacts: List<PhoneContact>): Pick {
+        val scored = contacts.map { it to score(name, aliases, it.name) }
+            .filter { it.second > 0 }
+            .sortedWith(compareByDescending<Pair<PhoneContact, Int>> { it.second }.thenBy { it.first.name.lowercase() })
+        val good = scored.filter { it.second >= GOOD }
+        return when {
+            good.size == 1 -> Pick.One(good.single().first)
+            scored.isNotEmpty() -> Pick.Several(scored.map { it.first })
+            else -> Pick.None
+        }
+    }
+
     /** Contacts whose name or number holds what was typed. */
     fun search(query: String, contacts: List<PhoneContact>, limit: Int = 50): List<PhoneContact> {
         val q = query.trim()
