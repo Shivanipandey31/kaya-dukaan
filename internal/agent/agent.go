@@ -1558,9 +1558,14 @@ func (t *turn) findProduct(said string) *store.Product {
 	for i, p := range t.data.products {
 		cands[i] = nlu.Candidate{ID: p.ID, Name: p.Name, Aliases: p.Aliases}
 	}
-	m := nlu.FindNames(nlu.Tokens(said), cands)
+	m, _ := nlu.FindItems(nlu.Tokens(said), cands)
 	if len(m) == 0 && said != t.text {
-		m = nlu.FindNames(nlu.Tokens(t.text), cands)
+		toks := nlu.Tokens(t.text)
+		var dists []nlu.Candidate
+		for _, d := range t.data.distributors {
+			dists = append(dists, nlu.Candidate{ID: d.ID, Name: d.Name})
+		}
+		m, _ = nlu.FindItems(toks, cands, append(nlu.FindNames(toks, dists), nlu.FindNames(toks, t.data.customerCands())...)...)
 	}
 	if len(m) == 0 {
 		return nil
