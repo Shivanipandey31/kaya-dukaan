@@ -31,9 +31,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Computer
+import androidx.compose.material.icons.outlined.Contacts
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material3.AlertDialog
@@ -83,7 +85,7 @@ import com.kayadukaan.app.util.ago
 private val CardShape = RoundedCornerShape(16.dp)
 
 @Composable
-fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit, onLoggedOut: () -> Unit) {
+fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit, onLoggedOut: () -> Unit, onContacts: () -> Unit) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val resources = LocalResources.current
     val snackbar = remember { SnackbarHostState() }
@@ -123,6 +125,28 @@ fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit, onLoggedOut: () ->
             }
             Spacer(Modifier.height(Space.s))
             ShopCard(ui.shopName, ui.shopId, ui.role)
+
+            if (ui.role != "helper") {
+                Label(stringResource(R.string.contacts_title))
+                Card {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 56.dp)
+                            .clickable(role = Role.Button, onClick = onContacts)
+                            .padding(horizontal = Space.m, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        DeviceIcon(Icons.Outlined.Contacts, current = true)
+                        Spacer(Modifier.width(Space.m))
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.contacts_entry), style = MaterialTheme.typography.titleMedium, color = Kaya.Text)
+                            Text(stringResource(R.string.contacts_entry_sub), style = MaterialTheme.typography.bodySmall, color = Kaya.Muted)
+                        }
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Kaya.Muted)
+                    }
+                }
+            }
 
             Label(stringResource(R.string.settings_language))
             LanguageGrid(Lang.current()) { if (it != Lang.current()) vm.setLanguage(it) }

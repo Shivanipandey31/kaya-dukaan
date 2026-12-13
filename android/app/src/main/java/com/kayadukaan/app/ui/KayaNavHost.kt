@@ -25,6 +25,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.kayadukaan.app.AppContainer
 import com.kayadukaan.app.R
+import com.kayadukaan.app.data.contacts.DeviceContacts
+import com.kayadukaan.app.ui.contacts.ContactsScreen
+import com.kayadukaan.app.ui.contacts.ContactsViewModel
 import com.kayadukaan.app.ui.home.HomeScreen
 import com.kayadukaan.app.ui.home.HomeViewModel
 import com.kayadukaan.app.ui.language.LanguageScreen
@@ -43,6 +46,7 @@ private object Routes {
     const val LOGIN = "login"
     const val HOME = "home"
     const val SETTINGS = "settings"
+    const val CONTACTS = "contacts"
 }
 
 private fun NavHostController.startOver(route: String) = navigate(route) {
@@ -121,7 +125,19 @@ fun KayaNavHost(container: AppContainer) {
             val vm: SettingsViewModel = viewModel(factory = viewModelFactory {
                 initializer { SettingsViewModel(container.sessions, container.settings, container.shop) }
             })
-            SettingsScreen(vm, onBack = { nav.popBackStack() }, onLoggedOut = { nav.startOver(Routes.LOGIN) })
+            SettingsScreen(
+                vm,
+                onBack = { nav.popBackStack() },
+                onLoggedOut = { nav.startOver(Routes.LOGIN) },
+                onContacts = { nav.navigate(Routes.CONTACTS) { launchSingleTop = true } },
+            )
+        }
+        composable(Routes.CONTACTS) {
+            val resolver = context.applicationContext.contentResolver
+            val vm: ContactsViewModel = viewModel(factory = viewModelFactory {
+                initializer { ContactsViewModel(container.shop, container.sessions, DeviceContacts(resolver)) }
+            })
+            ContactsScreen(vm, onBack = { nav.popBackStack() })
         }
     }
 }
