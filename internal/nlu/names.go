@@ -191,7 +191,7 @@ func FindItems(toks []string, cands []Candidate, skip ...Match) (items, other []
 		canon[i] = Canon(t)
 	}
 	within := func(i int, ms []Match, not int) bool {
-		return slices.ContainsFunc(ms, func(m Match) bool { return i >= m.Start && i < m.End && !(not >= m.Start && not < m.End) })
+		return slices.ContainsFunc(ms, func(m Match) bool { return i >= m.Start && i < m.End && (not < m.Start || not >= m.End) })
 	}
 	called := func(c Candidate, w string) bool {
 		for _, p := range append([]string{c.Name}, c.Aliases...) {
