@@ -62,7 +62,7 @@ Open **http://localhost:3000/app** for the dashboard. No keys and no `.env` are 
 | "Sharma ji ne 500 de diye" | Records the payment and reads back what is still due |
 | "Sharma ji ka kitna baaki hai?" | Gives the balance and the last three entries with dates |
 | "Aata khatam hone wala hai, 10 bori order bhej do" | Drafts the order for the right distributor and asks first: "Aata का स्टॉक कम है। Gupta Traders को 10 bori Aata का ऑर्डर भेजूँ?" |
-| "Nahi, sirf 2 bori" / "bas 2 bori" / "2 bori hi bhejo" | Changes the order Kaya just asked about to 2 bori and asks once more; a bare "bas 3" keeps the unit she asked in |
+| "Nahi, sirf 2 bori" / "bas 2 bori" / "2 bori hi bhejo" | Changes the order Kaya just asked about to 2 bori and asks once more; a bare "bas 3" keeps the unit she asked in. A message that names other goods ("2 kilo mosambi ka order de do") is a new order of its own, and the question waiting is dropped |
 | "Haan, bhej do" | Places the order (and sends it on WhatsApp when linked), then asks whether the goods go into stock now or stay pending until they come: "📦 स्टॉक में अभी जोड़ दूँ (confirm), या pending रखूँ?" |
 | "Dhananjay ko 10 kilo aata ka order bhej do" / "DJ se maida mangwa do" | Orders from the distributor named, even when the shop has neither the item nor the distributor yet. Both are added and said so ("🆕 Aata नया सामान है, स्टॉक में जोड़ दिया।"), then Kaya asks before sending, as always. See [New goods and new distributors](#new-goods-and-new-distributors) |
 | "Abhi jodo" / "Pending rakho" | Adds an order's goods to stock now, or leaves stock as it is until they come |
@@ -179,13 +179,14 @@ sequenceDiagram
 
 A new shop starts with an empty stock list, so its first orders name things Kaya has never seen. "Dhananjay ko 10 kilo aata ka order bhej do" still becomes an order to Dhananjay:
 
-- **Goods the shop does not have** are added to its stock list, named as said ("आटे" heard in Devanagari before "का" is Aata), counted in the unit said (`piece` when none was), with no stock, a reorder level of 0 (Kaya calls it low only once it runs out) and the amount ordered as the usual reorder amount. The reply starts with "🆕 Aata नया सामान है, स्टॉक में जोड़ दिया।".
+- **Goods the shop does not have** are added to its stock list, named as said (a spelling heard from speech to text, like "मोसंबिक", is kept as Mosambik) ("आटे" heard in Devanagari before "का" is Aata), counted in the unit said (`piece` when none was), with no stock, a reorder level of 0 (Kaya calls it low only once it runs out) and the amount ordered as the usual reorder amount. The reply starts with "🆕 Aata नया सामान है, स्टॉक में जोड़ दिया।".
 - **A distributor the shop does not have** is added, matched by name in any case, and becomes the item's distributor when it has none ("🔗 अब से Aata Dhananjay से मंगवाया जाएगा।"). When the item already has another one, this order alone goes to the one named and the saved one stays, said plainly ("ℹ️ Cheeni आम तौर पर Shree Balaji Agencies से आता है। ये ऑर्डर Dhananjay को जाएगा…").
 - **No distributor named or saved**: Kaya asks "Maida किससे मंगवाते हैं? उनका नाम बताइए।" and goes on with the order once she hears a name.
 - **A distributor without a number**, while WhatsApp is linked: Kaya asks "Dhananjay का नंबर भेजिए या उनका कॉन्टैक्ट शेयर कीजिए", takes a typed Indian mobile or a shared contact card (read the same way as a customer's number), refuses the owner's or a helper's own number, saves it, and then asks to send. A "haan" to an order whose distributor has no number asks for it first and sends once it comes. Without WhatsApp, the order is saved as before and nothing is asked.
 - **No order is sent without "haan"**, whatever was added on the way.
 - Both additions are in the action log ("status batao"), like a new khata. Undo does not remove them, as it does not remove a khata: "galat hai, hata do" after "10 kilo besan aaya" takes the 10 kilo back and leaves Besan in the list with none.
 - Goods sold that the shop never had ("2 packet maggi bik gaye") are not added: Kaya says nothing was taken off and how to add them when they come.
+- **Other goods of the same kind** are not the shop's item: with Toor dal called "dal" too, "moong dal" or "chana dal" is new goods, while "dal", "arhar dal" and "toor dal" are still Toor dal. This holds for any one-word name with another word just before it that the item is not called by ("til tel" is not Sarson tel). An item whose own name is that one word keeps it, so "basmati chawal" is still Chawal.
 - "Kaunsa saamaan mangwana hai?" is only asked when no item was named and nothing is running low.
 
 ### Goods on the way

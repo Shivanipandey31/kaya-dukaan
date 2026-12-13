@@ -126,7 +126,12 @@ func translitWord(w []rune) string {
 			syls = append(syls, s)
 		case r == anusvara || r == candra:
 			if len(syls) > 0 {
-				syls[len(syls)-1].vowel = inherent(syls[len(syls)-1]) + "n"
+				// Before p, b or m it is said m: "मोसंबी" is mosambi.
+				nasal := "n"
+				if i+1 < len(w) && strings.Contains("पफबभम", string(w[i+1])) {
+					nasal = "m"
+				}
+				syls[len(syls)-1].vowel = inherent(syls[len(syls)-1]) + nasal
 				syls[len(syls)-1].hasV = true
 			}
 		case r == visarga:
