@@ -171,6 +171,9 @@ func (s *Store) IsMember(ctx context.Context, phone string) (bool, error) {
 // shop's, so it cannot also be one of the shop's customers.
 var ErrMemberPhone = errors.New("this number is a member of the shop")
 
+// ErrBadPhone is a number too short to be anyone's.
+var ErrBadPhone = errors.New("not a phone number")
+
 // LastFour shows a saved number as …0002, the most of it the shop's pages and replies show.
 func LastFour(phone string) string {
 	d := []rune(strings.Map(func(r rune) rune {
@@ -208,9 +211,16 @@ func (s *Store) SetCustomerPhone(ctx context.Context, shopID, customerID int64, 
 			return found(err)
 		}
 		if phone != "" {
+			keys := PhoneKeys(phone)
+			if len(keys) == 0 {
+				return ErrBadPhone
+			}
+			if ten := keys[len(keys)-1]; len(ten) == 10 {
+				keys = append(keys, "91"+ten)
+			}
 			var member bool
 			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM shop_members WHERE shop_id = $1 AND removed_at IS NULL
-  AND phone NOT LIKE '`+WebPhonePrefix+`%' AND `+phoneKey("phone")+` = ANY($2))`, shopID, PhoneKeys(phone)).Scan(&member); err != nil {
+  AND phone NOT LIKE '`+WebPhonePrefix+`%' AND `+phoneKey("phone")+` = ANY($2))`, shopID, keys).Scan(&member); err != nil {
 				return err
 			}
 			if member {
