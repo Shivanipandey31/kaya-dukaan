@@ -74,9 +74,9 @@ const T = {
     speakIn: "बोलने की भाषा", hold: "बोलने के लिए दबाए रखें", hint: "या स्पेस बार दबाए रखें", ideas: "क्या बोल सकते हैं?",
     writing: "काया लिख रही है…", moment: "एक पल", listening: "सुन रही हूँ…", sub: "वैसे ही बोलिए जैसे काउंटर पर हेल्पर से बोलते हैं।",
     tabKhata: "खाता", tabLedger: "लेजर", tabStock: "स्टॉक", total: "कुल बाकी", owe: "लोगों पर बाकी", today: "आज उधार", paid: "आज जमा",
-    entries: "एंट्री", payments: "भुगतान", tapSend: "भेजने के लिए फिर दबाइए", switched: "अब हिंदी में बोलिए।", logoutAsk: "लॉग आउट करें? दोबारा लॉगिन के लिए काया WhatsApp पर कोड भेजेगी।",
+    entries: "एंट्री", payments: "भुगतान", tapSend: "भेजने के लिए फिर दबाइए", switched: "अब हिंदी में बोलिए।", logoutAsk: "इस डिवाइस से लॉग आउट करें?\nदोबारा लॉगिन के लिए काया आपके WhatsApp पर OTP भेजेगी।", cancel: "रद्द करें", resetBtn: "पहले जैसा करें",
     more: "और", mSummary: "आज का हिसाब सुनिए", mNew: "नई दुकान (शुरू से सेट करके देखिए)", mReset: "डेमो दुकान पहले जैसी करें", mSignin: "WhatsApp से लॉगिन करें", mDevices: "लॉगिन वाले डिवाइस", mLogout: "लॉग आउट",
-    resetAsk: "डेमो दुकान का खाता पहले जैसा कर दें?", newShopMade: "नई दुकान बन गई। सेट करने के लिए “नमस्ते” बोलिए।",
+    resetAsk: "डेमो दुकान का खाता पहले जैसा कर दें?\nखाता शुरू वाली एंट्री पर लौट आएगा।", newShopMade: "नई दुकान बन गई। सेट करने के लिए “नमस्ते” बोलिए।",
     devApp: "काया ऐप", devBrowser: "ब्राउज़र", devThis: "यही वाला", devHelper: "हेल्पर", devAppKind: "ऐप", devWeb: "वेबसाइट", lastUsed: "आखिरी बार {n}", devSignOut: "इसे लॉग आउट करें", devNone: "कोई डिवाइस लॉगिन नहीं है।", devEnded: "उस डिवाइस से लॉग आउट हो गया।", close: "बंद करें", justNow: "अभी",
     mWaChat: "WhatsApp पर काया से बात करें", waChatSub: "बटन दबाइए: WhatsApp में मैसेज लिखा मिलेगा, बस Send दबाइए। जिस WhatsApp से भेजेंगे, काया उसी पर आपसे बात करेगी: ये नंबर हो या कोई दूसरा, जैसे WhatsApp Business।", waScan: "लैपटॉप पर हैं? फ़ोन से ये QR स्कैन कीजिए।", shopWa: "दुकान वाला WhatsApp: …{n}", waUnlink: "हटाइए", waUnlinkAsk: "ये WhatsApp दुकान से हटा दें? फिर काया लॉगिन वाले नंबर पर बात करेगी।", waUnlinked: "WhatsApp हटा दिया।",
     minAgo: "{n} मिनट पहले", hoursAgo: "{n} घंटे पहले", yesterday: "कल", daysAgo: "{n} दिन पहले",
@@ -106,9 +106,9 @@ const T = {
     speakIn: "You speak", hold: "Hold to speak", hint: "or hold the space bar", ideas: "What can I say?",
     writing: "Kaya is writing…", moment: "one moment", listening: "Listening…", sub: "Speak the way you'd tell a helper at the counter.",
     tabKhata: "Khata", tabLedger: "Ledger", tabStock: "Stock", total: "Total due", owe: "customers owe", today: "Credit today", paid: "Paid today",
-    entries: "entries", payments: "payments", tapSend: "Tap again to send", switched: "Switched to English.", logoutAsk: "Log out? To sign in again, Kaya will send you a code on WhatsApp.",
+    entries: "entries", payments: "payments", tapSend: "Tap again to send", switched: "Switched to English.", logoutAsk: "Log out of Kaya on this device?\nTo sign in again, Kaya will send an OTP to your WhatsApp.", cancel: "Cancel", resetBtn: "Reset",
     more: "More", mSummary: "Play today's summary", mNew: "New shop (try onboarding)", mReset: "Reset demo shop", mSignin: "Sign in with WhatsApp", mDevices: "Signed-in devices", mLogout: "Log out",
-    resetAsk: "Reset the demo shop to its starting khata?", newShopMade: "New shop created. Say “namaste” to set it up.",
+    resetAsk: "Reset the demo shop?\nIts khata goes back to the starting entries.", newShopMade: "New shop created. Say “namaste” to set it up.",
     devApp: "Kaya app", devBrowser: "Browser", devThis: "this one", devHelper: "Helper", devAppKind: "App", devWeb: "Website", lastUsed: "last used {n}", devSignOut: "Sign out this device", devNone: "No devices signed in.", devEnded: "Signed out of that device.", close: "Close", justNow: "just now",
     mWaChat: "Chat with Kaya on WhatsApp", waChatSub: "Tap the button: WhatsApp opens with the message ready. Just press Send. Kaya chats with you on whichever WhatsApp sends it: this number or another one, like WhatsApp Business.", waScan: "On a laptop? Scan this with your phone.", shopWa: "Shop WhatsApp: …{n}", waUnlink: "Unlink", waUnlinkAsk: "Unlink this WhatsApp from the shop? Kaya will then chat on your sign-in number.", waUnlinked: "WhatsApp unlinked.",
     minAgo: "{n} min ago", hoursAgo: "{n} h ago", yesterday: "yesterday", daysAgo: "{n} days ago",
@@ -138,9 +138,9 @@ const T = {
     speakIn: "ಮಾತನಾಡುವ ಭಾಷೆ", hold: "ಮಾತನಾಡಲು ಒತ್ತಿ ಹಿಡಿಯಿರಿ", hint: "ಅಥವಾ ಸ್ಪೇಸ್ ಬಾರ್ ಒತ್ತಿ ಹಿಡಿಯಿರಿ", ideas: "ಏನು ಹೇಳಬಹುದು?",
     writing: "ಕಾಯಾ ಬರೆಯುತ್ತಿದ್ದಾಳೆ…", moment: "ಒಂದು ಕ್ಷಣ", listening: "ಕೇಳುತ್ತಿದ್ದೇನೆ…", sub: "ಅಂಗಡಿ ಸಹಾಯಕನಿಗೆ ಹೇಳುವಂತೆ ಮಾತನಾಡಿ.",
     tabKhata: "ಖಾತೆ", tabLedger: "ಲೆಡ್ಜರ್", tabStock: "ಸ್ಟಾಕ್", total: "ಒಟ್ಟು ಬಾಕಿ", owe: "ಗ್ರಾಹಕರು", today: "ಇಂದಿನ ಸಾಲ", paid: "ಇಂದಿನ ಜಮಾ",
-    entries: "ನಮೂದುಗಳು", payments: "ಪಾವತಿಗಳು", tapSend: "ಕಳುಹಿಸಲು ಮತ್ತೆ ಒತ್ತಿ", switched: "ಈಗ ಕನ್ನಡದಲ್ಲಿ ಮಾತನಾಡಿ.", logoutAsk: "ಲಾಗ್ ಔಟ್ ಮಾಡಬೇಕೆ? ಮತ್ತೆ ಲಾಗಿನ್ ಆಗಲು ಕಾಯಾ WhatsApp ನಲ್ಲಿ ಕೋಡ್ ಕಳುಹಿಸುತ್ತಾಳೆ.",
+    entries: "ನಮೂದುಗಳು", payments: "ಪಾವತಿಗಳು", tapSend: "ಕಳುಹಿಸಲು ಮತ್ತೆ ಒತ್ತಿ", switched: "ಈಗ ಕನ್ನಡದಲ್ಲಿ ಮಾತನಾಡಿ.", logoutAsk: "ಈ ಸಾಧನದಿಂದ ಲಾಗ್ ಔಟ್ ಮಾಡಬೇಕೆ?\nಮತ್ತೆ ಲಾಗಿನ್ ಆಗಲು ಕಾಯಾ ನಿಮ್ಮ WhatsApp ಗೆ OTP ಕಳುಹಿಸುತ್ತಾಳೆ.", cancel: "ರದ್ದುಮಾಡಿ", resetBtn: "ಮೊದಲಿನಂತೆ ಮಾಡಿ",
     more: "ಇನ್ನಷ್ಟು", mSummary: "ಇವತ್ತಿನ ಲೆಕ್ಕ ಕೇಳಿ", mNew: "ಹೊಸ ಅಂಗಡಿ (ಮೊದಲಿಂದ ಹೊಂದಿಸಿ ನೋಡಿ)", mReset: "ಡೆಮೊ ಅಂಗಡಿಯನ್ನು ಮೊದಲಿನಂತೆ ಮಾಡಿ", mSignin: "WhatsApp ಮೂಲಕ ಲಾಗಿನ್ ಆಗಿ", mDevices: "ಲಾಗಿನ್ ಆಗಿರುವ ಸಾಧನಗಳು", mLogout: "ಲಾಗ್ ಔಟ್",
-    resetAsk: "ಡೆಮೊ ಅಂಗಡಿಯ ಖಾತೆಯನ್ನು ಮೊದಲಿನಂತೆ ಮಾಡಬೇಕೆ?", newShopMade: "ಹೊಸ ಅಂಗಡಿ ಆಯಿತು. ಹೊಂದಿಸಲು “ನಮಸ್ತೆ” ಹೇಳಿ.",
+    resetAsk: "ಡೆಮೊ ಅಂಗಡಿಯ ಖಾತೆಯನ್ನು ಮೊದಲಿನಂತೆ ಮಾಡಬೇಕೆ?\nಖಾತೆ ಮೊದಲಿನ ನಮೂದುಗಳಿಗೆ ಮರಳುತ್ತದೆ.", newShopMade: "ಹೊಸ ಅಂಗಡಿ ಆಯಿತು. ಹೊಂದಿಸಲು “ನಮಸ್ತೆ” ಹೇಳಿ.",
     devApp: "ಕಾಯಾ ಆ್ಯಪ್", devBrowser: "ಬ್ರೌಸರ್", devThis: "ಇದೇ", devHelper: "ಸಹಾಯಕ", devAppKind: "ಆ್ಯಪ್", devWeb: "ವೆಬ್\u200cಸೈಟ್", lastUsed: "ಕೊನೆಯ ಬಳಕೆ {n}", devSignOut: "ಇದನ್ನು ಲಾಗ್ ಔಟ್ ಮಾಡಿ", devNone: "ಯಾವ ಸಾಧನವೂ ಲಾಗಿನ್ ಆಗಿಲ್ಲ.", devEnded: "ಆ ಸಾಧನದಿಂದ ಲಾಗ್ ಔಟ್ ಆಯಿತು.", close: "ಮುಚ್ಚಿ", justNow: "ಈಗಷ್ಟೇ",
     mWaChat: "WhatsApp ನಲ್ಲಿ ಕಾಯಾ ಜೊತೆ ಮಾತಾಡಿ", waChatSub: "ಬಟನ್ ಒತ್ತಿ: WhatsApp ತೆರೆದು ಮೆಸೇಜ್ ಸಿದ್ಧವಾಗಿರುತ್ತದೆ, Send ಒತ್ತಿ. ಯಾವ WhatsApp ನಿಂದ ಕಳುಹಿಸುತ್ತೀರೋ ಕಾಯಾ ಅದರಲ್ಲೇ ಮಾತಾಡುತ್ತಾಳೆ: ಈ ನಂಬರ್ ಅಥವಾ WhatsApp Business ನಂತಹ ಬೇರೆ ನಂಬರ್.", waScan: "ಲ್ಯಾಪ್‌ಟಾಪ್‌ನಲ್ಲಿದ್ದೀರಾ? ಫೋನ್‌ನಿಂದ ಈ QR ಸ್ಕ್ಯಾನ್ ಮಾಡಿ.", shopWa: "ಅಂಗಡಿಯ WhatsApp: …{n}", waUnlink: "ತೆಗೆದುಹಾಕಿ", waUnlinkAsk: "ಈ WhatsApp ಅನ್ನು ಅಂಗಡಿಯಿಂದ ತೆಗೆಯಬೇಕೆ? ಆಮೇಲೆ ಕಾಯಾ ಲಾಗಿನ್ ನಂಬರ್‌ನಲ್ಲಿ ಮಾತಾಡುತ್ತಾಳೆ.", waUnlinked: "WhatsApp ತೆಗೆದುಹಾಕಲಾಗಿದೆ.",
     minAgo: "{n} ನಿಮಿಷಗಳ ಹಿಂದೆ", hoursAgo: "{n} ಗಂಟೆಗಳ ಹಿಂದೆ", yesterday: "ನಿನ್ನೆ", daysAgo: "{n} ದಿನಗಳ ಹಿಂದೆ",
@@ -171,9 +171,9 @@ const T = {
     speakIn: "பேசும் மொழி", hold: "பேச அழுத்திப் பிடிக்கவும்", hint: "அல்லது ஸ்பேஸ் பாரை அழுத்திப் பிடிக்கவும்", ideas: "என்ன சொல்லலாம்?",
     writing: "காயா எழுதுகிறாள்…", moment: "ஒரு நொடி", listening: "கேட்கிறேன்…", sub: "கடை உதவியாளரிடம் சொல்வது போல் பேசுங்கள்.",
     tabKhata: "கணக்கு", tabLedger: "லெட்ஜர்", tabStock: "சரக்கு", total: "மொத்த பாக்கி", owe: "வாடிக்கையாளர்கள்", today: "இன்றைய கடன்", paid: "இன்றைய வரவு",
-    entries: "பதிவுகள்", payments: "வரவுகள்", tapSend: "அனுப்ப மீண்டும் அழுத்தவும்", switched: "இப்போது தமிழில் பேசுங்கள்.", logoutAsk: "வெளியேற வேண்டுமா? மீண்டும் உள்நுழைய காயா WhatsApp-ல் குறியீடு அனுப்புவாள்.",
+    entries: "பதிவுகள்", payments: "வரவுகள்", tapSend: "அனுப்ப மீண்டும் அழுத்தவும்", switched: "இப்போது தமிழில் பேசுங்கள்.", logoutAsk: "இந்தச் சாதனத்திலிருந்து வெளியேறவா?\nமீண்டும் உள்நுழைய காயா உங்கள் WhatsApp-க்கு OTP அனுப்புவாள்.", cancel: "ரத்து செய்", resetBtn: "மீட்டமை",
     more: "மேலும்", mSummary: "இன்றைய கணக்கைக் கேளுங்கள்", mNew: "புதிய கடை (முதலிலிருந்து அமைத்துப் பாருங்கள்)", mReset: "டெமோ கடையை முதல் நிலைக்கு மாற்று", mSignin: "WhatsApp மூலம் உள்நுழையுங்கள்", mDevices: "உள்நுழைந்த சாதனங்கள்", mLogout: "வெளியேறு",
-    resetAsk: "டெமோ கடையின் கணக்கை முதல் நிலைக்கு மாற்றவா?", newShopMade: "புதிய கடை தயார். அமைக்க “நமஸ்தே” என்று சொல்லுங்கள்.",
+    resetAsk: "டெமோ கடையின் கணக்கை முதல் நிலைக்கு மாற்றவா?\nகணக்கு தொடக்கப் பதிவுகளுக்குத் திரும்பும்.", newShopMade: "புதிய கடை தயார். அமைக்க “நமஸ்தே” என்று சொல்லுங்கள்.",
     devApp: "காயா ஆப்", devBrowser: "பிரவுசர்", devThis: "இதுதான்", devHelper: "உதவியாளர்", devAppKind: "ஆப்", devWeb: "வெப்சைட்", lastUsed: "கடைசியாக {n}", devSignOut: "இதை வெளியேற்று", devNone: "எந்தச் சாதனமும் உள்நுழையவில்லை.", devEnded: "அந்தச் சாதனத்திலிருந்து வெளியேற்றப்பட்டது.", close: "மூடு", justNow: "இப்போதுதான்",
     mWaChat: "WhatsApp-ல் காயாவிடம் பேசுங்கள்", waChatSub: "பட்டனை அழுத்துங்கள்: செய்தி தயாராக WhatsApp திறக்கும், Send அழுத்துங்கள். எந்த WhatsApp-லிருந்து அனுப்புகிறீர்களோ அதிலேயே காயா பேசுவாள்: இந்த எண்ணோ, WhatsApp Business போன்ற வேறு எண்ணோ.", waScan: "லேப்டாப்பில் இருக்கிறீர்களா? போனில் இந்த QR-ஐ ஸ்கேன் செய்யுங்கள்.", shopWa: "கடையின் WhatsApp: …{n}", waUnlink: "நீக்கு", waUnlinkAsk: "இந்த WhatsApp-ஐ கடையிலிருந்து நீக்கவா? பிறகு காயா உள்நுழைவு எண்ணில் பேசுவாள்.", waUnlinked: "WhatsApp நீக்கப்பட்டது.",
     minAgo: "{n} நிமிடங்களுக்கு முன்", hoursAgo: "{n} மணிநேரம் முன்", yesterday: "நேற்று", daysAgo: "{n} நாட்களுக்கு முன்",
@@ -1248,6 +1248,48 @@ function langNote() {
   return t("langNote");
 }
 
+// ask shows Kaya's own yes/no popup instead of the browser's native one, which names the site
+// ("localhost says") and cannot be styled or translated. The line before the first newline is the
+// title. Esc, the backdrop and Cancel all answer no; focus stays inside and goes back afterwards.
+function ask(text, yes) {
+  const [title, ...rest] = text.split("\n");
+  const back = $("#askBack");
+  $("#askTitle").textContent = title;
+  $("#askText").textContent = rest.join("\n");
+  $("#askText").hidden = rest.length === 0;
+  $("#askNo").textContent = t("cancel");
+  $("#askYes").textContent = yes;
+  const before = document.activeElement;
+  back.hidden = false;
+  $("#askNo").focus();
+  return new Promise((resolve) => {
+    const done = (answer) => {
+      back.hidden = true;
+      back.removeEventListener("click", onClick);
+      back.removeEventListener("keydown", onKey);
+      // The menu item that asked is hidden by now, so its button takes the focus back.
+      const to = before && before.offsetParent !== null ? before : $("#menuBtn");
+      if (to && typeof to.focus === "function") to.focus();
+      resolve(answer);
+    };
+    const onClick = (e) => {
+      if (e.target === back || e.target.id === "askNo") done(false);
+      else if (e.target.id === "askYes") done(true);
+    };
+    const onKey = (e) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        done(false);
+      } else if (e.key === "Tab") {
+        e.preventDefault();
+        (document.activeElement === $("#askNo") ? $("#askYes") : $("#askNo")).focus();
+      }
+    };
+    back.addEventListener("click", onClick);
+    back.addEventListener("keydown", onKey);
+  });
+}
+
 function closePops(except) {
   [["#statusPop", "#statusBtn"], ["#menuPop", "#menuBtn"]].forEach(([pop, btn]) => {
     if (pop === except) return;
@@ -1327,12 +1369,12 @@ function bindUI() {
       } else if (act === "wachat") {
         await showWaChat();
       } else if (act === "logout") {
-        if (!confirm(t("logoutAsk"))) return;
+        if (!(await ask(t("logoutAsk"), t("mLogout")))) return;
         await api("/api/auth/logout", { method: "POST" });
         store.set("kd.signedIn", "");
         location.replace(S.cfg.login === "required" ? "/login.html" : "/");
       } else if (act === "reset") {
-        if (!confirm(t("resetAsk"))) return;
+        if (!(await ask(t("resetAsk"), t("resetBtn")))) return;
         const demo = await api(`/api/shops/${S.shopId}/reset`, { method: "POST" });
         await loadShops();
         await switchShop(demo.id);
@@ -1374,7 +1416,7 @@ function bindUI() {
       return;
     }
     if (e.target.closest("[data-unlink]")) {
-      if (!confirm(t("waUnlinkAsk"))) return;
+      if (!(await ask(t("waUnlinkAsk"), t("waUnlink")))) return;
       try {
         await api("/api/auth/whatsapp/link", { method: "DELETE" });
         S.me.whatsapp_linked = "";
