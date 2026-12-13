@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"io/fs"
 	"net"
 	"net/http"
 	"net/netip"
@@ -201,6 +202,25 @@ func (s *Server) local(r *http.Request) bool {
 	}
 	a, err := netip.ParseAddr(host)
 	return err == nil && a.IsLoopback()
+}
+
+// dashboard serves the dashboard page. With WEB_LOGIN=required a visitor with no session is sent to
+// the sign-in page before any of it loads.
+func (s *Server) dashboard(page fs.FS) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		if s.LoginRequired {
+			x, ok := s.session(w, r)
+			if !ok {
+				return
+			}
+			if x == nil {
+				http.Redirect(w, r, "/login.html", http.StatusFound)
+				return
+			}
+		}
+		http.ServeFileFS(w, r, page, "app.html")
+	}
 }
 
 // loginGate is for routes that cost money or show every shop: with WEB_LOGIN=required they need a session.
