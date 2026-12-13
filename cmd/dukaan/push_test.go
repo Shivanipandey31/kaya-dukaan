@@ -142,7 +142,7 @@ func TestTheSummaryGoesToWhatsAppAndAlsoToTheOwnersApp(t *testing.T) {
 		t.Fatalf("sent %+v, want body %q", got, want)
 	}
 
-	if err := st.EndSession(ctx, demo.ID, owner.ID, sid); err != nil {
+	if err := st.EndSession(ctx, demo.ID, sid); err != nil {
 		t.Fatal(err)
 	}
 	if summaryByPush(ctx, p, demo.ID, reply) {

@@ -181,7 +181,7 @@ func TestAPhoneHearsEachShopItsNumberRuns(t *testing.T) {
 			t.Fatalf("shop %d reaches %v, want the phone of the number that runs it", id, got)
 		}
 	}
-	if err := st.EndSession(ctx, shop.ID, owner.ID, first); err != nil {
+	if err := st.EndSession(ctx, shop.ID, first); err != nil {
 		t.Fatal(err)
 	}
 	if got := pushTokens(t, st, shop.ID, true); len(got) != 0 {
@@ -199,10 +199,10 @@ func TestPushTokensGoWhenTheSessionEnds(t *testing.T) {
 		end  func(t *testing.T, st *Store, shop *Shop, helper *Member, sid int64) error
 	}{
 		{"logout", func(_ *testing.T, st *Store, shop *Shop, helper *Member, sid int64) error {
-			return st.EndSession(ctx, shop.ID, helper.ID, sid)
+			return st.EndSession(ctx, shop.ID, sid)
 		}},
 		{"signed out by the owner", func(_ *testing.T, st *Store, shop *Shop, _ *Member, sid int64) error {
-			return st.EndShopSession(ctx, shop.ID, sid)
+			return st.EndShopSession(ctx, shop.ID, "", sid)
 		}},
 		{"helper removed", func(_ *testing.T, st *Store, shop *Shop, helper *Member, _ int64) error {
 			return st.RemoveMember(ctx, shop.ID, helper.ID)
