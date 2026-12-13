@@ -62,7 +62,9 @@ Open **http://localhost:3000**. No keys and no `.env` are needed.
 | "Sharma ji ne 500 de diye" | Records the payment and reads back what is still due |
 | "Sharma ji ka kitna baaki hai?" | Gives the balance and the last three entries with dates |
 | "Aata khatam hone wala hai, 10 bori order bhej do" | Drafts the order for the right distributor and asks first: "Aata का स्टॉक कम है। Gupta Traders को 10 bori Aata का ऑर्डर भेजूँ?" |
+| "Nahi, sirf 2 bori" / "bas 2 bori" / "2 bori hi bhejo" | Changes the order Kaya just asked about to 2 bori and asks once more; a bare "bas 3" keeps the unit she asked in |
 | "Haan, bhej do" | Places the order (and sends it on WhatsApp when linked) |
+| "Mujhe 2 bori cheeni chahiye" / "I want 2 bori cheeni" | Drafts an order for 2 bori and asks first, like "order bhej do" |
 | "2 kilo cheeni bik gayi" / "dedh kilo dal bik gayi" / "ek darjan sabun bik gaya" | Takes it off stock in the product's own unit and reads back what is left the way a shop says it: "अब 1 bori 48 kilo स्टॉक में है।" |
 | "Dal ki 2 bori aa gayi" (bori size not known yet) | Asks once, "Toor dal: 1 bori में कितने kilo होते हैं?", remembers the answer ("30", "30 kilo ki hoti hai"), then adds the stock. Any other reply goes on as a new message, and Kaya says the 2 bori were not written |
 | "1 bori 48 kilo cheeni aa gayi" | Adds both parts: 98 kilo |
