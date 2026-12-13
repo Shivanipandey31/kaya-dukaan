@@ -121,6 +121,10 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.kayadukaan.app.data.api.DaySummary
 import com.kayadukaan.app.data.api.Reply
 import com.kayadukaan.app.ui.brand.ShopMark
+import com.kayadukaan.app.ui.shops.AddShopDialog
+import com.kayadukaan.app.ui.shops.ShopSwitcher
+import com.kayadukaan.app.ui.shops.ShopsEvent
+import com.kayadukaan.app.ui.shops.ShopsViewModel
 import com.kayadukaan.app.ui.theme.Kaya
 import com.kayadukaan.app.ui.theme.KayaBrush
 import com.kayadukaan.app.ui.theme.Space
@@ -133,8 +137,21 @@ private enum class Tab { Khata, Ledger, Chat }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
-fun HomeScreen(vm: HomeViewModel, settings: SettingsStore, onSettings: () -> Unit, onContacts: () -> Unit) {
+fun HomeScreen(
+    vm: HomeViewModel,
+    shops: ShopsViewModel,
+    settings: SettingsStore,
+    onSettings: () -> Unit,
+    onContacts: () -> Unit,
+    onOpened: (ShopsEvent.Opened) -> Unit,
+    onLost: () -> Unit,
+) {
     val ui by vm.ui.collectAsStateWithLifecycle()
+    val shopsUi by shops.ui.collectAsStateWithLifecycle()
+    var switching by remember { mutableStateOf(false) }
+    LaunchedEffect(shops) { shops.load() }
+    LaunchedEffect(shopsUi.lost) { if (shopsUi.lost) onLost() }
+    LaunchedEffect(shops) { shops.events.collect { if (it is ShopsEvent.Opened) onOpened(it) } }
     val context = LocalContext.current
     var contactsOn by remember { mutableStateOf(ContactsAccess.granted(context)) }
     // Back from the phone's Settings with contacts newly allowed: match every khata without a number.
@@ -162,6 +179,11 @@ fun HomeScreen(vm: HomeViewModel, settings: SettingsStore, onSettings: () -> Uni
 
     LaunchedEffect(vm) {
         vm.notices.collect { n ->
+            // The number was taken out of this shop: go back to its other shops.
+            if (n == HomeNotice.NotYourShop) {
+                onLost()
+                return@collect
+            }
             snackbar.showSnackbar(
                 resources.getString(
                     when (n) {
@@ -272,7 +294,9 @@ fun HomeScreen(vm: HomeViewModel, settings: SettingsStore, onSettings: () -> Uni
         ) {
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
                 item(key = "header") {
-                    HomeHeader(data?.shop, ui.live, onSettings)
+                    HomeHeader(data?.shop, ui.live, onSettings, onShops = { switching = true }) {
+                        ShopSwitcher(switching, shopsUi, onPick = shops::pick, onAdd = shops::startAdding, onDismiss = { switching = false })
+                    }
                     ShopNote(data?.shop)
                     KhataPage(
                         data?.today ?: DaySummary(),
@@ -328,6 +352,7 @@ fun HomeScreen(vm: HomeViewModel, settings: SettingsStore, onSettings: () -> Uni
             }
         }
     }
+    AddShopDialog(shopsUi, onName = shops::setName, onAdd = shops::add, onCancel = shops::cancelAdding)
 }
 
 /** The website's segmented tabs, on the ground so the list scrolls under them. */

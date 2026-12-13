@@ -189,4 +189,27 @@
         <item quantity="one">Filled %d number from your contacts.</item>
         <item quantity="other">Filled %d numbers from your contacts.</item>
     </plurals>
+
+    <!-- One sign-in for all of a number's shops: the picker, the switcher and adding a shop. -->
+    <string name="shops_pick_title">Which shop?</string>
+    <string name="shops_pick_sub">All the shops of this number. You can switch later by tapping the shop name at the top.</string>
+    <string name="shops_whatsapp_open">Open on WhatsApp</string>
+    <string name="shops_switched_off">Switched off</string>
+    <string name="shops_switch">Switch shop</string>
+    <string name="shops_open_now">Open now</string>
+    <string name="shops_add">Add a new shop</string>
+    <string name="shops_add_title">Add a new shop</string>
+    <string name="shops_add_sub">Just type the shop\'s name. The language and owner\'s name come from this shop.</string>
+    <string name="shops_add_hint">e.g. Balaji Kirana</string>
+    <string name="shops_add_go">Create shop</string>
+    <string name="shops_added">%1$s is ready. Hold the mic and say a first entry, like “Ramesh ne 200 udhaar liya”.</string>
+    <string name="shops_name_empty">Type the shop\'s name.</string>
+    <string name="shops_name_long">The name can be at most 60 letters.</string>
+    <string name="shops_name_bad">The name can\'t have symbols like &lt; &gt; { } or a link.</string>
+    <string name="shops_name_taken">You already have a shop with this name.</string>
+    <string name="shops_too_many">You can\'t add more than 5 shops.</string>
+    <string name="shops_slow">Too many tries. Please try again in a while.</string>
+    <string name="shops_gone">You\'re no longer in that shop. Pick another one.</string>
+    <string name="shops_load_failed">Couldn\'t load your shops.</string>
+    <string name="shops_retry">Try again</string>
 </resources>

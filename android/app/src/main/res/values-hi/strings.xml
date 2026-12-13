@@ -181,4 +181,27 @@
         <item quantity="one">कॉन्टैक्ट से %d नंबर भर दिया।</item>
         <item quantity="other">कॉन्टैक्ट से %d नंबर भर दिए।</item>
     </plurals>
+
+    <!-- One sign-in for all of a number's shops: the picker, the switcher and adding a shop. -->
+    <string name="shops_pick_title">कौन सी दुकान खोलें?</string>
+    <string name="shops_pick_sub">इस नंबर की सारी दुकानें। बाद में ऊपर दुकान के नाम पर दबाकर बदल सकते हैं।</string>
+    <string name="shops_whatsapp_open">WhatsApp पर खुली</string>
+    <string name="shops_switched_off">बंद है</string>
+    <string name="shops_switch">दुकान बदलें</string>
+    <string name="shops_open_now">अभी खुली</string>
+    <string name="shops_add">नई दुकान जोड़ें</string>
+    <string name="shops_add_title">नई दुकान जोड़ें</string>
+    <string name="shops_add_sub">बस दुकान का नाम लिखिए। भाषा और मालिक का नाम इसी दुकान से ले लेंगे।</string>
+    <string name="shops_add_hint">जैसे: बालाजी किराना</string>
+    <string name="shops_add_go">दुकान बनाओ</string>
+    <string name="shops_added">नई दुकान %1$s बन गई। माइक दबाकर पहली एंट्री बोलिए, जैसे “रमेश ने 200 उधार लिया”।</string>
+    <string name="shops_name_empty">दुकान का नाम लिखिए।</string>
+    <string name="shops_name_long">नाम 60 अक्षरों तक ही हो सकता है।</string>
+    <string name="shops_name_bad">नाम में &lt; &gt; { } जैसे निशान या लिंक नहीं चलेंगे।</string>
+    <string name="shops_name_taken">इस नाम की दुकान पहले से है।</string>
+    <string name="shops_too_many">5 से ज़्यादा दुकानें नहीं जोड़ सकते।</string>
+    <string name="shops_slow">बहुत बार कोशिश हुई। थोड़ी देर बाद फिर कीजिए।</string>
+    <string name="shops_gone">अब आप उस दुकान में नहीं हैं। कोई दूसरी दुकान चुनिए।</string>
+    <string name="shops_load_failed">आपकी दुकानें नहीं खुल पाईं।</string>
+    <string name="shops_retry">फिर कोशिश करें</string>
 </resources>

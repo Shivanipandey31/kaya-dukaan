@@ -31,6 +31,7 @@ import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallMade
 import androidx.compose.material.icons.automirrored.filled.CallReceived
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.outlined.Contacts
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Settings
@@ -74,7 +75,7 @@ import com.kayadukaan.app.util.rupees
 private val PageShape = RoundedCornerShape(16.dp)
 
 @Composable
-fun HomeHeader(shop: Shop?, live: Boolean, onSettings: () -> Unit) {
+fun HomeHeader(shop: Shop?, live: Boolean, onSettings: () -> Unit, onShops: () -> Unit = {}, switcher: @Composable () -> Unit = {}) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -84,13 +85,27 @@ fun HomeHeader(shop: Shop?, live: Boolean, onSettings: () -> Unit) {
         ShopMark(40.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(
-                text = shop?.name?.ifBlank { null } ?: stringResource(R.string.home_new_shop),
-                style = MaterialTheme.typography.titleLarge,
-                color = Kaya.Text,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            // The shop name opens the list of the number's shops, to switch or add one.
+            val switchLabel = stringResource(R.string.shops_switch)
+            Box {
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(role = Role.Button, onClickLabel = switchLabel, onClick = onShops),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = shop?.name?.ifBlank { null } ?: stringResource(R.string.home_new_shop),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = Kaya.Text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Icon(Icons.Filled.ArrowDropDown, contentDescription = switchLabel, tint = Kaya.Muted)
+                }
+                switcher()
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 LiveDot(Kaya.WhatsApp, on = live, modifier = Modifier.padding(end = 2.dp))
                 Text(
