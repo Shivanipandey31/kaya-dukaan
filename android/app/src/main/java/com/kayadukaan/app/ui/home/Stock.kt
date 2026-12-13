@@ -250,13 +250,7 @@ fun ProductRow(p: Product, index: Int, count: Int) {
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    Text(
-                        p.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = Kaya.Text,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Text(p.name, style = MaterialTheme.typography.titleMedium, color = Kaya.Text)
                     if (out) {
                         Tag(state, fill = c.creditSoft, ink = c.creditInk, modifier = Modifier.align(Alignment.CenterVertically))
                     } else if (low) {
