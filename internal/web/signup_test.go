@@ -345,3 +345,39 @@ func TestTheOwnerUnlinksTheLinkedWhatsApp(t *testing.T) {
 		t.Fatalf("the unlinked number still finds %+v", shop)
 	}
 }
+
+func TestVerifyAsksToLinkWhatsAppOnlyForAShopWithNone(t *testing.T) {
+	_, url, f, st := otpServer(t)
+	ctx := context.Background()
+	x := twoShops(t, st)
+	if _, err := st.AddMessage(ctx, x.b.ID, store.Message{Role: "owner", Text: "namaste", Source: "whatsapp"}); err != nil {
+		t.Fatal(err)
+	}
+	linked, err := st.CreateShop(ctx, "919800000061")
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner, err := st.Owner(ctx, linked.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.LinkWhatsApp(ctx, linked.ID, owner.ID, "919800000062"); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name, phone string
+		link        bool
+	}{
+		{"a new shop", "919800000048", true},
+		{"an owner who never chatted or linked", x.a.Phone, true},
+		{"an owner whose shop chatted on WhatsApp", x.b.Phone, false},
+		{"an owner with a linked WhatsApp", "919800000061", false},
+		{"a helper", "919833330012", false},
+	} {
+		code := codeFor(t, url, f, c.phone, "hi")
+		resp, out := call(t, "POST", url+"/api/auth/otp/verify", `{"phone":"`+c.phone+`","code":"`+code+`","client":"app"}`, "", nil, "")
+		if resp.StatusCode != http.StatusOK || out["link_whatsapp"] != c.link {
+			t.Errorf("%s: %d %v", c.name, resp.StatusCode, out)
+		}
+	}
+}

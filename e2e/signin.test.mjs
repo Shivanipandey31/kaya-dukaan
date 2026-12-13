@@ -77,7 +77,7 @@ test("a new number gets the code screen, a countdown, a wrong-code line and then
   const page = await signinPage({
     routes: {
       "/api/auth/otp/start": started,
-      "/api/auth/otp/verify": (b) => (b.code === "482913" ? [200, { signed_in: true, shop_id: 9, member_id: 9, role: "owner", new: true }] : [400, { error: "wrong_code", tries_left: 4 - tries++ }]),
+      "/api/auth/otp/verify": (b) => (b.code === "482913" ? [200, { signed_in: true, shop_id: 9, member_id: 9, role: "owner", new: true, link_whatsapp: true }] : [400, { error: "wrong_code", tries_left: 4 - tries++ }]),
       "/api/auth/whatsapp/link-code": () => [200, { code: "KAYA-7Q4M2X", message: "Hi Kaya 🙏 My link code: KAYA-7Q4M2X", wa_link: LINK, kaya_number: "919800000001" }],
     },
   });
@@ -109,11 +109,11 @@ test("a new number gets the code screen, a countdown, a wrong-code line and then
   await close(page);
 });
 
-test("a known number goes straight to the shop", async () => {
+test("an owner whose shop already has WhatsApp goes straight to the shop", async () => {
   const page = await signinPage({
     routes: {
       "/api/auth/otp/start": started,
-      "/api/auth/otp/verify": () => [200, { signed_in: true, shop_id: 9, member_id: 9, role: "owner", new: false }],
+      "/api/auth/otp/verify": () => [200, { signed_in: true, shop_id: 9, member_id: 9, role: "owner", new: false, link_whatsapp: false }],
     },
   });
   await page.type("#phone", PHONE);
@@ -122,6 +122,24 @@ test("a known number goes straight to the shop", async () => {
   await Promise.all([page.waitForNavigation({ timeout: WAIT, waitUntil: "domcontentloaded" }), page.type("#code", "482913")]);
   assert.equal(new URL(page.url()).pathname, "/");
   assert.equal(page.posted.some((p) => p.path === "/api/auth/whatsapp/link-code"), false);
+  await close(page);
+});
+
+test("an owner signing in again whose shop has no WhatsApp yet still gets the WhatsApp step", async () => {
+  const page = await signinPage({
+    routes: {
+      "/api/auth/otp/start": started,
+      "/api/auth/otp/verify": () => [200, { signed_in: true, shop_id: 9, member_id: 9, role: "owner", new: false, link_whatsapp: true }],
+      "/api/auth/whatsapp/link-code": () => [200, { code: "KAYA-7Q4M2X", wa_link: LINK, kaya_number: "919800000001" }],
+    },
+  });
+  await page.type("#phone", PHONE);
+  await page.click("#sendBtn");
+  await visible(page, "#stepCode");
+  await page.type("#code", "482913");
+  await visible(page, "#stepLink");
+  await page.waitForFunction(() => !document.querySelector("#waLink").hidden, { timeout: WAIT });
+  assert.equal(await page.$eval("#waLink", (a) => a.href), LINK);
   await close(page);
 });
 
