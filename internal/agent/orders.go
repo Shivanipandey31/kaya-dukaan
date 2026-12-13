@@ -302,16 +302,23 @@ func (t *turn) supplierGiven(ctx context.Context, pe pendingEntry) (*Reply, erro
 // phoneGiven saves the number the owner sent for a distributor, then asks to send the order, or
 // sends it when the owner already said yes.
 func (t *turn) phoneGiven(ctx context.Context, pe pendingEntry) (*Reply, error) {
-	if !strings.ContainsFunc(nlu.Translit(t.text), func(r rune) bool { return r >= '0' && r <= '9' }) || len(pe.Options) == 0 {
+	if len(pe.Options) == 0 {
+		return nil, nil
+	}
+	d := t.data.distributor(&pe.Options[0].ID)
+	if d == nil || d.Phone != "" {
+		// Gone, or given a number some other way (the dashboard, or a later message): the question is
+		// answered, and this message is read as itself.
+		return nil, t.a.Store.ClearPending(ctx, t.shop.ID)
+	}
+	// Only a message that could be a number answers the question. "10 kilo aata bhejo" has digits but
+	// is a new message, read as itself; the question is dropped as for any other reply.
+	if digits(nlu.Translit(t.text)) < minPhoneDigits {
 		return nil, nil
 	}
 	phone, ok := phoneIn(nlu.Translit(t.text))
 	if !ok {
 		return sayRich(rBadPhone.then(rAskPhone.f(pe.Options[0].Call)), t.lang).with("ask_phone", nil), nil
-	}
-	d := t.data.distributor(&pe.Options[0].ID)
-	if d == nil {
-		return nil, t.a.Store.ClearPending(ctx, t.shop.ID)
 	}
 	err := t.a.Store.SetPhone(ctx, t.shop.ID, d.ID, phone)
 	switch {
@@ -603,4 +610,19 @@ func (a *Agent) Goods(ctx context.Context, shopID, orderID int64, m *store.Membe
 	}
 	a.changed(shopID)
 	return r, nil
+}
+
+// minPhoneDigits is the fewest digits a message needs to be read as a mobile number someone typed,
+// whole or nearly: a shorter run is a quantity or a price.
+const minPhoneDigits = 7
+
+// digits counts the ASCII digits in s.
+func digits(s string) int {
+	n := 0
+	for _, r := range s {
+		if r >= '0' && r <= '9' {
+			n++
+		}
+	}
+	return n
 }
