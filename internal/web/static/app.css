@@ -367,3 +367,8 @@ code { font-size: 13px; background: var(--raised); padding: 1px 6px; border-radi
 .pop.devices .device .sub { color: var(--muted); font-size: 13px; }
 .pop.devices button { font: inherit; font-size: 14px; padding: 6px 10px; border-radius: var(--radius-control); border: 1px solid var(--border); background: var(--surface); color: var(--udhaar-ink); cursor: pointer; }
 .pop.devices button.close { width: 100%; margin-top: 8px; color: var(--ink-2); }
+.pop.wachat .sub { color: var(--muted); font-size: 14px; line-height: 1.5; margin: 0 0 12px; }
+.pop.wachat .wa-go { display: block; text-align: center; padding: 11px 12px; border-radius: var(--radius-control); background: #1f8f4e; color: #fff; font-weight: 600; text-decoration: none; }
+.pop.wachat .wa-qr { display: grid; justify-items: center; gap: 6px; margin-top: 12px; }
+.pop.wachat .wa-qr img { border-radius: 8px; background: #fff; padding: 6px; }
+@media (hover: none) { .pop.wachat .wa-qr { display: none; } }

@@ -74,10 +74,11 @@ const T = {
     speakIn: "बोलने की भाषा", hold: "बोलने के लिए दबाए रखें", hint: "या स्पेस बार दबाए रखें", ideas: "क्या बोल सकते हैं?",
     writing: "काया लिख रही है…", moment: "एक पल", listening: "सुन रही हूँ…", sub: "वैसे ही बोलिए जैसे काउंटर पर हेल्पर से बोलते हैं।",
     tabKhata: "खाता", tabLedger: "लेजर", tabStock: "स्टॉक", total: "कुल बाकी", owe: "लोगों पर बाकी", today: "आज उधार", paid: "आज जमा",
-    entries: "एंट्री", payments: "भुगतान", tapSend: "भेजने के लिए फिर दबाइए", switched: "अब हिंदी में बोलिए।", logoutAsk: "लॉग आउट करें? दोबारा लॉगिन के लिए WhatsApp पर कोड भेजना होगा।",
+    entries: "एंट्री", payments: "भुगतान", tapSend: "भेजने के लिए फिर दबाइए", switched: "अब हिंदी में बोलिए।", logoutAsk: "लॉग आउट करें? दोबारा लॉगिन के लिए काया WhatsApp पर कोड भेजेगी।",
     more: "और", mSummary: "आज का हिसाब सुनिए", mNew: "नई दुकान (शुरू से सेट करके देखिए)", mReset: "डेमो दुकान पहले जैसी करें", mSignin: "WhatsApp से लॉगिन करें", mDevices: "लॉगिन वाले डिवाइस", mLogout: "लॉग आउट",
     resetAsk: "डेमो दुकान का खाता पहले जैसा कर दें?", newShopMade: "नई दुकान बन गई। सेट करने के लिए “नमस्ते” बोलिए।",
     devApp: "काया ऐप", devBrowser: "ब्राउज़र", devThis: "यही वाला", devHelper: "हेल्पर", devAppKind: "ऐप", devWeb: "वेबसाइट", lastUsed: "आखिरी बार {n}", devSignOut: "इसे लॉग आउट करें", devNone: "कोई डिवाइस लॉगिन नहीं है।", devEnded: "उस डिवाइस से लॉग आउट हो गया।", close: "बंद करें", justNow: "अभी",
+    mWaChat: "WhatsApp पर काया से बात करें", waChatSub: "बटन दबाइए: WhatsApp में मैसेज लिखा मिलेगा, बस Send दबाइए। जिस WhatsApp से भेजेंगे, काया उसी पर आपसे बात करेगी: ये नंबर हो या कोई दूसरा, जैसे WhatsApp Business।", waScan: "लैपटॉप पर हैं? फ़ोन से ये QR स्कैन कीजिए।", waLinked: "दुकान वाला WhatsApp: …{n}", waUnlink: "हटाइए", waUnlinkAsk: "ये WhatsApp दुकान से हटा दें? फिर काया लॉगिन वाले नंबर पर बात करेगी।", waUnlinked: "WhatsApp हटा दिया।",
     minAgo: "{n} मिनट पहले", hoursAgo: "{n} घंटे पहले", yesterday: "कल", daysAgo: "{n} दिन पहले",
     shop: "दुकान", demo: "डेमो", newShop: "नई दुकान", shopUnset: "नई दुकान (सेट नहीं हुई)", notSetUp: "अभी सेट नहीं हुई। शुरू करने के लिए “नमस्ते” बोलिए।", paused: "रुकी हुई है। फिर चलाने के लिए “चालू करो” बोलिए।",
     fullVoice: "पूरी आवाज़", noKey: "बिना key के", waLinked: "WhatsApp जुड़ा है", waNotLinked: "WhatsApp नहीं जुड़ा", lSpeech: "सुनना", lUnderstand: "समझना", lVoice: "जवाब की आवाज़",
@@ -105,10 +106,11 @@ const T = {
     speakIn: "You speak", hold: "Hold to speak", hint: "or hold the space bar", ideas: "What can I say?",
     writing: "Kaya is writing…", moment: "one moment", listening: "Listening…", sub: "Speak the way you'd tell a helper at the counter.",
     tabKhata: "Khata", tabLedger: "Ledger", tabStock: "Stock", total: "Total due", owe: "customers owe", today: "Credit today", paid: "Paid today",
-    entries: "entries", payments: "payments", tapSend: "Tap again to send", switched: "Switched to English.", logoutAsk: "Log out? To sign in again, you'll send a code on WhatsApp.",
+    entries: "entries", payments: "payments", tapSend: "Tap again to send", switched: "Switched to English.", logoutAsk: "Log out? To sign in again, Kaya will send you a code on WhatsApp.",
     more: "More", mSummary: "Play today's summary", mNew: "New shop (try onboarding)", mReset: "Reset demo shop", mSignin: "Sign in with WhatsApp", mDevices: "Signed-in devices", mLogout: "Log out",
     resetAsk: "Reset the demo shop to its starting khata?", newShopMade: "New shop created. Say “namaste” to set it up.",
     devApp: "Kaya app", devBrowser: "Browser", devThis: "this one", devHelper: "Helper", devAppKind: "App", devWeb: "Website", lastUsed: "last used {n}", devSignOut: "Sign out this device", devNone: "No devices signed in.", devEnded: "Signed out of that device.", close: "Close", justNow: "just now",
+    mWaChat: "Chat with Kaya on WhatsApp", waChatSub: "Tap the button: WhatsApp opens with the message ready. Just press Send. Kaya chats with you on whichever WhatsApp sends it: this number or another one, like WhatsApp Business.", waScan: "On a laptop? Scan this with your phone.", waLinked: "Shop WhatsApp: …{n}", waUnlink: "Unlink", waUnlinkAsk: "Unlink this WhatsApp from the shop? Kaya will then chat on your sign-in number.", waUnlinked: "WhatsApp unlinked.",
     minAgo: "{n} min ago", hoursAgo: "{n} h ago", yesterday: "yesterday", daysAgo: "{n} days ago",
     shop: "Shop", demo: "demo", newShop: "New shop", shopUnset: "New shop (not set up)", notSetUp: "Not set up yet. Say “namaste” to begin.", paused: "Paused. Say “chalu karo” to resume.",
     fullVoice: "Full voice", noKey: "No-key mode", waLinked: "WhatsApp linked", waNotLinked: "WhatsApp not linked", lSpeech: "Speech", lUnderstand: "Understanding", lVoice: "Reply voice",
@@ -136,10 +138,11 @@ const T = {
     speakIn: "ಮಾತನಾಡುವ ಭಾಷೆ", hold: "ಮಾತನಾಡಲು ಒತ್ತಿ ಹಿಡಿಯಿರಿ", hint: "ಅಥವಾ ಸ್ಪೇಸ್ ಬಾರ್ ಒತ್ತಿ ಹಿಡಿಯಿರಿ", ideas: "ಏನು ಹೇಳಬಹುದು?",
     writing: "ಕಾಯಾ ಬರೆಯುತ್ತಿದ್ದಾಳೆ…", moment: "ಒಂದು ಕ್ಷಣ", listening: "ಕೇಳುತ್ತಿದ್ದೇನೆ…", sub: "ಅಂಗಡಿ ಸಹಾಯಕನಿಗೆ ಹೇಳುವಂತೆ ಮಾತನಾಡಿ.",
     tabKhata: "ಖಾತೆ", tabLedger: "ಲೆಡ್ಜರ್", tabStock: "ಸ್ಟಾಕ್", total: "ಒಟ್ಟು ಬಾಕಿ", owe: "ಗ್ರಾಹಕರು", today: "ಇಂದಿನ ಸಾಲ", paid: "ಇಂದಿನ ಜಮಾ",
-    entries: "ನಮೂದುಗಳು", payments: "ಪಾವತಿಗಳು", tapSend: "ಕಳುಹಿಸಲು ಮತ್ತೆ ಒತ್ತಿ", switched: "ಈಗ ಕನ್ನಡದಲ್ಲಿ ಮಾತನಾಡಿ.", logoutAsk: "ಲಾಗ್ ಔಟ್ ಮಾಡಬೇಕೆ? ಮತ್ತೆ ಲಾಗಿನ್ ಆಗಲು WhatsApp ನಲ್ಲಿ ಕೋಡ್ ಕಳುಹಿಸಬೇಕು.",
+    entries: "ನಮೂದುಗಳು", payments: "ಪಾವತಿಗಳು", tapSend: "ಕಳುಹಿಸಲು ಮತ್ತೆ ಒತ್ತಿ", switched: "ಈಗ ಕನ್ನಡದಲ್ಲಿ ಮಾತನಾಡಿ.", logoutAsk: "ಲಾಗ್ ಔಟ್ ಮಾಡಬೇಕೆ? ಮತ್ತೆ ಲಾಗಿನ್ ಆಗಲು ಕಾಯಾ WhatsApp ನಲ್ಲಿ ಕೋಡ್ ಕಳುಹಿಸುತ್ತಾಳೆ.",
     more: "ಇನ್ನಷ್ಟು", mSummary: "ಇವತ್ತಿನ ಲೆಕ್ಕ ಕೇಳಿ", mNew: "ಹೊಸ ಅಂಗಡಿ (ಮೊದಲಿಂದ ಹೊಂದಿಸಿ ನೋಡಿ)", mReset: "ಡೆಮೊ ಅಂಗಡಿಯನ್ನು ಮೊದಲಿನಂತೆ ಮಾಡಿ", mSignin: "WhatsApp ಮೂಲಕ ಲಾಗಿನ್ ಆಗಿ", mDevices: "ಲಾಗಿನ್ ಆಗಿರುವ ಸಾಧನಗಳು", mLogout: "ಲಾಗ್ ಔಟ್",
     resetAsk: "ಡೆಮೊ ಅಂಗಡಿಯ ಖಾತೆಯನ್ನು ಮೊದಲಿನಂತೆ ಮಾಡಬೇಕೆ?", newShopMade: "ಹೊಸ ಅಂಗಡಿ ಆಯಿತು. ಹೊಂದಿಸಲು “ನಮಸ್ತೆ” ಹೇಳಿ.",
     devApp: "ಕಾಯಾ ಆ್ಯಪ್", devBrowser: "ಬ್ರೌಸರ್", devThis: "ಇದೇ", devHelper: "ಸಹಾಯಕ", devAppKind: "ಆ್ಯಪ್", devWeb: "ವೆಬ್\u200cಸೈಟ್", lastUsed: "ಕೊನೆಯ ಬಳಕೆ {n}", devSignOut: "ಇದನ್ನು ಲಾಗ್ ಔಟ್ ಮಾಡಿ", devNone: "ಯಾವ ಸಾಧನವೂ ಲಾಗಿನ್ ಆಗಿಲ್ಲ.", devEnded: "ಆ ಸಾಧನದಿಂದ ಲಾಗ್ ಔಟ್ ಆಯಿತು.", close: "ಮುಚ್ಚಿ", justNow: "ಈಗಷ್ಟೇ",
+    mWaChat: "WhatsApp ನಲ್ಲಿ ಕಾಯಾ ಜೊತೆ ಮಾತಾಡಿ", waChatSub: "ಬಟನ್ ಒತ್ತಿ: WhatsApp ತೆರೆದು ಮೆಸೇಜ್ ಸಿದ್ಧವಾಗಿರುತ್ತದೆ, Send ಒತ್ತಿ. ಯಾವ WhatsApp ನಿಂದ ಕಳುಹಿಸುತ್ತೀರೋ ಕಾಯಾ ಅದರಲ್ಲೇ ಮಾತಾಡುತ್ತಾಳೆ: ಈ ನಂಬರ್ ಅಥವಾ WhatsApp Business ನಂತಹ ಬೇರೆ ನಂಬರ್.", waScan: "ಲ್ಯಾಪ್‌ಟಾಪ್‌ನಲ್ಲಿದ್ದೀರಾ? ಫೋನ್‌ನಿಂದ ಈ QR ಸ್ಕ್ಯಾನ್ ಮಾಡಿ.", waLinked: "ಅಂಗಡಿಯ WhatsApp: …{n}", waUnlink: "ತೆಗೆದುಹಾಕಿ", waUnlinkAsk: "ಈ WhatsApp ಅನ್ನು ಅಂಗಡಿಯಿಂದ ತೆಗೆಯಬೇಕೆ? ಆಮೇಲೆ ಕಾಯಾ ಲಾಗಿನ್ ನಂಬರ್‌ನಲ್ಲಿ ಮಾತಾಡುತ್ತಾಳೆ.", waUnlinked: "WhatsApp ತೆಗೆದುಹಾಕಲಾಗಿದೆ.",
     minAgo: "{n} ನಿಮಿಷಗಳ ಹಿಂದೆ", hoursAgo: "{n} ಗಂಟೆಗಳ ಹಿಂದೆ", yesterday: "ನಿನ್ನೆ", daysAgo: "{n} ದಿನಗಳ ಹಿಂದೆ",
     shop: "ಅಂಗಡಿ", demo: "ಡೆಮೊ", newShop: "ಹೊಸ ಅಂಗಡಿ", shopUnset: "ಹೊಸ ಅಂಗಡಿ (ಹೊಂದಿಸಿಲ್ಲ)", notSetUp: "ಇನ್ನೂ ಹೊಂದಿಸಿಲ್ಲ. ಶುರು ಮಾಡಲು “ನಮಸ್ತೆ” ಹೇಳಿ.", paused: "ನಿಲ್ಲಿಸಲಾಗಿದೆ. ಮತ್ತೆ ಶುರು ಮಾಡಲು “chalu karo” ಹೇಳಿ.",
     fullVoice: "ಪೂರ್ಣ ಧ್ವನಿ", noKey: "ಕೀ ಇಲ್ಲದೆ", waLinked: "WhatsApp ಜೋಡಣೆ ಆಗಿದೆ", waNotLinked: "WhatsApp ಜೋಡಣೆ ಆಗಿಲ್ಲ", lSpeech: "ಕೇಳುವುದು", lUnderstand: "ಅರ್ಥ ಮಾಡುವುದು", lVoice: "ಉತ್ತರದ ಧ್ವನಿ",
@@ -168,10 +171,11 @@ const T = {
     speakIn: "பேசும் மொழி", hold: "பேச அழுத்திப் பிடிக்கவும்", hint: "அல்லது ஸ்பேஸ் பாரை அழுத்திப் பிடிக்கவும்", ideas: "என்ன சொல்லலாம்?",
     writing: "காயா எழுதுகிறாள்…", moment: "ஒரு நொடி", listening: "கேட்கிறேன்…", sub: "கடை உதவியாளரிடம் சொல்வது போல் பேசுங்கள்.",
     tabKhata: "கணக்கு", tabLedger: "லெட்ஜர்", tabStock: "சரக்கு", total: "மொத்த பாக்கி", owe: "வாடிக்கையாளர்கள்", today: "இன்றைய கடன்", paid: "இன்றைய வரவு",
-    entries: "பதிவுகள்", payments: "வரவுகள்", tapSend: "அனுப்ப மீண்டும் அழுத்தவும்", switched: "இப்போது தமிழில் பேசுங்கள்.", logoutAsk: "வெளியேற வேண்டுமா? மீண்டும் உள்நுழைய WhatsApp-ல் குறியீடு அனுப்ப வேண்டும்.",
+    entries: "பதிவுகள்", payments: "வரவுகள்", tapSend: "அனுப்ப மீண்டும் அழுத்தவும்", switched: "இப்போது தமிழில் பேசுங்கள்.", logoutAsk: "வெளியேற வேண்டுமா? மீண்டும் உள்நுழைய காயா WhatsApp-ல் குறியீடு அனுப்புவாள்.",
     more: "மேலும்", mSummary: "இன்றைய கணக்கைக் கேளுங்கள்", mNew: "புதிய கடை (முதலிலிருந்து அமைத்துப் பாருங்கள்)", mReset: "டெமோ கடையை முதல் நிலைக்கு மாற்று", mSignin: "WhatsApp மூலம் உள்நுழையுங்கள்", mDevices: "உள்நுழைந்த சாதனங்கள்", mLogout: "வெளியேறு",
     resetAsk: "டெமோ கடையின் கணக்கை முதல் நிலைக்கு மாற்றவா?", newShopMade: "புதிய கடை தயார். அமைக்க “நமஸ்தே” என்று சொல்லுங்கள்.",
     devApp: "காயா ஆப்", devBrowser: "பிரவுசர்", devThis: "இதுதான்", devHelper: "உதவியாளர்", devAppKind: "ஆப்", devWeb: "வெப்சைட்", lastUsed: "கடைசியாக {n}", devSignOut: "இதை வெளியேற்று", devNone: "எந்தச் சாதனமும் உள்நுழையவில்லை.", devEnded: "அந்தச் சாதனத்திலிருந்து வெளியேற்றப்பட்டது.", close: "மூடு", justNow: "இப்போதுதான்",
+    mWaChat: "WhatsApp-ல் காயாவிடம் பேசுங்கள்", waChatSub: "பட்டனை அழுத்துங்கள்: செய்தி தயாராக WhatsApp திறக்கும், Send அழுத்துங்கள். எந்த WhatsApp-லிருந்து அனுப்புகிறீர்களோ அதிலேயே காயா பேசுவாள்: இந்த எண்ணோ, WhatsApp Business போன்ற வேறு எண்ணோ.", waScan: "லேப்டாப்பில் இருக்கிறீர்களா? போனில் இந்த QR-ஐ ஸ்கேன் செய்யுங்கள்.", waLinked: "கடையின் WhatsApp: …{n}", waUnlink: "நீக்கு", waUnlinkAsk: "இந்த WhatsApp-ஐ கடையிலிருந்து நீக்கவா? பிறகு காயா உள்நுழைவு எண்ணில் பேசுவாள்.", waUnlinked: "WhatsApp நீக்கப்பட்டது.",
     minAgo: "{n} நிமிடங்களுக்கு முன்", hoursAgo: "{n} மணிநேரம் முன்", yesterday: "நேற்று", daysAgo: "{n} நாட்களுக்கு முன்",
     shop: "கடை", demo: "டெமோ", newShop: "புதிய கடை", shopUnset: "புதிய கடை (அமைக்கவில்லை)", notSetUp: "இன்னும் அமைக்கவில்லை. தொடங்க “நமஸ்தே” என்று சொல்லுங்கள்.", paused: "நிறுத்தி வைக்கப்பட்டுள்ளது. மீண்டும் தொடங்க “chalu karo” என்று சொல்லுங்கள்.",
     fullVoice: "முழு குரல்", noKey: "கீ இல்லாமல்", waLinked: "WhatsApp இணைந்தது", waNotLinked: "WhatsApp இணைக்கவில்லை", lSpeech: "கேட்பது", lUnderstand: "புரிந்துகொள்வது", lVoice: "பதில் குரல்",
@@ -250,6 +254,7 @@ function applyLogin() {
   const required = S.cfg.login === "required";
   $("#signinItem").hidden = !!S.me;
   $("#devicesItem").hidden = !S.me;
+  $("#waChatItem").hidden = !S.me || S.me.role !== "owner";
   $("#logoutItem").hidden = !S.me;
   for (const id of ["#newItem", "#resetItem"]) if (required) $(id).hidden = true;
   // A helper's session can't hear the daily summary, as on WhatsApp.
@@ -266,12 +271,26 @@ async function showDevices() {
   const list = await api("/api/auth/sessions");
   if (seq !== devicesSeq) return;
   const pop = $("#devicesPop");
-  pop.innerHTML = `<h2>${esc(t("mDevices"))}</h2>` + (list.length ? "" : `<div class="device"><div class="sub">${esc(t("devNone"))}</div></div>`) + list.map((d) => `
+  const linked = S.me && S.me.role === "owner" && S.me.whatsapp_linked
+    ? `<div class="device"><div><b>${esc(t("waLinked", S.me.whatsapp_linked))}</b></div><button data-unlink>${esc(t("waUnlink"))}</button></div>` : "";
+  pop.innerHTML = `<h2>${esc(t("mDevices"))}</h2>` + linked + (list.length ? "" : `<div class="device"><div class="sub">${esc(t("devNone"))}</div></div>`) + list.map((d) => `
     <div class="device">
       <div><b>${esc(d.device || (d.client === "app" ? t("devApp") : t("devBrowser")))}</b>${d.current ? ` <span class="chip grey">${esc(t("devThis"))}</span>` : ""}
       <div class="sub">${d.role === "helper" ? esc(t("devHelper")) + " · " : ""}${esc(d.client === "app" ? t("devAppKind") : t("devWeb"))} · ${esc(t("lastUsed", ago(d.last_seen)))}</div></div>
       ${d.current ? "" : `<button data-end="${d.id}">${esc(t("devSignOut"))}</button>`}
     </div>`).join("") + `<button class="close" data-close>${esc(t("close"))}</button>`;
+  pop.hidden = false;
+}
+
+// showWaChat opens Kaya's chat on WhatsApp with a link code, so whichever WhatsApp sends it becomes
+// the one Kaya chats with for this shop.
+async function showWaChat() {
+  const r = await api("/api/auth/whatsapp/link-code", { method: "POST" });
+  const pop = $("#waChatPop");
+  pop.innerHTML = `<h2>${esc(t("mWaChat"))}</h2><p class="sub">${esc(t("waChatSub"))}</p>
+    <a class="wa-go" href="${esc(r.wa_link)}" target="_blank" rel="noopener">${esc(t("mWaChat"))}</a>
+    ${r.wa_qr ? `<div class="wa-qr"><img src="${esc(r.wa_qr)}" alt="" width="160" height="160"><div class="sub">${esc(t("waScan"))}</div></div>` : ""}
+    <button class="close" data-close>${esc(t("close"))}</button>`;
   pop.hidden = false;
 }
 
@@ -1304,6 +1323,8 @@ function bindUI() {
         location.href = "/login.html";
       } else if (act === "devices") {
         await showDevices();
+      } else if (act === "wachat") {
+        await showWaChat();
       } else if (act === "logout") {
         if (!confirm(t("logoutAsk"))) return;
         await api("/api/auth/logout", { method: "POST" });
@@ -1342,10 +1363,23 @@ function bindUI() {
       pairBusy = false;
     }
   });
+  $("#waChatPop").addEventListener("click", (e) => {
+    if (e.target.closest("[data-close]")) $("#waChatPop").hidden = true;
+  });
   $("#devicesPop").addEventListener("click", async (e) => {
     if (e.target.closest("[data-close]")) {
       devicesSeq++;
       $("#devicesPop").hidden = true;
+      return;
+    }
+    if (e.target.closest("[data-unlink]")) {
+      if (!confirm(t("waUnlinkAsk"))) return;
+      try {
+        await api("/api/auth/whatsapp/link", { method: "DELETE" });
+        S.me.whatsapp_linked = "";
+        await showDevices();
+        toast(t("waUnlinked"));
+      } catch (err) { toast(err.message); }
       return;
     }
     const end = e.target.closest("[data-end]");
