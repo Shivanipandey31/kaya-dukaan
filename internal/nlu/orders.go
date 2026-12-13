@@ -10,16 +10,24 @@ var (
 	notSupplier = set("mujhe hume humein hamein mera meri mere i me my we our please plz aap you can could kya")
 )
 
+func (c Context) distributorCands() []Candidate {
+	cands := make([]Candidate, len(c.Distributors))
+	for i, d := range c.Distributors {
+		cands[i] = Candidate{ID: int64(i + 1), Name: d}
+	}
+	return cands
+}
+
 // orderSupplier is the distributor an order names: "Dhananjay" in "Dhananjay ko 10 kilo aata ka
 // order bhej do", "DJ se aata mangwa do" or "order 1 kg sugar from Dhananjay". A distributor the
 // shop has is matched by name; another is taken from the words before "ko" or "se", or after
 // "from" or "to". Goods said just before the name ("10 kilo aata Dhananjay se") stay goods.
 func orderSupplier(toks, canon []string, c Context, products []Match) (string, Match) {
-	cands := make([]Candidate, len(c.Distributors))
-	for i, d := range c.Distributors {
-		cands[i] = Candidate{ID: int64(i + 1), Name: d}
-	}
+	cands := c.distributorCands()
 	if m := FindNames(toks, cands); len(m) > 0 {
+		return m[0].Name, m[0]
+	}
+	if m := FindNames(withoutJi(toks), cands); len(m) > 0 {
 		return m[0].Name, m[0]
 	}
 	inProduct := func(i int) bool {
@@ -62,6 +70,18 @@ func orderSupplier(toks, canon []string, c Context, products []Match) (string, M
 		}
 	}
 	return "", Match{}
+}
+
+// withoutJi drops a "ji" written joined to a name, "guptaji" for "gupta ji", so the name is found.
+func withoutJi(toks []string) []string {
+	out := make([]string, len(toks))
+	for i, t := range toks {
+		out[i] = t
+		if b, ok := strings.CutSuffix(Canon(t), "ji"); ok && len([]rune(b)) >= 3 {
+			out[i] = b
+		}
+	}
+	return out
 }
 
 func supplierName(toks []string, start, end int) (string, Match) {
@@ -151,11 +171,7 @@ func receiveSaid(toks, canon []string, c Context, products []Match) (Intent, boo
 	if len(products) > 0 {
 		in.Product = products[0].Name
 	}
-	cands := make([]Candidate, len(c.Distributors))
-	for i, d := range c.Distributors {
-		cands[i] = Candidate{ID: int64(i + 1), Name: d}
-	}
-	if m := FindNames(toks, cands); len(m) > 0 {
+	if m := FindNames(toks, c.distributorCands()); len(m) > 0 {
 		in.Distributor = m[0].Name
 	} else if in.Product == "" {
 		for i, cw := range canon {
