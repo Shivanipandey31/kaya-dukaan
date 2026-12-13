@@ -43,7 +43,7 @@ func TestAnotherMessageIsNotTakenForANewOrderQuantity(t *testing.T) {
 		"5 tarikh ko bhejna":      Unknown,
 		"sirf 1.2.3 bori bhej do": Unknown,
 	} {
-		if in, _ := (Rules{}).Parse(context.Background(), text, "", ctx); in.Type != want && !(want == Unknown && in.Type != Reorder) {
+		if in, _ := (Rules{}).Parse(context.Background(), text, "", ctx); in.Type != want && (want != Unknown || in.Type == Reorder) {
 			t.Errorf("%q: got %s, want %s", text, in.Type, want)
 		}
 	}
