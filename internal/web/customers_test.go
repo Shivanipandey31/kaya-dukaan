@@ -8,8 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/dhananjay6561/kaya-dukaan/internal/agent"
-	"github.com/dhananjay6561/kaya-dukaan/internal/nlu"
 )
 
 func TestTheOwnerSetsAndClearsACustomersNumber(t *testing.T) {
@@ -105,8 +103,14 @@ func TestTheOwnerSetsAndClearsACustomersNumber(t *testing.T) {
 	if code, out := put(path(x.a.ID, second), "9800000002", owner); code != http.StatusConflict || out["error"] != "phone_saved" || out["name"] != "Ramesh" {
 		t.Fatalf("a number already saved for Ramesh: %d %v", code, out)
 	}
-	if resp, out := call(t, "PUT", path(x.a.ID, second), `{"phone":"9800000002","shared":true}`, owner, nil, ""); resp.StatusCode != http.StatusOK || out["phone"] != "…0002" {
-		t.Fatalf("the owner agreeing to share it: %d %v", resp.StatusCode, out)
+	if resp, out := call(t, "PUT", path(x.a.ID, second), `{"phone":"9800000002","shared":true}`, owner, nil, ""); resp.StatusCode != http.StatusConflict || out["name"] != "Ramesh" {
+		t.Fatalf("a number on another khata is never saved twice: %d %v", resp.StatusCode, out)
+	}
+	if c, _ := st.Customer(ctx, x.a.ID, second); c.Phone != "" {
+		t.Fatalf("the second khata got %q", c.Phone)
+	}
+	if c, _ := st.Customer(ctx, x.a.ID, mine); !c.PhoneCheck {
+		t.Fatal("a number from the app is not asked about before its first reminder")
 	}
 
 	if resp, out := call(t, "DELETE", path(x.a.ID, mine), "", owner, nil, ""); resp.StatusCode != http.StatusOK || out["phone"] != "" {
@@ -120,67 +124,51 @@ func TestTheOwnerSetsAndClearsACustomersNumber(t *testing.T) {
 	}
 }
 
-func TestTheAppProposesANumberForTheOwnerToConfirm(t *testing.T) {
+func TestTheOwnersAppListsKhatasWithoutANumber(t *testing.T) {
 	st := testStore(t)
 	s, ts := newTestServer(t, nil)
 	s.Store = st
-	s.Agent = &agent.Agent{Store: st, Fallback: nlu.Rules{}}
 	s.LoginRequired = true
 	x := twoShops(t, st)
 	ctx := context.Background()
-	if err := st.FinishOnboarding(ctx, x.a.ID, "Shree Ganesh Kirana", "Sharma ji", "hi"); err != nil {
-		t.Fatal(err)
-	}
-	mine, err := st.CreateCustomer(ctx, x.a.ID, "Ramesh", []string{})
+	ramesh, err := st.CreateCustomer(ctx, x.a.ID, "Ramesh", []string{"ramesh bhaiya"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	theirs, err := st.CreateCustomer(ctx, x.b.ID, "Suresh", []string{})
+	pintu, err := st.CreateCustomer(ctx, x.a.ID, "Pintu", []string{})
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.SetCustomerPhone(ctx, x.a.ID, pintu, "919800000002", false, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreateCustomer(ctx, x.b.ID, "Suresh", []string{}); err != nil {
 		t.Fatal(err)
 	}
 	owner := signIn(t, st, x.a.ID, x.aOwner.ID, "app")
 	helper := signIn(t, st, x.a.ID, x.aHelper.ID, "app")
 	other := signIn(t, st, x.b.ID, x.bOwner.ID, "app")
-	path := func(shop, cust int64) string {
-		return fmt.Sprintf("%s/api/shops/%d/customers/%d/phone/propose", ts.URL, shop, cust)
-	}
-	body := `{"phone":"98000 00002","contact":"Ramesh Kumar","lang":"hi"}`
+	url := fmt.Sprintf("%s/api/shops/%d/customers/no-phone", ts.URL, x.a.ID)
 
+	resp, out := call(t, "GET", url, "", owner, nil, "")
+	list, _ := out["customers"].([]any)
+	if resp.StatusCode != http.StatusOK || len(list) != 1 {
+		t.Fatalf("the owner's list: %d %v", resp.StatusCode, out)
+	}
+	got := list[0].(map[string]any)
+	if got["id"] != float64(ramesh) || got["name"] != "Ramesh" || fmt.Sprint(got["aliases"]) != "[ramesh bhaiya]" || len(got) != 3 {
+		t.Fatalf("listed %v", got)
+	}
 	for _, c := range []struct {
-		name, url, body, token string
-		code                   int
-		errCode                string
+		name, token string
+		code        int
 	}{
-		{"a helper", path(x.a.ID, mine), body, helper, http.StatusForbidden, "owner_only"},
-		{"another shop's owner", path(x.a.ID, mine), body, other, http.StatusForbidden, "not_your_shop"},
-		{"another shop's customer", path(x.a.ID, theirs), body, owner, http.StatusNotFound, "no_customer"},
-		{"a distributor id that is not one", fmt.Sprintf("%s/api/shops/%d/distributors/%d/phone/propose", ts.URL, x.a.ID, mine), body, owner, http.StatusNotFound, "no_distributor"},
-		{"junk", path(x.a.ID, mine), `{"phone":"123"}`, owner, http.StatusBadRequest, "bad_phone"},
-		{"the owner's own number", path(x.a.ID, mine), `{"phone":"9811110001"}`, owner, http.StatusConflict, "member_phone"},
+		{"a helper", helper, http.StatusForbidden},
+		{"another shop's owner", other, http.StatusForbidden},
+		{"no session", "", http.StatusUnauthorized},
 	} {
-		if resp, out := call(t, "POST", c.url, c.body, c.token, nil, ""); resp.StatusCode != c.code || out["error"] != c.errCode {
-			t.Errorf("%s: %d %v, want %d %s", c.name, resp.StatusCode, out, c.code, c.errCode)
+		if resp, out := call(t, "GET", url, "", c.token, nil, ""); resp.StatusCode != c.code || out["customers"] != nil {
+			t.Errorf("%s: %d %v", c.name, resp.StatusCode, out)
 		}
-	}
-	if p, _ := st.GetPending(ctx, x.a.ID); p != nil {
-		t.Fatalf("a refused proposal left a question: %+v", p)
-	}
-
-	resp, out := call(t, "POST", path(x.a.ID, mine), body, owner, nil, "")
-	reply, _ := out["reply"].(map[string]any)
-	if resp.StatusCode != http.StatusOK || reply == nil || !strings.Contains(fmt.Sprint(reply["text"]), "Ramesh Kumar") || !strings.Contains(fmt.Sprint(reply["text"]), "…0002") {
-		t.Fatalf("proposing: %d %v", resp.StatusCode, out)
-	}
-	if c, _ := st.Customer(ctx, x.a.ID, mine); c.Phone != "" {
-		t.Fatalf("saved %q before haan", c.Phone)
-	}
-	resp, out = call(t, "POST", fmt.Sprintf("%s/api/shops/%d/say", ts.URL, x.a.ID), `{"text":"haan","lang":"hi"}`, helper, nil, "")
-	if c, _ := st.Customer(ctx, x.a.ID, mine); resp.StatusCode != http.StatusOK || c.Phone != "" {
-		t.Fatalf("a helper's haan saved %q (%d %v)", c.Phone, resp.StatusCode, out)
-	}
-	call(t, "POST", fmt.Sprintf("%s/api/shops/%d/say", ts.URL, x.a.ID), `{"text":"haan","lang":"hi"}`, owner, nil, "")
-	if c, _ := st.Customer(ctx, x.a.ID, mine); c.Phone != "919800000002" {
-		t.Fatalf("the owner's haan saved %q", c.Phone)
 	}
 }

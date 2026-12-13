@@ -129,7 +129,7 @@ func TestACustomersNumberShowsOnlyItsLastFourDigits(t *testing.T) {
 	}
 }
 
-func TestANumberSavedForAnotherCustomerNeedsTheOwnersYes(t *testing.T) {
+func TestANumberOnAnotherKhataIsRefusedWithItsName(t *testing.T) {
 	st, pool, a, b := twoShops(t)
 	ctx := context.Background()
 	var ramesh, theirs int64
@@ -150,16 +150,68 @@ func TestANumberSavedForAnotherCustomerNeedsTheOwnersYes(t *testing.T) {
 		t.Fatalf("another shop's customer with the same number: %v", err)
 	}
 	var shared *SharedPhoneError
-	if _, err := st.SetCustomerPhone(ctx, a, suresh, "919800000002", false, nil); !errors.As(err, &shared) || shared.Name != "Ramesh" {
-		t.Fatalf("the same number for a second customer: %v", err)
+	for _, phone := range []string{"919800000002", "9800000002"} {
+		for _, check := range []bool{false, true} {
+			if _, err := st.SetCustomerPhone(ctx, a, suresh, phone, check, nil); !errors.As(err, &shared) || shared.Name != "Ramesh" {
+				t.Fatalf("%s for a second customer (check %v): %v", phone, check, err)
+			}
+		}
 	}
 	if c, _ := st.Customer(ctx, a, suresh); c.Phone != "" {
-		t.Fatalf("saved %q before the owner agreed", c.Phone)
-	}
-	if changed, err := st.SetCustomerPhone(ctx, a, suresh, "919800000002", true, nil); err != nil || !changed {
-		t.Fatalf("after the owner agreed: %v %v", changed, err)
+		t.Fatalf("saved %q on a second khata", c.Phone)
 	}
 	if c, _ := st.Customer(ctx, a, ramesh); c.Phone != "919800000002" {
 		t.Fatalf("the first customer lost the number: %q", c.Phone)
+	}
+}
+
+func TestANumberFromContactsIsCheckedOnceAndTheListShowsOnlyKhatasWithoutOne(t *testing.T) {
+	st, _, a, b := twoShops(t)
+	ctx := context.Background()
+	list, err := st.CustomersWithoutPhone(ctx, a)
+	if err != nil || len(list) != 1 {
+		t.Fatalf("khatas without a number: %v %v", list, err)
+	}
+	ramesh := list[0].ID
+	suresh, err := st.CreateCustomer(ctx, a, "Suresh", []string{"suresh bhai"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.SetCustomerPhone(ctx, a, ramesh, "919800000002", true, nil); err != nil {
+		t.Fatal(err)
+	}
+	list, err = st.CustomersWithoutPhone(ctx, a)
+	if err != nil || len(list) != 1 || list[0].ID != suresh || list[0].Name != "Suresh" || len(list[0].Aliases) != 1 {
+		t.Fatalf("after saving Ramesh's number: %+v %v", list, err)
+	}
+	if theirs, _ := st.CustomersWithoutPhone(ctx, b); len(theirs) != 1 || theirs[0].Name == "Suresh" {
+		t.Fatalf("another shop's list: %+v", theirs)
+	}
+	if c, _ := st.Customer(ctx, a, ramesh); !c.PhoneCheck {
+		t.Fatal("a number from contacts is not marked to be checked")
+	}
+	if err := st.PhoneSeen(ctx, b, []int64{ramesh}); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := st.Customer(ctx, a, ramesh); !c.PhoneCheck {
+		t.Fatal("another shop marked the number seen")
+	}
+	if err := st.PhoneSeen(ctx, a, []int64{ramesh}); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := st.Customer(ctx, a, ramesh); c.PhoneCheck {
+		t.Fatal("still to be checked after the owner's haan")
+	}
+	if _, err := st.SetCustomerPhone(ctx, a, ramesh, "919800000003", false, nil); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := st.Customer(ctx, a, ramesh); c.PhoneCheck {
+		t.Fatal("a number the owner sent on WhatsApp is to be checked")
+	}
+	if _, err := st.SetCustomerPhone(ctx, a, ramesh, "", true, nil); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := st.Customer(ctx, a, ramesh); c.PhoneCheck || c.Phone != "" {
+		t.Fatalf("a cleared number: %+v", c)
 	}
 }
