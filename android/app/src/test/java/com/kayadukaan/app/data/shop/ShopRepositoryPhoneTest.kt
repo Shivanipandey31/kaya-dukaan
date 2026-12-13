@@ -2,6 +2,7 @@ package com.kayadukaan.app.data.shop
 
 import com.kayadukaan.app.data.api.ApiError
 import com.kayadukaan.app.data.api.AuthInterceptor
+import com.kayadukaan.app.data.api.NeedPhone
 import com.kayadukaan.app.data.api.Outcome
 import com.kayadukaan.app.data.api.baseClient
 import com.kayadukaan.app.data.api.kayaApi
@@ -67,5 +68,19 @@ class ShopRepositoryPhoneTest {
         server.enqueue(json(403, """{"error":"owner_only","message":"x"}"""))
         assertEquals(ApiError.MEMBER_PHONE, (repo.setCustomerPhone(12, 7, "9811110001") as Outcome.Fail).error.code)
         assertEquals(ApiError.OWNER_ONLY, (repo.clearCustomerPhone(12, 7) as Outcome.Fail).error.code)
+    }
+
+    @Test
+    fun aProposalNamesTheContactAndGetsKayasQuestion() = runTest {
+        server.enqueue(json(200, """{"reply":{"text":"Contacts mein Ramesh Kumar mila. Isi number par Ramesh ko reminder bhejun? (…0001)","options":["Haan","Nahi"]}}"""))
+        server.enqueue(json(200, """{"reply":{"text":"ok"}}"""))
+        val r = repo.proposePhone(12, NeedPhone(NeedPhone.CUSTOMER, 7, "Ramesh"), "9800000001", "Ramesh Kumar", "hi")
+        assertEquals(listOf("Haan", "Nahi"), (r as Outcome.Ok).value.reply?.options)
+        val req = server.takeRequest()
+        assertEquals("POST", req.method)
+        assertEquals("/api/shops/12/customers/7/phone/propose", req.path)
+        assertEquals("""{"phone":"9800000001","contact":"Ramesh Kumar","lang":"hi"}""", req.body.readUtf8())
+        repo.proposePhone(12, NeedPhone(NeedPhone.DISTRIBUTOR, 3, "Gupta"), "9800000005", "", "en")
+        assertEquals("/api/shops/12/distributors/3/phone/propose", server.takeRequest().path)
     }
 }

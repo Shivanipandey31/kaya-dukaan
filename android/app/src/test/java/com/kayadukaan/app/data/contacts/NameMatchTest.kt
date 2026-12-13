@@ -64,4 +64,30 @@ class NameMatchTest {
         assertEquals(setOf("Suresh Sharma", "सुरेश शर्मा"), NameMatch.search("sharma", book).map { it.name }.toSet())
         assertEquals(book.size, NameMatch.search(" ", book).size)
     }
+
+    @Test
+    fun oneContactThatFitsTheWholeNameIsPickedAlone() {
+        val book = listOf(PhoneContact("Pintu Singh Garage", "9800000011"), PhoneContact("Suresh", "9800000012"))
+        assertEquals(NameMatch.Pick.One(book[0]), NameMatch.pick("Pintu Singh", emptyList(), book))
+        assertEquals(NameMatch.Pick.One(book[0]), NameMatch.pick("Pintu", listOf("pintu bhai"), book))
+    }
+
+    @Test
+    fun severalThatFitAreAllOfferedNeverOnePicked() {
+        val got = NameMatch.pick("Ramesh", emptyList(), book)
+        assertTrue(got is NameMatch.Pick.Several)
+        assertEquals(listOf("रमेश", "RAMESH  GUPTA", "Ramesh Kumar"), (got as NameMatch.Pick.Several).contacts.map { it.name })
+    }
+
+    @Test
+    fun aPartFitIsOfferedNotPicked() {
+        val got = NameMatch.pick("Ramesh Yadav", emptyList(), listOf(PhoneContact("Ramesh Kumar", "9800000001")))
+        assertEquals(NameMatch.Pick.Several(listOf(PhoneContact("Ramesh Kumar", "9800000001"))), got)
+    }
+
+    @Test
+    fun nothingLikeTheNameIsNone() {
+        assertEquals(NameMatch.Pick.None, NameMatch.pick("Pintu", emptyList(), book))
+        assertEquals(NameMatch.Pick.None, NameMatch.pick("Pintu", emptyList(), emptyList()))
+    }
 }
