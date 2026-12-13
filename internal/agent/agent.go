@@ -504,6 +504,13 @@ func (k pendingKind) asking() (q string, known bool) {
 	return "", false
 }
 
+// agrees reports a yes, or an "ok" or "theek hai". It is only for questions that change the khata:
+// a question that sends something to another person waits for a clear "haan", since a bare "ok"
+// may only mean the owner heard it.
+func agrees(in *nlu.Intent) bool {
+	return in.Type == nlu.Yes || in.Type == nlu.Ack
+}
+
 func askingFor(p *store.Pending) string {
 	if p == nil {
 		return ""
@@ -691,8 +698,8 @@ func (t *turn) dispatch(ctx context.Context) (*Reply, error) {
 			return r, nil
 		}
 		return t.say(lHelp).with("help", nil), nil
-	case nlu.Yes, nlu.No:
-		return t.say(lWhatFor), nil
+	case nlu.Yes, nlu.Ack, nlu.No:
+		return sayRich(rOkay, t.lang), nil
 	}
 	if in.Customer != "" && in.Amount > 0 {
 		cust, call, _, _ := t.findCustomer(in.Customer)
@@ -2002,7 +2009,7 @@ func (t *turn) resolvePending(ctx context.Context, p *store.Pending) (*Reply, er
 		if amount > limits.Amount {
 			amount, tooBig = 0, true
 		}
-		answer := in.Type == nlu.Unknown || in.Type == nlu.Yes || in.Customer == "" && (in.Type == nlu.AddCredit || in.Type == nlu.Payment)
+		answer := in.Type == nlu.Unknown || agrees(in) || in.Customer == "" && (in.Type == nlu.AddCredit || in.Type == nlu.Payment)
 		if answer && (tooBig || unclear) {
 			l := lAskAmount.f(pe.Call)
 			if tooBig {
@@ -2058,7 +2065,7 @@ func (t *turn) resolvePending(ctx context.Context, p *store.Pending) (*Reply, er
 			}
 		}
 		if chosen == nil {
-			if in.Type == nlu.Yes || in.Type == nlu.Unknown {
+			if agrees(in) || in.Type == nlu.Unknown {
 				return t.say(lChoose.f(pe.Options[0].Call, pe.Options[1].Call)).with("choose", nil, pe.Options[0].Call, pe.Options[1].Call), nil
 			}
 			break
@@ -2081,7 +2088,7 @@ func (t *turn) resolvePending(ctx context.Context, p *store.Pending) (*Reply, er
 		}
 		return t.saveEntry(ctx, chosen.ID, chosen.Call, pe.Kind, pe.Amount, pe.Items, said, audio)
 	case pendCreateCustomer:
-		if in.Type == nlu.Yes {
+		if agrees(in) {
 			if err := clear(); err != nil {
 				return nil, err
 			}
@@ -2131,6 +2138,9 @@ func (t *turn) resolvePending(ctx context.Context, p *store.Pending) (*Reply, er
 			}
 			return t.placeOrders(ctx, pe.Orders)
 		}
+		if in.Type == nlu.Ack {
+			return sayRich(rOrderAgain, t.lang).with("order_confirm", pe.Orders, "Haan, bhej do", "Nahi"), nil
+		}
 	case pendSendReminders:
 		if t.member.IsHelper() {
 			break
@@ -2141,8 +2151,11 @@ func (t *turn) resolvePending(ctx context.Context, p *store.Pending) (*Reply, er
 			}
 			return t.sendReminders(ctx, pe.Customers)
 		}
+		if in.Type == nlu.Ack {
+			return sayRich(rRemindAgain, t.lang).with("confirm", nil, "Haan, yaad dilao", "Nahi"), nil
+		}
 	}
-	if in.Type == nlu.Yes {
+	if agrees(in) {
 		return nil, nil
 	}
 	if err := clear(); err != nil {
