@@ -205,6 +205,10 @@ func (Rules) parse(ctx context.Context, text, langHint string, c Context) Intent
 
 	in2, out := stockMoved(canon)
 	moved := (in2 || out) && unitQty(toks)
+	if r, ok := receiveSaid(toks, canon, c, FindNames(toks, c.Products)); ok {
+		r.Engine, r.Lang = in.Engine, in.Lang
+		return r
+	}
 
 	switch {
 	case anyOf(canon, "galat", "galti", "hata", "hatao", "hata do", "undo", "mita", "mitao", "wrong", "remove last") ||
@@ -243,7 +247,7 @@ func (Rules) parse(ctx context.Context, text, langHint string, c Context) Intent
 		in.Product, in.Customer = f.Product, f.Customer
 		return in
 	}
-	orderWords := anyOf(canon, "order", "mangva", "mangwa", "manga", "mangao", "reorder", "bhej", "bhejo")
+	orderWords := anyOf(canon, "order", "ordar", "mangva", "mangwa", "manga", "mangao", "reorder", "bhej", "bhejo")
 	if len(products) == 0 && named == nil && moved && !orderWords && countIn(canon, moneyMarks) == 0 {
 		if name, span := unknownProduct(toks, canon); name != "" {
 			in.Type, in.Confidence, in.Product = StockIn, 0.85, name
@@ -282,11 +286,14 @@ func (Rules) parse(ctx context.Context, text, langHint string, c Context) Intent
 			return in
 		}
 	}
-	if anyOf(canon, "order", "mangva", "mangwa", "manga", "mangao", "khatam", "khatm", "reorder", "stock", "kam ho", "kam hai", "khatam hone", "khatm hone", "khatm ho") ||
-		(len(products) > 0 && anyOf(canon, "bhej", "bhejo")) ||
+	if anyOf(canon, "order", "ordar", "mangva", "mangwa", "manga", "mangao", "khatam", "khatm", "reorder", "stock", "kam ho", "kam hai", "khatam hone", "khatm hone", "khatm ho") ||
+		(len(products) > 0 && anyOf(canon, "bhej", "bhejo", "bhij")) ||
 		(len(products) > 0 && named == nil && anyOf(canon, "chahiye", "chaiye", "chahie", "want", "need")) {
 		in.Type, in.Confidence = Reorder, 0.9
-		if len(products) > 0 {
+		var supplier Match
+		in.Distributor, supplier = orderSupplier(toks, canon, c, products)
+		switch {
+		case len(products) > 0:
 			in.Product = products[0].Name
 			for _, n := range Numbers(toks) {
 				if unit := unitAt(toks, n.End, products[0]); unit || n.End == products[0].Start {
@@ -296,6 +303,8 @@ func (Rules) parse(ctx context.Context, text, langHint string, c Context) Intent
 					}
 				}
 			}
+		case countIn(canon, orderVerbs) > 0:
+			in.Product, in.Qty, in.Unit = orderedGoods(toks, canon, supplier)
 		}
 		return in
 	}
