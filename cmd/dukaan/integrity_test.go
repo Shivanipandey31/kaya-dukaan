@@ -392,11 +392,10 @@ func TestTypedAmountsNeverLockTheOwnerOutOfSignIn(t *testing.T) {
 	for range 6 {
 		h.send(ownerB, "150000")
 	}
-	st, err := h.ag.StartSignup(ownerB, time.Now())
-	if err != nil {
-		t.Fatal(err)
+	if in := h.signUpOnWeb(ownerB, "hi"); in.New {
+		t.Fatalf("the owner's sign-in made a new shop: %+v", in)
 	}
-	h.expect(ownerB, "KAYA "+st.Code, "लॉगिन हो गए")
+	h.expect(ownerB, "Ramesh ne 200 udhaar liya", "₹200")
 }
 
 func TestFirstMessagesAtOnceMakeOneShopAndAllAreAnswered(t *testing.T) {

@@ -45,6 +45,10 @@ func (f *linkedWA) SendVoice(_ context.Context, phone string, out *wa.Outgoing) 
 	return nil
 }
 
+func (f *linkedWA) SendText(ctx context.Context, phone, text string) error {
+	return f.SendVoice(ctx, phone, &wa.Outgoing{Text: text})
+}
+
 func (f *linkedWA) sent(phone string) int {
 	f.mu.Lock()
 	defer f.mu.Unlock()

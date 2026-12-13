@@ -16,13 +16,12 @@ import (
 	"github.com/dhananjay6561/kaya-dukaan/internal/dbtest"
 	"github.com/dhananjay6561/kaya-dukaan/internal/nlu"
 	"github.com/dhananjay6561/kaya-dukaan/internal/store"
-	"github.com/dhananjay6561/kaya-dukaan/internal/wa"
 	"github.com/dhananjay6561/kaya-dukaan/internal/web"
 )
 
-// TestASignUpOnWhatsAppShowsTheShopToTheAdmin checks, with WHATSAPP_SIGNUP=code, that the shop a
-// sign-up code makes reaches the admin page at once, before the owner says anything else.
-func TestASignUpOnWhatsAppShowsTheShopToTheAdmin(t *testing.T) {
+// TestASignUpOnTheWebsiteShowsTheShopToTheAdmin checks, with WHATSAPP_SIGNUP=code, that the shop a
+// sign-in code makes reaches the admin page at once, before the owner says anything on WhatsApp.
+func TestASignUpOnTheWebsiteShowsTheShopToTheAdmin(t *testing.T) {
 	pool := dbtest.New(t)
 	st := store.New(pool)
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -67,21 +66,17 @@ func TestASignUpOnWhatsAppShowsTheShopToTheAdmin(t *testing.T) {
 		t.Fatalf("first admin event %v", m)
 	}
 
-	su, err := ag.StartSignup("919811112222", time.Now())
+	o, err := ag.StartOTP("919800000071", "hi", time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := handleWhatsApp(ctx, srv, ag, st, "", wa.Incoming{Phone: "919811112222", Text: "KAYA " + su.Code})
-	if err != nil {
+	if _, err := ag.VerifyOTP(ctx, "919800000071", o.Code, time.Now(), func(agent.SignIn) error { return nil }); err != nil {
 		t.Fatal(err)
-	}
-	if out == nil || !strings.Contains(out.Text, "नंबर वेरिफ़ाई हो गया") {
-		t.Fatalf("reply %+v, want the sign-up welcome", out)
 	}
 	for {
 		select {
 		case m := <-events:
-			if shop, ok := m["shop"].(map[string]any); ok && m["type"] == "admin_shop" && shop["phone"] == "919811112222" {
+			if shop, ok := m["shop"].(map[string]any); ok && m["type"] == "admin_shop" && shop["phone"] == "919800000071" {
 				return
 			}
 		case <-ctx.Done():
