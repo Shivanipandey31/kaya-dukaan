@@ -347,3 +347,18 @@ func TestPendingKindsForOrdersKeepTheirNames(t *testing.T) {
 		}
 	}
 }
+
+func TestADistributorsNumberIsNeverTheShopsOwn(t *testing.T) {
+	r := newRig(t)
+	r.ownedBy("Sharma ji", "919800000317")
+	r.sender.setConnected(true)
+	r.expect("Dhananjay ko 2 bori cheeni ka order bhej do", "📱 Dhananjay का नंबर भेजिए या उनका कॉन्टैक्ट शेयर कीजिए।")
+	r.expect("+91 98000 00317", "ये आपका या किसी हेल्पर का अपना नंबर है")
+	if d := r.distributor("Dhananjay"); d.Phone != "" || r.pending() != string(pendSupplierPhone) {
+		t.Fatalf("saved %q, pending %q", d.Phone, r.pending())
+	}
+	r.expect("+91-98000-00318", "Dhananjay को 2 bori Cheeni का ऑर्डर भेजूँ?")
+	if d := r.distributor("Dhananjay"); d.Phone != "919800000318" {
+		t.Fatalf("saved %q", d.Phone)
+	}
+}
