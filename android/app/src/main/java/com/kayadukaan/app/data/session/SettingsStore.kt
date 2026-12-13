@@ -13,12 +13,17 @@ class SettingsStore(private val store: DataStore<Preferences>, private val defau
     private val langChosen = booleanPreferencesKey("lang_chosen")
     private val introSeen = booleanPreferencesKey("intro_seen")
     private val server = stringPreferencesKey("server_url")
+    private val contactsShown = booleanPreferencesKey("contacts_explained")
 
     val languageChosen: Flow<Boolean> = store.data.map { it[langChosen] ?: false }
     val introPlayed: Flow<Boolean> = store.data.map { it[introSeen] ?: false }
     val serverUrl: Flow<String> = store.data.map { it[server] ?: defaultServer }
 
+    /** Whether the owner has seen why Kaya asks for contacts; the khata shows it only once. */
+    val contactsExplained: Flow<Boolean> = store.data.map { it[contactsShown] ?: false }
+
     suspend fun setLanguageChosen() = store.edit { it[langChosen] = true }
     suspend fun setIntroPlayed() = store.edit { it[introSeen] = true }
     suspend fun setServerUrl(url: String) = store.edit { it[server] = url }
+    suspend fun setContactsExplained() = store.edit { it[contactsShown] = true }
 }

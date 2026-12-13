@@ -166,4 +166,12 @@
     <string name="contacts_removed">नंबर हटा दिया</string>
     <string name="contacts_member_phone">यह आपका या किसी हेल्पर का अपना नंबर है। ग्राहक का नंबर चुनें।</string>
     <string name="contacts_owner_only">ग्राहकों के नंबर सिर्फ़ दुकान के मालिक सेव कर सकते हैं।</string>
+    <string name="contacts_which">कौन से %1$s?</string>
+    <string name="contacts_none_for">%1$s जैसा कोई कॉन्टैक्ट नहीं मिला</string>
+    <plurals name="contacts_bulk_title">
+        <item quantity="one">%d व्यक्ति का नंबर नहीं है</item>
+        <item quantity="other">%d लोगों का नंबर नहीं है</item>
+    </plurals>
+    <string name="contacts_bulk_body">काया इन्हें मैसेज नहीं भेज पाई: %1$s। कॉन्टैक्ट से इनके नंबर जोड़ें, फिर काया से दोबारा कहें।</string>
+    <string name="contacts_add_numbers">नंबर जोड़ें</string>
 </resources>

@@ -217,8 +217,10 @@ fun ContactsScreen(vm: ContactsViewModel, onBack: () -> Unit) {
     }
 
     picking?.let { c ->
-        PickDialog(
-            c,
+        NumberPicker(
+            title = c.name,
+            note = null,
+            initial = vm.search(""),
             contactsRead = ui.contacts != null,
             search = vm::search,
             onChoose = {
@@ -392,9 +394,15 @@ private fun SavedRow(c: Customer, enabled: Boolean, onChange: () -> Unit, onRemo
     }
 }
 
+/**
+ * Picks a number for someone: [initial] contacts first (the likely ones), a search over the whole
+ * phone book once it was read, and a typed number. Tapping one only chooses it; saving is asked after.
+ */
 @Composable
-private fun PickDialog(
-    c: Customer,
+fun NumberPicker(
+    title: String,
+    note: String?,
+    initial: List<PhoneContact>,
     contactsRead: Boolean,
     search: (String) -> List<PhoneContact>,
     onChoose: (PhoneContact) -> Unit,
@@ -402,15 +410,25 @@ private fun PickDialog(
     onDismiss: () -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
-    val found = remember(query, contactsRead) { if (contactsRead) search(query) else emptyList() }
+    val found = remember(query, contactsRead, initial) {
+        when {
+            query.isBlank() -> initial
+            contactsRead -> search(query)
+            else -> emptyList()
+        }
+    }
     val typed = Phone.normalize(query)
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = Kaya.Surface,
         shape = CardShape,
-        title = { Text(c.name, style = MaterialTheme.typography.titleLarge, color = Kaya.Text) },
+        title = { Text(title, style = MaterialTheme.typography.titleLarge, color = Kaya.Text) },
         text = {
             Column {
+                note?.let {
+                    Text(it, style = MaterialTheme.typography.bodyMedium, color = Kaya.Ink2)
+                    Spacer(Modifier.height(Space.s))
+                }
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it.take(40) },

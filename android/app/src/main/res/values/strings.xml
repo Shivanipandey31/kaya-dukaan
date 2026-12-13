@@ -172,4 +172,12 @@
     <string name="contacts_removed">Number removed</string>
     <string name="contacts_member_phone">This is your own or a helper\'s number. Choose the customer\'s number.</string>
     <string name="contacts_owner_only">Only the shop\'s owner can save customers\' numbers.</string>
+    <string name="contacts_which">Which %1$s?</string>
+    <string name="contacts_none_for">No contact looks like %1$s</string>
+    <plurals name="contacts_bulk_title">
+        <item quantity="one">%d person has no number</item>
+        <item quantity="other">%d people have no number</item>
+    </plurals>
+    <string name="contacts_bulk_body">Kaya could not message %1$s. Add their numbers from your contacts, then ask Kaya again.</string>
+    <string name="contacts_add_numbers">Add numbers</string>
 </resources>

@@ -166,4 +166,12 @@
     <string name="contacts_removed">ನಂಬರ್ ತೆಗೆದುಹಾಕಲಾಯಿತು</string>
     <string name="contacts_member_phone">ಇದು ನಿಮ್ಮ ಅಥವಾ ಸಹಾಯಕರ ಸ್ವಂತ ನಂಬರ್. ಗ್ರಾಹಕರ ನಂಬರ್ ಆರಿಸಿ.</string>
     <string name="contacts_owner_only">ಗ್ರಾಹಕರ ನಂಬರ್‌ಗಳನ್ನು ಅಂಗಡಿ ಮಾಲೀಕರು ಮಾತ್ರ ಸೇವ್ ಮಾಡಬಹುದು.</string>
+    <string name="contacts_which">ಯಾವ %1$s?</string>
+    <string name="contacts_none_for">%1$s ಹೋಲುವ ಕಾಂಟ್ಯಾಕ್ಟ್ ಇಲ್ಲ</string>
+    <plurals name="contacts_bulk_title">
+        <item quantity="one">%d ವ್ಯಕ್ತಿಗೆ ನಂಬರ್ ಇಲ್ಲ</item>
+        <item quantity="other">%d ಜನರಿಗೆ ನಂಬರ್ ಇಲ್ಲ</item>
+    </plurals>
+    <string name="contacts_bulk_body">ಕಾಯಾ ಇವರಿಗೆ ಮೆಸೇಜ್ ಕಳುಹಿಸಲಾಗಲಿಲ್ಲ: %1$s. ಕಾಂಟ್ಯಾಕ್ಟ್‌ನಿಂದ ಅವರ ನಂಬರ್ ಸೇರಿಸಿ, ನಂತರ ಕಾಯಾಗೆ ಮತ್ತೆ ಹೇಳಿ.</string>
+    <string name="contacts_add_numbers">ನಂಬರ್ ಸೇರಿಸಿ</string>
 </resources>

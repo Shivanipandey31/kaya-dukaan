@@ -10,6 +10,8 @@ import com.kayadukaan.app.data.api.baseClient
 import com.kayadukaan.app.data.api.kayaApi
 import com.kayadukaan.app.data.auth.AuthRepository
 import com.kayadukaan.app.data.auth.HttpAuthRepository
+import com.kayadukaan.app.data.contacts.ContactsSource
+import com.kayadukaan.app.data.contacts.DeviceContacts
 import com.kayadukaan.app.data.session.DataStoreSessionStore
 import com.kayadukaan.app.data.session.HttpSessionRepository
 import com.kayadukaan.app.data.session.KeystoreCipher
@@ -73,6 +75,8 @@ class AppContainer(context: Context) {
     }
 
     val shop = ShopRepository(::api)
+
+    val contacts: ContactsSource = DeviceContacts(context.applicationContext.contentResolver)
 
     val events = EventsClient(http, baseUrl = { serverUrl })
 

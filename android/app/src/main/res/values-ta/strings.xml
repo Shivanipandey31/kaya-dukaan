@@ -166,4 +166,12 @@
     <string name="contacts_removed">எண் நீக்கப்பட்டது</string>
     <string name="contacts_member_phone">இது உங்கள் அல்லது உதவியாளரின் சொந்த எண். வாடிக்கையாளரின் எண்ணைத் தேர்ந்தெடுக்கவும்.</string>
     <string name="contacts_owner_only">வாடிக்கையாளர் எண்களை கடை உரிமையாளர் மட்டுமே சேமிக்க முடியும்.</string>
+    <string name="contacts_which">எந்த %1$s?</string>
+    <string name="contacts_none_for">%1$s போன்ற தொடர்பு இல்லை</string>
+    <plurals name="contacts_bulk_title">
+        <item quantity="one">%d நபருக்கு எண் இல்லை</item>
+        <item quantity="other">%d பேருக்கு எண் இல்லை</item>
+    </plurals>
+    <string name="contacts_bulk_body">காயாவால் இவர்களுக்கு செய்தி அனுப்ப முடியவில்லை: %1$s. தொடர்புகளிலிருந்து அவர்களின் எண்களைச் சேர்த்து, பிறகு காயாவிடம் மீண்டும் சொல்லுங்கள்.</string>
+    <string name="contacts_add_numbers">எண்களைச் சேர்</string>
 </resources>
