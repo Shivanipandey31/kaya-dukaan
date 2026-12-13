@@ -26,8 +26,8 @@ const (
 var ist = time.FixedZone("IST", 19800)
 
 // summaries speaks each shop's day at SUMMARY_TIME (IST): on the dashboard, on WhatsApp to the
-// owner's phone, one message for all the shops a number owns, and as a notification on the owner's
-// app. Helpers never get it.
+// owner's phone, one message for all the shops a number owns, and as a notification on the
+// owner's app for each shop. Helpers never get it.
 type summaries struct {
 	srv    *web.Server
 	ag     *agent.Agent
@@ -133,7 +133,7 @@ func (s *summaries) sendSummary(ctx context.Context, group []store.Shop, day str
 	if len(parts) == 0 {
 		return
 	}
-	// The app is told after WhatsApp, so a full push queue never holds up WhatsApp.
+	// Each shop's app is told after WhatsApp, so a full push queue never holds up WhatsApp.
 	for _, p := range parts {
 		defer summaryByPush(ctx, s.pusher, p.shop.ID, p.reply)
 	}

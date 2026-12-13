@@ -164,7 +164,7 @@ func TestAPhoneHearsEachShopItsNumberRuns(t *testing.T) {
 	ctx := context.Background()
 	shop, owner := newShop(t, st, "919812345601")
 	other, otherOwner := newShop(t, st, "919812345602")
-	// One number owning both shops.
+	// One number owning several shops.
 	if _, err := st.system().exec(ctx, `UPDATE shop_members SET phone = $2 WHERE id = $1`, otherOwner.ID, owner.Phone); err != nil {
 		t.Fatal(err)
 	}
@@ -207,7 +207,7 @@ func TestPushTokensGoWhenTheSessionEnds(t *testing.T) {
 		{"helper removed", func(_ *testing.T, st *Store, shop *Shop, helper *Member, _ int64) error {
 			return st.RemoveMember(ctx, shop.ID, helper.ID)
 		}},
-		{"helper's number made the owner", func(_ *testing.T, st *Store, shop *Shop, helper *Member, _ int64) error {
+		{"helper made this shop's owner", func(_ *testing.T, st *Store, shop *Shop, helper *Member, _ int64) error {
 			return st.AttachPhone(ctx, shop.ID, helper.Phone)
 		}},
 	}
