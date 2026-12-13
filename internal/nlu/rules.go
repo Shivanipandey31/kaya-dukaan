@@ -316,7 +316,7 @@ func (Rules) parse(ctx context.Context, text, langHint string, c Context) Intent
 		return in
 	}
 
-	if countIn(canon, greetingWords) > 0 && short {
+	if greets(canon) && short {
 		in.Type, in.Confidence = Greeting, 0.95
 		return in
 	}
@@ -367,6 +367,17 @@ func orderChange(toks, canon []string, products []Candidate, in Intent) (Intent,
 		}
 	}
 	return in, false
+}
+
+// greets reports a greeting. "hi" counts only as the first word, since after a word it is the Hindi
+// "only": "2 bori hi bhejo".
+func greets(canon []string) bool {
+	for i, c := range canon {
+		if greetingWords[c] && (i == 0 || c != Canon("hi")) {
+			return true
+		}
+	}
+	return false
 }
 
 // answer reads a short reply to a question as a clear yes ("haan", "bhej do", "ok bhej do") or a bare
