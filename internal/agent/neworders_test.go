@@ -362,3 +362,33 @@ func TestADistributorsNumberIsNeverTheShopsOwn(t *testing.T) {
 		t.Fatalf("saved %q", d.Phone)
 	}
 }
+
+// A new order sent while Kaya waits for a distributor's number is read as an order, not as a wrong
+// number, and a number saved some other way meanwhile ends the question.
+func TestANewOrderIsNotTakenForTheDistributorsNumber(t *testing.T) {
+	r := newRig(t)
+	r.sender.setConnected(true)
+	r.expect("aata ka order bhej do", "📱 Gupta Traders का नंबर भेजिए")
+	rep := r.expect("gupta traders ko 10 kilo aata ka order bhej do", "Gupta Traders")
+	if strings.Contains(rep.Text, "सही नहीं") {
+		t.Fatalf("a new order was read as a wrong number: %q", rep.Text)
+	}
+	r.expect("98000003", "ये नंबर सही नहीं लगा")
+	r.expect("9800000314", "Gupta Traders को")
+
+	r = newRig(t)
+	r.sender.setConnected(true)
+	r.expect("aata ka order bhej do", "📱 Gupta Traders का नंबर भेजिए")
+	d := r.distributor("Gupta Traders")
+	if err := r.st.SetPhone(context.Background(), r.shop, d.ID, "919800000315"); err != nil {
+		t.Fatal(err)
+	}
+	rep = r.expect("gupta ji ko 10 kilo aata ka order bhejo", "ऑर्डर भेजूँ?")
+	if strings.Contains(rep.Text, "नंबर") {
+		t.Fatalf("asked for a number already saved: %q", rep.Text)
+	}
+	r.expect("haan, bhej do", "Gupta Traders को व्हाट्सऐप पर मिल गया")
+	if len(r.sentTo("919800000315")) != 1 {
+		t.Fatalf("sent %v", r.sender.messages())
+	}
+}
