@@ -13,6 +13,7 @@ const (
 	Balance   = "balance"
 	Reorder   = "reorder"
 	Stock     = "stock"
+	Receive   = "receive_order"
 	StockIn   = "stock_in"
 	StockOut  = "stock_out"
 	SetPack   = "set_pack"
@@ -75,6 +76,11 @@ type Intent struct {
 	// so it was dropped.
 	AmountTooBig bool `json:"-"`
 	QtyTooBig    bool `json:"-"`
+	// Distributor is the supplier named for an order or for goods that came in: "Dhananjay" in
+	// "Dhananjay ko 10 kilo aata ka order bhej do".
+	Distributor string `json:"distributor,omitempty"`
+	// All is "saara pending maal aa gaya": every order whose goods are still awaited.
+	All bool `json:"all,omitempty"`
 }
 
 // AskChoose is Context.Asking while Kaya waits for the owner to pick one of the options she offered.

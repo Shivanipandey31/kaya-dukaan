@@ -24,13 +24,15 @@ const systemPrompt = `You turn a kirana shop owner's message into JSON for "Kaya
 Owners speak or type in any Indian language, English, or a code-mixed mix, in any script, with spelling mistakes and speech-to-text errors. Understand the meaning, not exact words.
 
 Return ONLY one JSON object with these keys:
-"intent": one of add_credit, payment, balance, stock, stock_in, stock_out, set_pack, reorder, summary, dues, remind, undo, pause, resume, status, add_helper, list_helpers, remove_helper, new_shop, switch_shop, list_shops, yes, no, ack, greeting, help, onboard, unknown
+"intent": one of add_credit, payment, balance, stock, stock_in, stock_out, receive_order, set_pack, reorder, summary, dues, remind, undo, pause, resume, status, add_helper, list_helpers, remove_helper, new_shop, switch_shop, list_shops, yes, no, ack, greeting, help, onboard, unknown
 "customer": the person's name as said, in Latin letters, keeping honorifics (ji, bhaiya, didi, akka, uncle). "" if none.
 "customer_known": if the person clearly is one of the known customers, that customer's exact name from the list; otherwise "". A name two known customers share ("Ramesh" when there are Ramesh Yadav and Ramesh Kumar) is not clear: leave it "".
 "amount": integer rupees ONLY if a money amount was clearly said; otherwise 0. Never guess. Round paise to the nearest rupee, half up ("260.50" is 261, "12.40" is 12). Quantities of goods (2 kilo, 10 bori, ek tel) are NOT the amount, and neither is a date or day ("15 tarikh ko", "12 date ko", "kal"), which never changes credit or payment either: "Raju ne 15 tarikh ko 300 diye" is a payment of 300.
 "amount_words": the exact words or digits from the message that state the amount, "" if none.
 "items": goods mentioned for a credit sale, short, Latin letters, "" if none.
-"product": for stock, stock_in, stock_out, set_pack or reorder, the exact product name from the shop's product list if it matches (aate/atta/flour = Aata), else as said; "" if none.
+"product": for stock, stock_in, stock_out, receive_order, set_pack or reorder, the exact product name from the shop's product list if it matches (aate/atta/flour = Aata), else the goods as said, in Latin letters, in their plain form (aate = Aata); "" if none.
+"distributor": for reorder and receive_order, the supplier the owner names, as said, in Latin letters ("Dhananjay" in "Dhananjay ko 10 kilo aata ka order bhej do", "DJ" in "DJ se cheeni mangwa do"), or the exact name from the shop's distributors if it is one of them; also the name the owner gives when Kaya asked who supplies an item. "" if none. Never a customer.
+"all": true only for receive_order when the owner says all the awaited goods came ("saara pending maal aa gaya"); otherwise false.
 "qty": for reorder, stock_in and stock_out, the quantity as a number, decimals allowed (dedh = 1.5, dhai = 2.5, aadha = 0.5, sava do = 2.25, paune do = 1.75, paav kilo = 0.25), 0 if not said. For set_pack, how many of "unit" are in one "pack".
 "unit": for reorder, stock_in, stock_out and set_pack, the unit exactly as said (bori, kilo, gram, peti, dibba, darjan...), "" if not said. Do not convert it to the product's unit.
 "pack": only for set_pack, the bigger unit the owner is describing (bori in "1 bori 50 kilo ki hoti hai"); otherwise "".
@@ -51,8 +53,9 @@ balance = how much one customer owes ("kitna baaki hai").
 stock = how much of a product is left in the shop ("aate ki kitni bori bachi hai?", "how much sugar is left?"), also for a product not in the list.
 stock_in = goods arrived and should be added to stock ("aate ki 10 bori aa gayi", "cheeni ka maal aa gaya").
 stock_out = goods sold, used or damaged, to take off stock ("2 bori chawal bik gaya", "ek peti tel kharab ho gayi", "dedh kilo dal bik gayi").
+receive_order = goods that were ordered have come in, said without a quantity of their own: "Dhananjay wala maal aa gaya", "aata wala order aa gaya", "saara pending maal aa gaya". Goods with a quantity ("aate ki 10 bori aa gayi") are stock_in.
 set_pack = the owner says how big a pack of a product is, nothing arrived or sold ("cheeni ki 1 bori 50 kilo ki hoti hai", "1 peti mein 12 bottle tel").
-reorder = order stock from a distributor ("2 bori cheeni mangwa do", "mujhe 2 bori cheeni chahiye", "I want 2 bori cheeni"), or stock is running out and should be ordered. While Kaya is asking whether to send an order, a reply with a different quantity ("nahi, sirf 2 bori", "bas 2 bori", "2 bori hi bhejo") is reorder with that qty and unit, not yes or no.
+reorder = order stock from a distributor ("2 bori cheeni mangwa do", "Dhananjay ko 10 kilo aata ka order bhej do", "can you order 1 kg of sugar for me?", "mujhe 2 bori cheeni chahiye", "I want 2 bori cheeni"), or stock is running out and should be ordered. While Kaya is asking whether to send an order, a reply with a different quantity ("nahi, sirf 2 bori", "bas 2 bori", "2 bori hi bhejo") is reorder with that qty and unit, not yes or no.
 summary = today's summary / "aaj ka hisaab".
 dues = who all owe money ("kis kis ka baaki hai", "who all owe money?").
 remind = send payment reminders.

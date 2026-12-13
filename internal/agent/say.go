@@ -491,6 +491,8 @@ var optionText = map[string][2]string{
 	"Udhaar":             {"उधार", "Credit"},
 	"Jama":               {"जमा", "Payment"},
 	"Haan, yaad dilao":   {"हाँ, याद दिलाओ", "Yes, remind them"},
+	"Abhi jodo":          {"अभी जोड़ो", "Add now"},
+	"Pending rakho":      {"पेंडिंग रखो", "Keep pending"},
 }
 
 func localOptions(opts []string, lang string) []string {
@@ -588,3 +590,84 @@ func kindWord(kind string) line {
 	}
 	return line{"udhaar", "उधार", "credit"}
 }
+
+// What Kaya says about new goods, new distributors and goods that were ordered.
+var (
+	rNewItem = rich{
+		line{"🆕 %s naya saamaan hai, stock mein jod diya.", "🆕 %s नया सामान है, स्टॉक में जोड़ दिया।", "🆕 %s is a new item, added to your stock."},
+		line{"%s naya saamaan hai, stock mein jod diya.", "%s नया सामान है, स्टॉक में जोड़ दिया।", "%s is a new item, added to your stock."},
+	}
+	rNewSupplier = rich{
+		line{"🆕 %s naye distributor hain, list mein jod diya.", "🆕 %s नए डिस्ट्रीब्यूटर हैं, लिस्ट में जोड़ दिया।", "🆕 %s is a new distributor, added to your list."},
+		line{"%s naye distributor hain, list mein jod diya.", "%s नए डिस्ट्रीब्यूटर हैं, लिस्ट में जोड़ दिया।", "%s is a new distributor, added to your list."},
+	}
+	rSupplierSet = rich{
+		line{"🔗 Ab se %s %s se mangwaya jayega.", "🔗 अब से %s %s से मंगवाया जाएगा।", "🔗 From now on %s is ordered from %s."},
+		line{"Ab se %s %s se mangwaya jayega.", "अब से %s %s से मंगवाया जाएगा।", "From now on %s is ordered from %s."},
+	}
+	rOtherSupplier = rich{
+		line{"ℹ️ %s aam taur par %s se aata hai. Ye order %s ko jayega, saved distributor wahi rahega.", "ℹ️ %s आम तौर पर %s से आता है। ये ऑर्डर %s को जाएगा, सेव किया डिस्ट्रीब्यूटर वही रहेगा।", "ℹ️ %s usually comes from %s. This order goes to %s; the saved distributor stays the same."},
+		line{"%s aam taur par %s se aata hai. Ye order %s ko jayega.", "%s आम तौर पर %s से आता है। ये ऑर्डर %s को जाएगा।", "%s usually comes from %s. This order goes to %s."},
+	}
+	rAskSupplier = rich{
+		line{"🤔 %s kisse mangwate hain? Unka naam bataiye.", "🤔 %s किससे मंगवाते हैं? उनका नाम बताइए।", "🤔 Who do you order %s from? Tell me their name."},
+		line{"%s kisse mangwate hain? Unka naam bataiye.", "%s किससे मंगवाते हैं? उनका नाम बताइए।", "Who do you order %s from? Tell me their name."},
+	}
+	rAskPhone = rich{
+		line{"📱 %s ka number bhejiye ya unka contact share kijiye. Order unhe WhatsApp par jayega.", "📱 %s का नंबर भेजिए या उनका कॉन्टैक्ट शेयर कीजिए। ऑर्डर उन्हें व्हाट्सऐप पर जाएगा।", "📱 Send %s's number or share their contact. The order goes to them on WhatsApp."},
+		line{"%s ka number bhejiye ya unka contact share kijiye. Order unhe WhatsApp par jayega.", "%s का नंबर भेजिए या उनका कॉन्टैक्ट शेयर कीजिए। ऑर्डर उन्हें व्हाट्सऐप पर जाएगा।", "Send %s's number or share their contact. The order goes to them on WhatsApp."},
+	}
+	rBadPhone = rich{
+		line{"❌ Ye number sahi nahi laga. 10 ank ka mobile number bhejiye.", "❌ ये नंबर सही नहीं लगा। दस अंक का मोबाइल नंबर भेजिए।", "❌ That number doesn't look right. Send a 10-digit mobile number."},
+		line{"Ye number sahi nahi laga. 10 ank ka mobile number bhejiye.", "ये नंबर सही नहीं लगा। दस अंक का मोबाइल नंबर भेजिए।", "That number doesn't look right. Send a 10-digit mobile number."},
+	}
+	rAskOrderQty = rich{
+		line{"🔢 %s ko kitna %s mangwana hai? Jaise: 10 kilo", "🔢 %s को कितना %s मंगवाना है? जैसे: 10 किलो", "🔢 How much %[2]s should I order from %[1]s? Like: 10 kilo"},
+		line{"%s ko kitna %s mangwana hai? Jaise, 10 kilo.", "%s को कितना %s मंगवाना है? जैसे, दस किलो।", "How much %[2]s should I order from %[1]s? Like 10 kilo."},
+	}
+	rOrderHow = rich{
+		line{"💬 Aise boliye: \"Sharma ji ko 10 kilo aata ka order bhej do\"", "💬 ऐसे बोलिए: \"शर्मा जी को 10 किलो आटा का ऑर्डर भेज दो\"", "💬 Say it like: \"Send Sharma ji an order for 10 kilo atta\""},
+		line{"Aise boliye: Sharma ji ko 10 kilo aata ka order bhej do.", "ऐसे बोलिए: शर्मा जी को दस किलो आटा का ऑर्डर भेज दो।", "Say it like: send Sharma ji an order for 10 kilo atta."},
+	}
+	rLowNoSupplier = rich{
+		line{"📉 %s ka stock kam hai, par distributor saved nahi hai.", "📉 %s का स्टॉक कम है, पर डिस्ट्रीब्यूटर सेव नहीं है।", "📉 %s is running low, but no distributor is saved for it."},
+		line{"%s ka stock kam hai, par distributor saved nahi hai.", "%s का स्टॉक कम है, पर डिस्ट्रीब्यूटर सेव नहीं है।", "%s is running low, but no distributor is saved for it."},
+	}
+	rNotKept = rich{
+		line{"🤔 %s aapke stock mein nahi hai, isliye kuch nahi ghataya.\nNaya saamaan hai to pehle uska maal aane par boliye, jaise: \"10 packet %s aaye\"", "🤔 %s आपके स्टॉक में नहीं है, इसलिए कुछ नहीं घटाया।\nनया सामान है तो पहले उसका माल आने पर बोलिए, जैसे: \"10 पैकेट %s आए\"", "🤔 %s isn't in your stock, so nothing was taken off.\nIf it's new, first tell me when it comes in, like: \"10 packets of %s came\""},
+		line{"%s aapke stock mein nahi hai, isliye kuch nahi ghataya. Naya saamaan hai to pehle uska maal aane par boliye, jaise, 10 packet %s aaye.", "%s आपके स्टॉक में नहीं है, इसलिए कुछ नहीं घटाया। नया सामान है तो पहले उसका माल आने पर बोलिए, जैसे, दस पैकेट %s आए।", "%s isn't in your stock, so nothing was taken off. If it's new, first tell me when it comes in, like: 10 packets of %s came."},
+	}
+	rNameItem = rich{
+		line{"🤔 Kis saamaan ki baat hai? Uska naam boliye.", "🤔 किस सामान की बात है? उसका नाम बोलिए।", "🤔 Which item is it? Tell me its name."},
+		line{"Kis saamaan ki baat hai? Uska naam boliye.", "किस सामान की बात है? उसका नाम बोलिए।", "Which item is it? Tell me its name."},
+	}
+	rGoodsAsk = rich{
+		line{"📦 Stock mein abhi jod dun (confirm), ya pending rakhun? Maal aane par aap confirm karenge.", "📦 स्टॉक में अभी जोड़ दूँ (confirm), या pending रखूँ? माल आने पर आप confirm करेंगे।", "📦 Add it to stock now (confirm), or keep it pending until the goods arrive and you confirm?"},
+		line{"Stock mein abhi jod dun, ya pending rakhun? Maal aane par aap confirm karenge.", "स्टॉक में अभी जोड़ दूँ, या पेंडिंग रखूँ? माल आने पर आप कन्फ़र्म करेंगे।", "Add it to stock now, or keep it pending until the goods arrive?"},
+	}
+	rGoodsKept = rich{
+		line{"⏳ Theek hai, pending rakha. Stock nahi badla.\nMaal aane par boliye: \"%s aa gaya\"", "⏳ ठीक है, pending रखा। स्टॉक नहीं बदला।\nमाल आने पर बोलिए: \"%s आ गया\"", "⏳ Okay, kept pending. Stock is unchanged.\nWhen the goods come, say: \"%s came\""},
+		line{"Theek hai, pending rakha. Stock nahi badla. Maal aane par bataiye.", "ठीक है, पेंडिंग रखा। स्टॉक नहीं बदला। माल आने पर बताइए।", "Okay, kept pending. Stock is unchanged. Tell me when the goods come."},
+	}
+	rGoodsOf = rich{
+		line{"📦 %s wala order aa gaya.", "📦 %s वाला ऑर्डर आ गया।", "📦 The order from %s came in."},
+		line{"%s wala order aa gaya.", "%s वाला ऑर्डर आ गया।", "The order from %s came in."},
+	}
+	rGoodsDiff = rich{
+		line{"Order %s ka tha.", "ऑर्डर %s का था।", "%s was ordered."},
+		line{"Order %s ka tha.", "ऑर्डर %s का था।", "%s was ordered."},
+	}
+	rGoodsDropped = rich{
+		line{"🗑️ %s (%s) ka maal ab pending nahi. Stock nahi badla.", "🗑️ %s (%s) का माल अब pending नहीं। स्टॉक नहीं बदला।", "🗑️ Stopped waiting for %s (%s). Stock is unchanged."},
+		line{"%s (%s) ka maal ab pending nahi. Stock nahi badla.", "%s (%s) का माल अब पेंडिंग नहीं। स्टॉक नहीं बदला।", "Stopped waiting for %s (%s). Stock is unchanged."},
+	}
+	rNoAwaited   = plain(line{"Kisi order ka maal baaki nahi hai.", "किसी ऑर्डर का माल बाकी नहीं है।", "No ordered goods are pending."})
+	rAwaitedList = rich{
+		line{"⏳ Inka maal abhi aana hai: %s\nJo aaya ho wo boliye, jaise: \"%s wala maal aa gaya\"", "⏳ इनका माल अभी आना है: %s\nजो आया हो वो बोलिए, जैसे: \"%s वाला माल आ गया\"", "⏳ Still to come: %s\nSay which came, like: \"the goods from %s came\""},
+		line{"Inka maal abhi aana hai: %s. Jo aaya ho wo boliye.", "इनका माल अभी आना है: %s। जो आया हो वो बोलिए।", "Still to come: %s. Tell me which came."},
+	}
+	rGoodsWaiting = rich{
+		line{"⏳ %d order ka maal pending hai.", "⏳ %d ऑर्डर का माल pending है।", "⏳ Goods for %d orders are pending."},
+		line{"%d order ka maal pending hai.", "%d ऑर्डर का माल पेंडिंग है।", "Goods for %d orders are pending."},
+	}
+)

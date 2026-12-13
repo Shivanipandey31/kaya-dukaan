@@ -20,7 +20,7 @@ const (
 )
 
 var validIntents = map[string]bool{
-	AddCredit: true, Payment: true, Balance: true, Stock: true, StockIn: true, StockOut: true, SetPack: true, Reorder: true,
+	AddCredit: true, Payment: true, Balance: true, Stock: true, Receive: true, StockIn: true, StockOut: true, SetPack: true, Reorder: true,
 	Summary: true, Dues: true, Remind: true, Undo: true, Pause: true, Resume: true, Status: true,
 	Yes: true, No: true, Ack: true, Greeting: true, Help: true, Onboard: true, Unknown: true,
 	AddHelper: true, ListHelpers: true, RemoveHelper: true,
@@ -98,6 +98,7 @@ func Sanitize(in *Intent) {
 	in.Customer = cleanField(in.Customer, 40)
 	in.Known = cleanField(in.Known, 60)
 	in.Product = cleanField(in.Product, 40)
+	in.Distributor = cleanField(in.Distributor, 40)
 	in.Items = cleanField(in.Items, 80)
 	in.Unit = cleanField(in.Unit, 15)
 	in.Pack = cleanField(in.Pack, 15)

@@ -472,6 +472,32 @@ test("reset demo shop asks in Kaya's own popup, never the browser's; Cancel keep
   await close(page);
 });
 
+test("the stock tab adds awaited goods once and stops waiting for goods not coming", async () => {
+  const id = await freshDemo();
+  for (const text of ["aata ka order bhej do", "haan, bhej do", "pending rakho", "cheeni ka order bhej do", "haan, bhej do"]) await say(id, text);
+  const stockOf = async (name) => (await api(`/api/shops/${id}/state`)).products.find((p) => p.name === name).stock;
+  const aata = await stockOf("Aata");
+  const cheeni = await stockOf("Cheeni");
+  const page = await openPage();
+  await page.click("#tab-stock");
+  await page.waitForFunction(() => document.querySelectorAll("#awaited [data-goods]").length === 4, { timeout: WAIT, polling: 100 });
+  const first = await page.$eval("#awaited li", (li) => li.textContent);
+  assert.ok(first.includes("Aata") && first.includes("Gupta Traders"), first);
+  assert.deepEqual(await page.$$eval("#awaited li:first-child button", (bs) => bs.map((b) => b.textContent)), ["आ गया", "हटाओ"]);
+  await page.evaluate(() => {
+    const b = document.querySelector('#awaited li:first-child [data-goods="came"]');
+    b.click();
+    b.click();
+  });
+  await page.waitForFunction(() => document.querySelectorAll("#awaited li").length === 1, { timeout: WAIT, polling: 100 });
+  assert.equal(await stockOf("Aata"), aata + 500);
+  await page.click('#awaited [data-goods="drop"]');
+  await page.waitForFunction(() => document.querySelector("#awaitedWrap").hidden, { timeout: WAIT, polling: 100 });
+  assert.equal(await stockOf("Cheeni"), cheeni);
+  assert.equal(await stockOf("Aata"), aata + 500);
+  await close(page);
+});
+
 test("nothing errored in any page", () => {
   assert.deepEqual(errors, []);
 });
