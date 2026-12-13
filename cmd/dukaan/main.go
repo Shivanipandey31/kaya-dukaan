@@ -141,7 +141,7 @@ func main() {
 		log.Error("settings", "err", err)
 		os.Exit(1)
 	}
-	srv := &web.Server{Store: st, Agent: ag, Log: log, AdminPassword: env("ADMIN_PASSWORD", ""), AdminKey: []byte(env("ADMIN_SESSION_KEY", ""))}
+	srv := &web.Server{Store: st, Agent: ag, Log: log, AdminPassword: env("ADMIN_PASSWORD", ""), AdminKey: []byte(env("ADMIN_SESSION_KEY", "")), APKFile: env("APK_FILE", "")}
 	if srv.LoginRequired, err = switchSetting("WEB_LOGIN", "open", "required"); err != nil {
 		log.Error("settings", "err", err)
 		os.Exit(1)
