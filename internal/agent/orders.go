@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode"
 
 	"github.com/dhananjay6561/kaya-dukaan/internal/nlu"
 	"github.com/dhananjay6561/kaya-dukaan/internal/store"
@@ -311,12 +312,15 @@ func (t *turn) phoneGiven(ctx context.Context, pe pendingEntry) (*Reply, error) 
 		// answered, and this message is read as itself.
 		return nil, t.a.Store.ClearPending(ctx, t.shop.ID)
 	}
-	// Only a message that could be a number answers the question. "10 kilo aata bhejo" has digits but
-	// is a new message, read as itself; the question is dropped as for any other reply.
-	if digits(nlu.Translit(t.text)) < minPhoneDigits {
+	// Only a message that could be a number answers the question: one with no words ("12345"), or
+	// with a long run of digits ("Gupta ji ka number 98000 00312"). "10 kilo aata bhejo" has digits
+	// but is a new message, read as itself; the question is dropped as for any other reply.
+	text := nlu.Translit(t.text)
+	n := digits(text)
+	if n == 0 || (n < minPhoneDigits && strings.ContainsFunc(text, unicode.IsLetter)) {
 		return nil, nil
 	}
-	phone, ok := phoneIn(nlu.Translit(t.text))
+	phone, ok := phoneIn(text)
 	if !ok {
 		return sayRich(rBadPhone.then(rAskPhone.f(pe.Options[0].Call)), t.lang).with("ask_phone", nil), nil
 	}
