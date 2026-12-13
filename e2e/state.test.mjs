@@ -54,7 +54,7 @@ async function openPage({ init, routes } = {}) {
   await page.evaluateOnNewDocument(() => localStorage.removeItem("kd.shop"));
   for (const f of [].concat(init || [])) await page.evaluateOnNewDocument(f);
   if (routes) await route(page, routes);
-  await page.goto(BASE, { waitUntil: "domcontentloaded" });
+  await page.goto(BASE + "/app", { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => !document.body.classList.contains("booting") && document.querySelector("#shopName").textContent.length > 0, { timeout: WAIT });
   await page.waitForFunction(() => typeof opened !== "undefined" && opened > 0, { timeout: WAIT });
   return page;
