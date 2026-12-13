@@ -334,13 +334,13 @@ var (
 	}
 )
 
-// otpLines is the sign-in code Kaya sends, in each language the app offers. Kannada and Tamil are
+// otpLines is the sign-in OTP Kaya sends, in each language the app offers. Kannada and Tamil are
 // written here too, so a code never goes to the translator. It carries no link.
 var otpLines = map[string]string{
-	"hi": "🔐 Kaya Dukaan कोड: *%s*\nये कोड किसी को मत बताइए, 10 मिनट चलेगा।\nआपने नहीं माँगा? इस मैसेज को अनदेखा कीजिए।",
-	"en": "🔐 Kaya Dukaan code: *%s*\nDon't share it with anyone. It works for 10 minutes.\nDidn't ask for it? Just ignore this message.",
-	"kn": "🔐 Kaya Dukaan ಕೋಡ್: *%s*\nಇದನ್ನು ಯಾರಿಗೂ ಹೇಳಬೇಡಿ, 10 ನಿಮಿಷ ಮಾತ್ರ ನಡೆಯುತ್ತದೆ.\nನೀವು ಕೇಳಿಲ್ಲವೇ? ಈ ಮೆಸೇಜ್ ಅನ್ನು ಬಿಟ್ಟುಬಿಡಿ.",
-	"ta": "🔐 Kaya Dukaan குறியீடு: *%s*\nஇதை யாரிடமும் சொல்லாதீர்கள், 10 நிமிடம் மட்டுமே செல்லும்.\nநீங்கள் கேட்கவில்லையா? இந்தச் செய்தியைப் புறக்கணியுங்கள்.",
+	"hi": "🔐 Kaya Dukaan OTP: *%s*\nये OTP किसी को मत बताइए, 10 मिनट चलेगा।\nआपने नहीं माँगा? इस मैसेज को अनदेखा कीजिए।",
+	"en": "🔐 Kaya Dukaan OTP: *%s*\nDon't share it with anyone. It works for 10 minutes.\nDidn't ask for it? Just ignore this message.",
+	"kn": "🔐 Kaya Dukaan OTP: *%s*\nಇದನ್ನು ಯಾರಿಗೂ ಹೇಳಬೇಡಿ, 10 ನಿಮಿಷ ಮಾತ್ರ ನಡೆಯುತ್ತದೆ.\nನೀವು ಕೇಳಿಲ್ಲವೇ? ಈ ಮೆಸೇಜ್ ಅನ್ನು ಬಿಟ್ಟುಬಿಡಿ.",
+	"ta": "🔐 Kaya Dukaan OTP: *%s*\nஇதை யாரிடமும் சொல்லாதீர்கள், 10 நிமிடம் மட்டுமே செல்லும்.\nநீங்கள் கேட்கவில்லையா? இந்தச் செய்தியைப் புறக்கணியுங்கள்.",
 }
 
 func otpMessage(code, lang string) string {
@@ -412,16 +412,16 @@ var linkLines = map[linkKind]map[string]string{
 		"ta": "இந்த இணைப்புக் குறியீடு வேலை செய்யவில்லை ❌\nதவறானது, காலாவதியானது அல்லது ஏற்கனவே பயன்படுத்தப்பட்டது.\n👉 இணையதளத்தில் அல்லது ஆப்பில் \"WhatsApp-ல் காயாவிடம் பேசுங்கள்\" மீண்டும் அழுத்துங்கள்.",
 	},
 	linkTaken: {
-		"hi": "ये WhatsApp नंबर इस दुकान में पहले से हेल्पर है ⚠️\nइसलिए इसे मालिक के WhatsApp की तरह नहीं जोड़ा।\n👉 दूसरे WhatsApp से कोड भेजिए, या पहले इस नंबर को हेल्पर से हटाइए।",
-		"en": "This WhatsApp number is already a helper in this shop ⚠️\nSo it wasn't linked as the owner's WhatsApp.\n👉 Send the code from another WhatsApp, or remove this number as a helper first.",
-		"kn": "ಈ WhatsApp ನಂಬರ್ ಈಗಾಗಲೇ ಈ ಅಂಗಡಿಯಲ್ಲಿ ಸಹಾಯಕರಾಗಿದೆ ⚠️\nಹಾಗಾಗಿ ಮಾಲೀಕರ WhatsApp ಆಗಿ ಜೋಡಿಸಲಿಲ್ಲ.\n👉 ಬೇರೆ WhatsApp ನಿಂದ ಕೋಡ್ ಕಳುಹಿಸಿ, ಅಥವಾ ಮೊದಲು ಈ ನಂಬರನ್ನು ಸಹಾಯಕರಿಂದ ತೆಗೆದುಹಾಕಿ.",
-		"ta": "இந்த WhatsApp எண் ஏற்கனவே இந்தக் கடையில் உதவியாளராக உள்ளது ⚠️\nஅதனால் உரிமையாளரின் WhatsApp ஆக இணைக்கவில்லை.\n👉 வேறு WhatsApp-லிருந்து குறியீட்டை அனுப்புங்கள், அல்லது முதலில் இந்த எண்ணை உதவியாளரிலிருந்து நீக்குங்கள்.",
+		"hi": "ये WhatsApp नंबर इस दुकान में पहले से हेल्पर है ⚠️\nइसलिए इसे मालिक के WhatsApp की तरह नहीं जोड़ा।\n👉 दूसरे WhatsApp से लिंक कोड भेजिए, या पहले इस नंबर को हेल्पर से हटाइए।",
+		"en": "This WhatsApp number is already a helper in this shop ⚠️\nSo it wasn't linked as the owner's WhatsApp.\n👉 Send the link code from another WhatsApp, or remove this number as a helper first.",
+		"kn": "ಈ WhatsApp ನಂಬರ್ ಈಗಾಗಲೇ ಈ ಅಂಗಡಿಯಲ್ಲಿ ಸಹಾಯಕರಾಗಿದೆ ⚠️\nಹಾಗಾಗಿ ಮಾಲೀಕರ WhatsApp ಆಗಿ ಜೋಡಿಸಲಿಲ್ಲ.\n👉 ಬೇರೆ WhatsApp ನಿಂದ ಲಿಂಕ್ ಕೋಡ್ ಕಳುಹಿಸಿ, ಅಥವಾ ಮೊದಲು ಈ ನಂಬರನ್ನು ಸಹಾಯಕರಿಂದ ತೆಗೆದುಹಾಕಿ.",
+		"ta": "இந்த WhatsApp எண் ஏற்கனவே இந்தக் கடையில் உதவியாளராக உள்ளது ⚠️\nஅதனால் உரிமையாளரின் WhatsApp ஆக இணைக்கவில்லை.\n👉 வேறு WhatsApp-லிருந்து இணைப்புக் குறியீட்டை அனுப்புங்கள், அல்லது முதலில் இந்த எண்ணை உதவியாளரிலிருந்து நீக்குங்கள்.",
 	},
 	linkWait: {
-		"hi": "बहुत गलत कोड आए ⏳\nथोड़ी देर बाद कोशिश कीजिए।",
-		"en": "Too many wrong codes ⏳\nPlease try again later.",
-		"kn": "ತುಂಬಾ ತಪ್ಪು ಕೋಡ್\u200cಗಳು ಬಂದಿವೆ ⏳\nಸ್ವಲ್ಪ ಸಮಯದ ನಂತರ ಪ್ರಯತ್ನಿಸಿ.",
-		"ta": "பல தவறான குறியீடுகள் வந்தன ⏳\nசிறிது நேரம் கழித்து முயலுங்கள்.",
+		"hi": "बहुत गलत लिंक कोड आए ⏳\nथोड़ी देर बाद कोशिश कीजिए।",
+		"en": "Too many wrong link codes ⏳\nPlease try again later.",
+		"kn": "ತುಂಬಾ ತಪ್ಪು ಲಿಂಕ್ ಕೋಡ್\u200cಗಳು ಬಂದಿವೆ ⏳\nಸ್ವಲ್ಪ ಸಮಯದ ನಂತರ ಪ್ರಯತ್ನಿಸಿ.",
+		"ta": "பல தவறான இணைப்புக் குறியீடுகள் வந்தன ⏳\nசிறிது நேரம் கழித்து முயலுங்கள்.",
 	},
 	linkNotice: {
 		"hi": "🔗 WhatsApp …%s अब आपकी Kaya Dukaan दुकान से जुड़ गया है।\nआपने नहीं किया? वेबसाइट के ⋯ मेन्यू या ऐप की सेटिंग्स में लॉगिन वाले डिवाइस खोलकर इसे हटाइए।",
@@ -430,10 +430,10 @@ var linkLines = map[linkKind]map[string]string{
 		"ta": "🔗 WhatsApp …%s இப்போது உங்கள் Kaya Dukaan கடையுடன் இணைக்கப்பட்டுள்ளது.\nநீங்கள் இல்லையா? இணையதளத்தின் ⋯ மெனுவில் அல்லது ஆப்பின் அமைப்புகளில் உள்நுழைந்த சாதனங்களைத் திறந்து அதை நீக்குங்கள்.",
 	},
 	linkOther: {
-		"hi": "🔗 ये WhatsApp अब *%[1]s* से भी मालिक के तौर पर जुड़ गया है।\nआपके मैसेज अभी भी उसी दुकान में जाएँगे जिसमें आप थे। वहाँ लिखने के लिए बोलिए: \"%[2]s\"।\nआपने ये कोड नहीं भेजा था? कुछ नहीं बदलेगा जब तक आप वहाँ नहीं जाते।",
-		"en": "🔗 This WhatsApp is now also linked to *%[1]s* as its owner.\nYour messages still go to the shop you were in. To write there, say \"%[2]s\".\nDidn't mean to send this code? Nothing changes unless you switch.",
-		"kn": "🔗 ಈ WhatsApp ಈಗ *%[1]s* ಗೂ ಮಾಲೀಕರಾಗಿ ಜೋಡಣೆಯಾಗಿದೆ.\nನಿಮ್ಮ ಮೆಸೇಜ್\u200cಗಳು ಈಗಲೂ ನೀವು ಇದ್ದ ಅಂಗಡಿಗೇ ಹೋಗುತ್ತವೆ. ಅಲ್ಲಿ ಬರೆಯಲು \"%[2]s\" ಎನ್ನಿ.\nಈ ಕೋಡ್ ಕಳುಹಿಸಬೇಕಿರಲಿಲ್ಲವೇ? ನೀವು ಬದಲಿಸದಿದ್ದರೆ ಏನೂ ಬದಲಾಗುವುದಿಲ್ಲ.",
-		"ta": "🔗 இந்த WhatsApp இப்போது *%[1]s* கடையுடனும் உரிமையாளராக இணைக்கப்பட்டுள்ளது.\nஉங்கள் செய்திகள் இன்னும் நீங்கள் இருந்த கடைக்கே போகும். அங்கே எழுத \"%[2]s\" என்று சொல்லுங்கள்.\nஇந்தக் குறியீட்டை அனுப்ப நினைக்கவில்லையா? நீங்கள் மாறாத வரை எதுவும் மாறாது.",
+		"hi": "🔗 ये WhatsApp अब *%[1]s* से भी मालिक के तौर पर जुड़ गया है।\nआपके मैसेज अभी भी उसी दुकान में जाएँगे जिसमें आप थे। वहाँ लिखने के लिए बोलिए: \"%[2]s\"।\nआपने ये लिंक कोड नहीं भेजा था? कुछ नहीं बदलेगा जब तक आप वहाँ नहीं जाते।",
+		"en": "🔗 This WhatsApp is now also linked to *%[1]s* as its owner.\nYour messages still go to the shop you were in. To write there, say \"%[2]s\".\nDidn't mean to send this link code? Nothing changes unless you switch.",
+		"kn": "🔗 ಈ WhatsApp ಈಗ *%[1]s* ಗೂ ಮಾಲೀಕರಾಗಿ ಜೋಡಣೆಯಾಗಿದೆ.\nನಿಮ್ಮ ಮೆಸೇಜ್\u200cಗಳು ಈಗಲೂ ನೀವು ಇದ್ದ ಅಂಗಡಿಗೇ ಹೋಗುತ್ತವೆ. ಅಲ್ಲಿ ಬರೆಯಲು \"%[2]s\" ಎನ್ನಿ.\nಈ ಲಿಂಕ್ ಕೋಡ್ ಕಳುಹಿಸಬೇಕಿರಲಿಲ್ಲವೇ? ನೀವು ಬದಲಿಸದಿದ್ದರೆ ಏನೂ ಬದಲಾಗುವುದಿಲ್ಲ.",
+		"ta": "🔗 இந்த WhatsApp இப்போது *%[1]s* கடையுடனும் உரிமையாளராக இணைக்கப்பட்டுள்ளது.\nஉங்கள் செய்திகள் இன்னும் நீங்கள் இருந்த கடைக்கே போகும். அங்கே எழுத \"%[2]s\" என்று சொல்லுங்கள்.\nஇந்த இணைப்புக் குறியீட்டை அனுப்ப நினைக்கவில்லையா? நீங்கள் மாறாத வரை எதுவும் மாறாது.",
 	},
 	linkGone: {
 		"hi": "ℹ️ ये WhatsApp अब आपकी Kaya Dukaan दुकान से जुड़ा नहीं है।",
