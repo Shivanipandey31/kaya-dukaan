@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -376,5 +377,26 @@ func TestAStreamHearsEveryShopOfTheNumberAndNoOther(t *testing.T) {
 		case <-deadline:
 			t.Fatalf("heard only %v", got)
 		}
+	}
+}
+
+func TestAnAppOnAnyOfTheNumbersShopsRegistersItsPushToken(t *testing.T) {
+	m := newMulti(t)
+	token := m.session(t, m.a.ID, m.aOwner.ID, multiPhone)
+	for _, id := range []int64{m.a.ID, m.b.ID} {
+		body := fmt.Sprintf(`{"token":"asha-phone","shop_id":%d}`, id)
+		if resp, out := call(t, "POST", m.path("/api/push/token"), body, token, nil, ""); resp.StatusCode != http.StatusNoContent {
+			t.Fatalf("open in shop %d: %d %v", id, resp.StatusCode, out)
+		}
+	}
+	body := fmt.Sprintf(`{"token":"asha-phone","shop_id":%d}`, m.c.ID)
+	if resp, out := call(t, "POST", m.path("/api/push/token"), body, token, nil, ""); resp.StatusCode != http.StatusForbidden || out["error"] != "not_your_shop" {
+		t.Fatalf("a shop the number is not in: %d %v", resp.StatusCode, out)
+	}
+	if got := phoneTokens(t, m.st, m.c.ID); len(got) != 0 {
+		t.Fatalf("shop c hears the phone: %v", got)
+	}
+	if got := phoneTokens(t, m.st, m.a.ID); !slices.Equal(got, []string{"asha-phone"}) {
+		t.Fatalf("shop a: %v", got)
 	}
 }
