@@ -565,6 +565,9 @@ func (a *Agent) respond(ctx context.Context, shop *store.Shop, in Input) (*Reply
 		return suspendedLine(replyLang(lang, text)), nil
 	}
 	if text == "" || (in.STTConfidence >= 0 && in.STTConfidence < minHeard) {
+		if r, err := a.unclearAnswer(ctx, shop.ID, in.Member, text, lang); r != nil || err != nil {
+			return r, err
+		}
 		return say(lUnclear, replyLang(lang, text)).with("unclear", map[string]any{"heard": text}), nil
 	}
 	text, fits := nlu.CleanInput(text)
@@ -2679,4 +2682,38 @@ func (a *Agent) DailySummary(ctx context.Context, shopID int64, source string) (
 	}
 	a.changed(shopID)
 	return r, nil
+}
+
+// shortAnswers are the yes and no words a short voice note is often heard as. Speech-to-text is
+// least sure of a single word, so these come back unclear more than anything else.
+var shortAnswers = map[string]bool{
+	"haa": true, "haan": true, "han": true, "ha": true, "hanji": true, "haanji": true, "ji": true,
+	"nahi": true, "nahin": true, "na": true, "naa": true, "yes": true, "no": true, "ok": true, "okay": true,
+	"हाँ": true, "हां": true, "हा": true, "हाँजी": true, "जी": true, "नहीं": true, "नही": true, "ना": true,
+}
+
+// unclearAnswer answers a voice note heard unclearly as a short yes or no while Kaya waits for one:
+// the question stays, and the reply asks for the button or a typed answer, since a yes may send an
+// order or a reminder to someone. nil when it is not such a note.
+func (a *Agent) unclearAnswer(ctx context.Context, shopID int64, m *store.Member, text, lang string) (*Reply, error) {
+	word := strings.ToLower(strings.Trim(strings.TrimSpace(text), " .,!?।"))
+	if !shortAnswers[word] {
+		return nil, nil
+	}
+	p, err := a.Store.GetPending(ctx, shopID)
+	if err != nil || p == nil || !p.For(m) {
+		return nil, err
+	}
+	yes := "Haan"
+	switch pendingKind(p.Kind) {
+	case pendSendOrder, pendSendReminders:
+		yes = "Haan, bhej do"
+	case pendCreateCustomer, pendConfirmHelper:
+	default:
+		return nil, nil
+	}
+	if word != "yes" && word != "no" && word != "ok" && word != "okay" {
+		lang = "hi"
+	}
+	return say(lUnclearAnswer.f(text), replyLang(lang, "")).with("unclear", map[string]any{"heard": text}, yes, "Nahi"), nil
 }

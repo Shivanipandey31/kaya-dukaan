@@ -42,6 +42,7 @@ func (l line) join(o line) line {
 }
 
 var (
+	lUnclearAnswer  = line{"\"%s\" suna, par awaaz saaf nahi thi. Pakka karne ke liye neeche button dabaiye ya likhkar bhejiye.", "\"%s\" सुना, पर आवाज़ साफ़ नहीं थी। पक्का करने के लिए नीचे बटन दबाइए या लिखकर भेजिए।", "I heard \"%s\", but not clearly. Tap a button below or type your answer to be sure."}
 	lUnclear        = line{"Awaaz saaf nahi aayi, ek baar phir boliye.", "आवाज़ साफ़ नहीं आई, एक बार फिर बोलिए।", "I couldn't hear that clearly. Please say it again."}
 	lNotSure        = line{"Pakka samajh nahi aaya, isliye kuch nahi likha. Ek baar phir boliye?", "पक्का समझ नहीं आया, इसलिए कुछ नहीं लिखा। एक बार फिर बोलिए?", "I wasn't sure, so I saved nothing. Could you say it again?"}
 	lAskAmount      = line{"%s ke khaate mein kitne rupaye likhun?", "%s के खाते में कितने रुपये लिखूँ?", "How much should I write for %s?"}
