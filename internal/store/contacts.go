@@ -217,20 +217,8 @@ func (s *Store) SetCustomerPhone(ctx context.Context, shopID, customerID int64, 
 			return found(err)
 		}
 		if phone != "" {
-			keys := PhoneKeys(phone)
-			if len(keys) == 0 {
-				return ErrBadPhone
-			}
-			if ten := keys[len(keys)-1]; len(ten) == 10 {
-				keys = append(keys, "91"+ten)
-			}
-			var member bool
-			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM shop_members WHERE shop_id = $1 AND removed_at IS NULL
-  AND phone NOT LIKE '`+WebPhonePrefix+`%' AND `+phoneKey("phone")+` = ANY($2))`, shopID, keys).Scan(&member); err != nil {
+			if err := checkPhone(ctx, tx, shopID, phone); err != nil {
 				return err
-			}
-			if member {
-				return ErrMemberPhone
 			}
 		}
 		if samePhone(old, phone) {
@@ -270,4 +258,83 @@ INSERT INTO actions (shop_id, kind, summary, ref_table, ref_id, member_id) VALUE
 		return err
 	})
 	return changed, err
+}
+
+// checkPhone refuses a number too short to be anyone's, and one of the shop's own members.
+func checkPhone(ctx context.Context, tx pgx.Tx, shopID int64, phone string) error {
+	keys := PhoneKeys(phone)
+	if len(keys) == 0 {
+		return ErrBadPhone
+	}
+	if ten := keys[len(keys)-1]; len(ten) == 10 {
+		keys = append(keys, "91"+ten)
+	}
+	var member bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM shop_members WHERE shop_id = $1 AND removed_at IS NULL
+  AND phone NOT LIKE '`+WebPhonePrefix+`%' AND `+phoneKey("phone")+` = ANY($2))`, shopID, keys).Scan(&member); err != nil {
+		return err
+	}
+	if member {
+		return ErrMemberPhone
+	}
+	return nil
+}
+
+// CheckPhone is checkPhone on its own, before Kaya asks the owner about a number, and also names
+// the shop's other customer or distributor already saved with it ("" for none). kind and id are
+// the contact the number is meant for.
+func (s *Store) CheckPhone(ctx context.Context, shopID int64, kind string, id int64, phone string) (sharedWith string, err error) {
+	err = s.inShop(ctx, shopID, func(tx pgx.Tx) error {
+		if err := checkPhone(ctx, tx, shopID, phone); err != nil {
+			return err
+		}
+		err := tx.QueryRow(ctx, `
+SELECT name FROM (
+  SELECT name, 'customer' AS kind, id FROM customers WHERE shop_id = $1 AND `+phoneKey("phone")+` = ANY($2)
+  UNION ALL
+  SELECT name, 'distributor', id FROM distributors WHERE shop_id = $1 AND `+phoneKey("phone")+` = ANY($2)
+) x WHERE NOT (kind = $3 AND id = $4) ORDER BY kind, id LIMIT 1`, shopID, PhoneKeys(phone), kind, id).Scan(&sharedWith)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		return err
+	})
+	return sharedWith, err
+}
+
+// SetDistributorPhoneByID saves phone as the distributor's number and logs it with only its last
+// four digits.
+func (s *Store) SetDistributorPhoneByID(ctx context.Context, shopID, distributorID int64, phone string, memberID *int64) error {
+	return s.inShop(ctx, shopID, func(tx pgx.Tx) error {
+		if err := checkPhone(ctx, tx, shopID, phone); err != nil {
+			return err
+		}
+		var name string
+		err := tx.QueryRow(ctx, `UPDATE distributors SET phone = $3 WHERE id = $2 AND shop_id = $1 RETURNING name`,
+			shopID, distributorID, phone).Scan(&name)
+		if err != nil {
+			return found(err)
+		}
+		_, err = tx.Exec(ctx, `
+INSERT INTO actions (shop_id, kind, summary, ref_table, ref_id, member_id) VALUES ($1, 'distributor', $2, 'distributors', $3, `+memberOf("$1", "$4")+`)`,
+			shopID, "Number save kiya: "+name+" ("+LastFour(phone)+")", distributorID, memberID)
+		return err
+	})
+}
+
+// UnsentOrder is an order confirmed for a distributor that never went out.
+type UnsentOrder struct {
+	ID      int64
+	Message string
+}
+
+// UnsentOrders lists the distributor's confirmed orders of the last day that were never sent or undone.
+func (s *Store) UnsentOrders(ctx context.Context, shopID, distributorID int64) ([]UnsentOrder, error) {
+	return query(ctx, s.shop(shopID), `SELECT id, message FROM orders
+WHERE shop_id = $1 AND distributor_id = $2 AND status = 'confirmed' AND undone_at IS NULL AND created_at > now() - interval '1 day'
+ORDER BY id`, []any{shopID, distributorID}, func(r pgx.CollectableRow) (UnsentOrder, error) {
+		var o UnsentOrder
+		err := r.Scan(&o.ID, &o.Message)
+		return o, err
+	})
 }
