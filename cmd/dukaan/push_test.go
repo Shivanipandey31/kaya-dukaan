@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"sync"
@@ -102,11 +103,11 @@ func TestTheSummaryGoesToWhatsAppAndAlsoToTheOwnersApp(t *testing.T) {
 	defer stop()
 	go p.Run(run)
 
-	sendSummary(ctx, srv, nil, log, *shop, reply)
+	sendOnce(ctx, srv, ag, st, nil, log, *shop, 1)
 	if whatsapp.count() != 1 {
 		t.Fatalf("with push off WhatsApp got %d summaries, want 1", whatsapp.count())
 	}
-	sendSummary(ctx, srv, p, log, *shop, reply)
+	sendOnce(ctx, srv, ag, st, p, log, *shop, 2)
 	if whatsapp.count() != 2 {
 		t.Fatalf("with no phone signed in WhatsApp got %d summaries, want 2", whatsapp.count())
 	}
@@ -122,7 +123,7 @@ func TestTheSummaryGoesToWhatsAppAndAlsoToTheOwnersApp(t *testing.T) {
 	if err := st.SavePushToken(ctx, demo.ID, sid, "owner-phone", "android"); err != nil {
 		t.Fatal(err)
 	}
-	sendSummary(ctx, srv, p, log, *shop, reply)
+	sendOnce(ctx, srv, ag, st, p, log, *shop, 3)
 	if whatsapp.count() != 3 {
 		t.Fatalf("the owner has the app and WhatsApp got %d summaries, want 3", whatsapp.count())
 	}
@@ -183,10 +184,6 @@ func TestAFullPushQueueNeverHoldsUpTheSummaries(t *testing.T) {
 	}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	ag := &agent.Agent{Store: st, Fallback: nlu.Rules{}, Log: log}
-	reply, err := ag.DailySummary(ctx, demo.ID, "scheduled")
-	if err != nil {
-		t.Fatal(err)
-	}
 	whatsapp := &summaryWA{}
 	srv := &web.Server{Store: st, WA: whatsapp, Log: log}
 	ph := &phones{sent: make(chan struct{}, 8)}
@@ -195,8 +192,8 @@ func TestAFullPushQueueNeverHoldsUpTheSummaries(t *testing.T) {
 	}
 
 	start := time.Now()
-	for range 3 {
-		sendSummary(ctx, srv, p, log, *shop, reply)
+	for day := range 3 {
+		sendOnce(ctx, srv, ag, st, p, log, *shop, 4+day)
 	}
 	if took := time.Since(start); took > 5*time.Second {
 		t.Fatalf("a full push queue held up the summary loop for %v", took)
@@ -213,4 +210,10 @@ func TestAFullPushQueueNeverHoldsUpTheSummaries(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("the summary that waited for room never reached the owner's app")
 	}
+}
+
+// sendOnce sends the shop's summary for its own made-up day, since a day's summary goes only once.
+func sendOnce(ctx context.Context, srv *web.Server, ag *agent.Agent, st *store.Store, p *push.Pusher, log *slog.Logger, shop store.Shop, day int) {
+	s := &summaries{srv: srv, ag: ag, st: st, log: log, pusher: p, speak: func(context.Context, string) ([]byte, uint32) { return nil, 0 }}
+	s.sendSummary(ctx, shop, fmt.Sprintf("2026-01-%02d", day), make(chan struct{}, 1))
 }
