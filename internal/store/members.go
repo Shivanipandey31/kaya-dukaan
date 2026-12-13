@@ -295,8 +295,15 @@ const startedShop = `shop_members m WHERE m.phone = $1 AND m.role = 'owner' AND 
 // wrote it. The number's next message goes to its other shop, or starts a shop of its own if it has
 // none. The owner cannot be removed.
 func (s *Store) RemoveMember(ctx context.Context, shopID, memberID int64) error {
-	return changed(s.shop(shopID).exec(ctx, `UPDATE shop_members SET removed_at = now()
-WHERE id = $2 AND shop_id = $1 AND role = 'helper' AND removed_at IS NULL`, shopID, memberID))
+	return s.inShop(ctx, shopID, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, `UPDATE shop_members SET removed_at = now()
+WHERE id = $2 AND shop_id = $1 AND role = 'helper' AND removed_at IS NULL`, shopID, memberID)
+		if err = changed(tag, err); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `DELETE FROM push_tokens WHERE shop_id = $1 AND member_id = $2`, shopID, memberID)
+		return err
+	})
 }
 
 var (
