@@ -80,6 +80,10 @@ import com.kayadukaan.app.ui.brand.KayaButton
 import com.kayadukaan.app.ui.brand.ShopMark
 import com.kayadukaan.app.ui.brand.Tag
 import com.kayadukaan.app.ui.home.SquareIconButton
+import com.kayadukaan.app.ui.shops.AddShopDialog
+import com.kayadukaan.app.ui.shops.AddShopRow
+import com.kayadukaan.app.ui.shops.ShopsEvent
+import com.kayadukaan.app.ui.shops.ShopsViewModel
 import com.kayadukaan.app.ui.theme.Kaya
 import com.kayadukaan.app.ui.theme.Space
 import com.kayadukaan.app.ui.theme.SystemBarIcons
@@ -96,8 +100,18 @@ import com.kayadukaan.app.util.ago
 private val CardShape = RoundedCornerShape(16.dp)
 
 @Composable
-fun SettingsScreen(vm: SettingsViewModel, settings: SettingsStore, onBack: () -> Unit, onLoggedOut: () -> Unit, onContacts: () -> Unit) {
+fun SettingsScreen(
+    vm: SettingsViewModel,
+    shops: ShopsViewModel,
+    settings: SettingsStore,
+    onBack: () -> Unit,
+    onLoggedOut: () -> Unit,
+    onContacts: () -> Unit,
+    onOpened: (ShopsEvent.Opened) -> Unit,
+) {
     val ui by vm.ui.collectAsStateWithLifecycle()
+    val shopsUi by shops.ui.collectAsStateWithLifecycle()
+    LaunchedEffect(shops) { shops.events.collect { if (it is ShopsEvent.Opened) onOpened(it) } }
     val context = LocalContext.current
     // Read again whenever the screen comes back, as from the phone's Settings: a revoke shows Off.
     var contactsOn by remember { mutableStateOf(ContactsAccess.granted(context)) }
@@ -156,6 +170,10 @@ fun SettingsScreen(vm: SettingsViewModel, settings: SettingsStore, onBack: () ->
             }
             Spacer(Modifier.height(Space.s))
             ShopCard(ui.shopName, ui.shopId, ui.role)
+            if (!ui.mocked) {
+                Spacer(Modifier.height(Space.s))
+                Card { AddShopRow(onClick = shops::startAdding) }
+            }
 
             if (ui.role != "helper") {
                 Label(stringResource(R.string.contacts_title))
@@ -257,6 +275,7 @@ fun SettingsScreen(vm: SettingsViewModel, settings: SettingsStore, onBack: () ->
         )
     }
     WhatsAppPicker(opener)
+    AddShopDialog(shopsUi, onName = shops::setName, onAdd = shops::add, onCancel = shops::cancelAdding)
     if (licences) LicencesDialog(onDismiss = { licences = false })
 }
 

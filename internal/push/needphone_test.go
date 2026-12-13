@@ -43,7 +43,7 @@ func TestNeedPhoneGoesSilentlyToTheOwnersPhonesWithOnlyIds(t *testing.T) {
 func TestASilentPushIsSentAsADataMessage(t *testing.T) {
 	srv, got := fakeFCM(t, 200, `{}`)
 	f := newFCM(srv.URL, srv.Client())
-	if err := f.Send(context.Background(), message(job{shopID: 7, kind: NeedPhone, customer: 42}, "hi", "phone-token")); err != nil {
+	if err := f.Send(context.Background(), message(job{shopID: 7, kind: NeedPhone, customer: 42}, "hi", "phone-token", "")); err != nil {
 		t.Fatal(err)
 	}
 	gotJSON, _ := json.Marshal((*got)[0].body["message"])

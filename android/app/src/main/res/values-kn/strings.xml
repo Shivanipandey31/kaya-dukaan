@@ -208,4 +208,27 @@
     <string name="goods_awaited">ಸರಕು ಬಾಕಿ</string>
     <string name="goods_received">ಸರಕು ಬಂತು</string>
     <string name="goods_dropped">ಬರುವುದಿಲ್ಲ</string>
+
+    <!-- One sign-in for all of a number's shops: the picker, the switcher and adding a shop. -->
+    <string name="shops_pick_title">ಯಾವ ಅಂಗಡಿ ತೆರೆಯಬೇಕು?</string>
+    <string name="shops_pick_sub">ಈ ನಂಬರ್‌ನ ಎಲ್ಲಾ ಅಂಗಡಿಗಳು. ನಂತರ ಮೇಲಿನ ಅಂಗಡಿ ಹೆಸರನ್ನು ಒತ್ತಿ ಬದಲಾಯಿಸಬಹುದು.</string>
+    <string name="shops_whatsapp_open">WhatsApp ನಲ್ಲಿ ತೆರೆದಿದೆ</string>
+    <string name="shops_switched_off">ಸ್ಥಗಿತವಾಗಿದೆ</string>
+    <string name="shops_switch">ಅಂಗಡಿ ಬದಲಿಸಿ</string>
+    <string name="shops_open_now">ಈಗ ತೆರೆದಿದೆ</string>
+    <string name="shops_add">ಹೊಸ ಅಂಗಡಿ ಸೇರಿಸಿ</string>
+    <string name="shops_add_title">ಹೊಸ ಅಂಗಡಿ ಸೇರಿಸಿ</string>
+    <string name="shops_add_sub">ಅಂಗಡಿಯ ಹೆಸರನ್ನು ಮಾತ್ರ ಬರೆಯಿರಿ. ಭಾಷೆ ಮತ್ತು ಮಾಲೀಕರ ಹೆಸರು ಈ ಅಂಗಡಿಯಿಂದಲೇ ಬರುತ್ತದೆ.</string>
+    <string name="shops_add_hint">ಉದಾ: ಬಾಲಾಜಿ ಕಿರಾಣಿ</string>
+    <string name="shops_add_go">ಅಂಗಡಿ ಮಾಡಿ</string>
+    <string name="shops_added">%1$s ಸಿದ್ಧವಾಗಿದೆ. ಮೈಕ್ ಒತ್ತಿ ಮೊದಲ ನಮೂದು ಹೇಳಿ, ಉದಾ “ರಮೇಶ್ 200 ಸಾಲ ತೆಗೆದುಕೊಂಡರು”.</string>
+    <string name="shops_name_empty">ಅಂಗಡಿಯ ಹೆಸರು ಬರೆಯಿರಿ.</string>
+    <string name="shops_name_long">ಹೆಸರು 60 ಅಕ್ಷರಗಳವರೆಗೆ ಮಾತ್ರ ಇರಬಹುದು.</string>
+    <string name="shops_name_bad">ಹೆಸರಿನಲ್ಲಿ &lt; &gt; { } ನಂತಹ ಚಿಹ್ನೆಗಳು ಅಥವಾ ಲಿಂಕ್ ಇರಬಾರದು.</string>
+    <string name="shops_name_taken">ಈ ಹೆಸರಿನ ಅಂಗಡಿ ಈಗಾಗಲೇ ಇದೆ.</string>
+    <string name="shops_too_many">5 ಕ್ಕಿಂತ ಹೆಚ್ಚು ಅಂಗಡಿಗಳನ್ನು ಸೇರಿಸಲಾಗುವುದಿಲ್ಲ.</string>
+    <string name="shops_slow">ತುಂಬಾ ಪ್ರಯತ್ನಗಳಾಗಿವೆ. ಸ್ವಲ್ಪ ಸಮಯದ ನಂತರ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.</string>
+    <string name="shops_gone">ನೀವು ಈಗ ಆ ಅಂಗಡಿಯಲ್ಲಿ ಇಲ್ಲ. ಬೇರೆ ಅಂಗಡಿ ಆರಿಸಿ.</string>
+    <string name="shops_load_failed">ನಿಮ್ಮ ಅಂಗಡಿಗಳನ್ನು ತೆರೆಯಲಾಗಲಿಲ್ಲ.</string>
+    <string name="shops_retry">ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ</string>
 </resources>

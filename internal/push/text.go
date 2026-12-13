@@ -43,19 +43,23 @@ var texts = map[Kind]map[string]words{
 
 // message is kind in the shop's language, Hindi for any other, for one phone. channel and data
 // match what the app reads; shop_id lets a phone signed in to several shops open the right one, and
-// the tag is per shop so one shop's notification never replaces another's.
-func message(j job, lang, token string) Message {
-	kind, shop := j.kind, strconv.FormatInt(j.shopID, 10)
+// the tag is per shop so one shop's notification never replaces another's. A phone whose number
+// is in several shops sees the shop's name, shop, in the title.
+func message(j job, lang, token, shop string) Message {
+	kind, id := j.kind, strconv.FormatInt(j.shopID, 10)
 	if kind == NeedPhone {
-		return Message{Token: token, Data: map[string]string{"kind": "need_phone", "shop_id": shop, "customer_id": strconv.FormatInt(j.customer, 10)}}
+		return Message{Token: token, Data: map[string]string{"kind": "need_phone", "shop_id": id, "customer_id": strconv.FormatInt(j.customer, 10)}}
 	}
 	w, ok := texts[kind][lang]
 	if !ok {
 		w = texts[kind]["hi"]
 	}
-	m := Message{Token: token, Title: w.title, Body: w.body, Channel: "summary", Tag: "summary-" + shop, Data: map[string]string{"screen": "home", "kind": "summary", "shop_id": shop}}
+	if shop != "" {
+		w.title += " · " + shop
+	}
+	m := Message{Token: token, Title: w.title, Body: w.body, Channel: "summary", Tag: "summary-" + id, Data: map[string]string{"screen": "home", "kind": "summary", "shop_id": id}}
 	if kind == HelperEntry {
-		m.Channel, m.Tag, m.Data["kind"] = "entries", "entry-"+shop, "entry"
+		m.Channel, m.Tag, m.Data["kind"] = "entries", "entry-"+id, "entry"
 	}
 	return m
 }

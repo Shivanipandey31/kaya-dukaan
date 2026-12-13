@@ -208,4 +208,27 @@
     <string name="goods_awaited">சரக்கு நிலுவை</string>
     <string name="goods_received">சரக்கு வந்தது</string>
     <string name="goods_dropped">வராது</string>
+
+    <!-- One sign-in for all of a number's shops: the picker, the switcher and adding a shop. -->
+    <string name="shops_pick_title">எந்தக் கடையைத் திறக்க வேண்டும்?</string>
+    <string name="shops_pick_sub">இந்த எண்ணின் எல்லாக் கடைகளும். பிறகு மேலே உள்ள கடைப் பெயரை அழுத்தி மாற்றலாம்.</string>
+    <string name="shops_whatsapp_open">WhatsApp-ல் திறந்துள்ளது</string>
+    <string name="shops_switched_off">நிறுத்தப்பட்டுள்ளது</string>
+    <string name="shops_switch">கடையை மாற்று</string>
+    <string name="shops_open_now">இப்போது திறந்துள்ளது</string>
+    <string name="shops_add">புதிய கடையைச் சேர்</string>
+    <string name="shops_add_title">புதிய கடையைச் சேர்</string>
+    <string name="shops_add_sub">கடையின் பெயரை மட்டும் எழுதுங்கள். மொழியும் உரிமையாளர் பெயரும் இந்தக் கடையிலிருந்தே வரும்.</string>
+    <string name="shops_add_hint">எ.கா: பாலாஜி மளிகை</string>
+    <string name="shops_add_go">கடையை உருவாக்கு</string>
+    <string name="shops_added">%1$s தயார். மைக்கை அழுத்தி முதல் பதிவைச் சொல்லுங்கள், எ.கா “ரமேஷ் 200 கடன் வாங்கினார்”.</string>
+    <string name="shops_name_empty">கடையின் பெயரை எழுதுங்கள்.</string>
+    <string name="shops_name_long">பெயர் 60 எழுத்துகள் வரை மட்டுமே இருக்கலாம்.</string>
+    <string name="shops_name_bad">பெயரில் &lt; &gt; { } போன்ற குறிகளோ இணைப்போ இருக்கக் கூடாது.</string>
+    <string name="shops_name_taken">இந்தப் பெயரில் ஏற்கனவே ஒரு கடை உள்ளது.</string>
+    <string name="shops_too_many">5-க்கு மேல் கடைகளைச் சேர்க்க முடியாது.</string>
+    <string name="shops_slow">பல முறை முயன்றீர்கள். சிறிது நேரம் கழித்து மீண்டும் முயலுங்கள்.</string>
+    <string name="shops_gone">நீங்கள் இப்போது அந்தக் கடையில் இல்லை. வேறு கடையைத் தேர்ந்தெடுங்கள்.</string>
+    <string name="shops_load_failed">உங்கள் கடைகளைத் திறக்க முடியவில்லை.</string>
+    <string name="shops_retry">மீண்டும் முயலுங்கள்</string>
 </resources>

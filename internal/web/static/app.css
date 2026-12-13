@@ -302,6 +302,8 @@ code { font-size: 13px; background: var(--raised); padding: 1px 6px; border-radi
   .status-pill { width: 100%; overflow: hidden; }
   .status-pill .txt { overflow: hidden; text-overflow: ellipsis; }
   .pop { top: auto; bottom: calc(100% + 6px); left: 0; right: auto; }
+  .pop.shops { top: calc(100% + 6px); bottom: auto; }
+  .shop-btn { max-width: none; width: 100%; justify-content: space-between; }
   .stats, .wa-banner, .panel { background: var(--surface); border-left: 1px solid var(--border); }
   .stats { grid-area: stats; padding-right: max(0px, calc(100% - 945px)); }
   .stat { padding: 24px 32px 20px; }
@@ -387,3 +389,29 @@ code { font-size: 13px; background: var(--raised); padding: 1px 6px; border-radi
 .goods { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
 .goods button { font-size: 13px; height: 30px; padding: 0 12px; border-radius: var(--radius-control); border: 0; background: var(--brand); color: var(--on-dark); }
 .goods button.ghost { background: var(--surface); color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--border); }
+
+/* the number's shops */
+.shop-btn { display: inline-flex; align-items: center; gap: 8px; height: var(--control-height); max-width: 280px; border: 1px solid var(--control); background: var(--surface); border-radius: var(--radius-control); padding: 0 10px 0 12px; font: 500 14px var(--font); color: var(--text); }
+.shop-btn:hover { border-color: var(--muted); }
+.shop-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shop-btn svg { width: 12px; height: 12px; flex: none; fill: none; stroke: var(--text); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.pop.shops { left: 0; right: auto; width: min(320px, calc(100vw - 24px)); min-width: 0; }
+.shop-item { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; width: 100%; border: 0; background: none; text-align: left; padding: 10px; border-radius: var(--radius-control); font: inherit; color: var(--text); }
+.shop-item:hover:not(:disabled) { background: var(--raised); }
+.shop-item[aria-current="true"] { background: var(--brand-soft); }
+.shop-item b { font-weight: 500; font-size: 15px; overflow-wrap: anywhere; }
+.shop-item .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.shop-item:disabled { color: var(--muted); }
+.shop-add { width: 100%; border: 0; border-top: 1px solid var(--rule); background: none; text-align: left; padding: 11px 10px 9px; margin-top: 4px; font: 500 14px var(--font); color: var(--brand); }
+.shop-add:hover { background: var(--raised); }
+.shop-full { padding: 10px; font-size: 13px; color: var(--muted); border-top: 1px solid var(--rule); margin-top: 4px; }
+.pick-back { background: var(--ground); }
+.pop.pick { width: min(400px, 100%); }
+.pick-list { display: grid; gap: 8px; }
+.pick-list .shop-item, .pop.devices .pick-list .shop-item { border: 1px solid var(--border); padding: 12px; color: var(--text); font-size: inherit; border-radius: var(--radius-control); }
+.pop.add-shop input { width: 100%; height: 44px; border: 1px solid var(--control); border-radius: var(--radius-control); padding: 0 12px; font: 16px var(--font); color: var(--text); background: var(--surface); margin: 0 0 12px; }
+.pop.add-shop .add-err { margin: -4px 0 12px; font-size: 14px; color: var(--udhaar-ink); }
+.pop.ask .ask-btns button.go { background: var(--brand); border-color: var(--brand); color: #fff; font-weight: 600; }
+.pop.ask .ask-btns button.go:disabled { opacity: .6; }
+@media (max-width: 640px) { .pop.shops { position: fixed; top: 62px; left: 12px; right: 12px; width: auto; } }
+@media (max-width: 400px) { .shop-btn { max-width: 150px; } }

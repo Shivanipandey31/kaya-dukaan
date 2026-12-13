@@ -11,6 +11,7 @@ import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Part
 import retrofit2.http.Path
+import retrofit2.http.Query
 
 interface KayaApi {
     @POST("api/auth/otp/start")
@@ -19,20 +20,30 @@ interface KayaApi {
     @POST("api/auth/otp/verify")
     suspend fun otpVerify(@Body body: OtpVerifyRequest): SignedIn
 
+    // The account calls name the shop open on the phone; without one the server uses the shop the
+    // phone signed in to.
     @POST("api/auth/whatsapp/link-code")
-    suspend fun linkCode(): LinkCode
+    suspend fun linkCode(@Query("shop") shop: Long? = null): LinkCode
 
     @DELETE("api/auth/whatsapp/link")
-    suspend fun unlinkWhatsApp(): Response<Unit>
+    suspend fun unlinkWhatsApp(@Query("shop") shop: Long? = null): Response<Unit>
 
     @GET("api/me")
-    suspend fun me(): Me
+    suspend fun me(@Query("shop") shop: Long? = null): Me
 
     @GET("api/auth/sessions")
-    suspend fun sessions(): List<DeviceSession>
+    suspend fun sessions(@Query("shop") shop: Long? = null): List<DeviceSession>
 
     @DELETE("api/auth/sessions/{id}")
-    suspend fun removeSession(@Path("id") id: String): Response<Unit>
+    suspend fun removeSession(@Path("id") id: String, @Query("shop") shop: Long? = null): Response<Unit>
+
+    /** Every shop the signed-in number is in. */
+    @GET("api/auth/shops")
+    suspend fun myShops(): MyShops
+
+    /** Makes a shop the signed-in number owns, named only; the rest comes from its other shop. */
+    @POST("api/auth/shops")
+    suspend fun addShop(@Body body: AddShopRequest): MyShop
 
     @POST("api/auth/logout")
     suspend fun logout(): Response<Unit>

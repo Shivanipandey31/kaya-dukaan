@@ -43,20 +43,20 @@ func TestSessionsLiveEndAndExpire(t *testing.T) {
 		t.Fatal("the session ended at its first expiry even though it was used")
 	}
 
-	list, err := st.Sessions(ctx, shop.ID, owner.ID, later)
+	list, err := st.ShopSessions(ctx, shop.ID, owner.Phone, later)
 	if err != nil || len(list) != 1 || list[0].ID != id {
 		t.Fatalf("sessions: %+v (err %v)", list, err)
 	}
-	if err := st.EndSession(ctx, other.ID, otherOwner.ID, id); !errors.Is(err, ErrNotFound) {
+	if err := st.EndSession(ctx, other.ID, id); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("another shop ended the session: %v", err)
 	}
-	if err := st.EndSession(ctx, shop.ID, owner.ID, id); err != nil {
+	if err := st.EndSession(ctx, shop.ID, id); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := st.SessionByToken(ctx, "h1", later, time.Minute, time.Hour); got != nil {
 		t.Fatalf("an ended session: %+v", got)
 	}
-	if err := st.EndSession(ctx, shop.ID, owner.ID, id); !errors.Is(err, ErrNotFound) {
+	if err := st.EndSession(ctx, shop.ID, id); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("ending twice: %v", err)
 	}
 }

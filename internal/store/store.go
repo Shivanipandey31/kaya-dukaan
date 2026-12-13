@@ -303,6 +303,49 @@ WHERE m.phone = $1 AND m.role = 'owner' AND m.removed_at IS NULL ORDER BY COALES
 	return sh, err
 }
 
+// NamedShop is a shop the dashboard adds for a number that is signed in: set up already, with its
+// name, and the language and owner's name of a shop the number owns. WAPhone is the owner's linked
+// WhatsApp to keep, so the shop needs no linking of its own.
+type NamedShop struct {
+	Name, Lang, OwnerName, WAPhone string
+}
+
+// ErrTooManyShops is a number that owns as many shops as it may.
+var ErrTooManyShops = errors.New("this number owns as many shops as it may")
+
+// AddNamedShop makes a set-up shop with phone as its owner, unless phone owns max shops already.
+// Unlike a shop added on WhatsApp it never becomes the number's active WhatsApp shop: that moves only
+// when the owner switches there. It holds the same lock on the number as addShop, so two at once
+// cannot both pass the count.
+func (s *Store) AddNamedShop(ctx context.Context, phone string, sh NamedShop, max int) (*Shop, error) {
+	var out *Shop
+	err := s.inSystem(ctx, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('kaya-shop-phone:' || $1, 0))`, phone); err != nil {
+			return err
+		}
+		var owned int
+		if err := tx.QueryRow(ctx, `SELECT count(*) FROM shop_members m JOIN shops s ON s.id = m.shop_id AND NOT s.is_demo
+WHERE m.role = 'owner' AND m.removed_at IS NULL AND (m.phone = $1 OR m.wa_phone = $1)`, phone).Scan(&owned); err != nil {
+			return err
+		}
+		if owned >= max {
+			return ErrTooManyShops
+		}
+		var err error
+		if out, err = s.scanShop(tx.QueryRow(ctx, `INSERT INTO shops (phone, name, lang, owner_name, onboarded)
+VALUES ($1, $2, COALESCE(NULLIF($3, ''), 'hi'), $4, TRUE) RETURNING `+shopCols, phone, sh.Name, sh.Lang, sh.OwnerName)); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO shop_members (shop_id, phone, role, wa_phone, active_at, wa_active_at)
+VALUES ($1, $2, 'owner', NULLIF($3, ''), '-infinity', CASE WHEN $3 <> '' THEN '-infinity'::timestamptz END)`, out.ID, phone, sh.WAPhone)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // StartTrial starts a shop's trial when it finishes onboarding, so a number that messaged once
 // and never set up is not suspended before it starts. A shop added by an owner whose other shop
 // is past its paid-until date, or paused by the admin, gets no trial: it starts due.

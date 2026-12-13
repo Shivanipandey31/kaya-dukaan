@@ -164,16 +164,12 @@ func TestAPhoneHearsEachShopItsNumberRuns(t *testing.T) {
 	ctx := context.Background()
 	shop, owner := newShop(t, st, "919812345601")
 	other, otherOwner := newShop(t, st, "919812345602")
-	// One number owning several shops.
+	// One number owning several shops, signed in once.
 	if _, err := st.system().exec(ctx, `UPDATE shop_members SET phone = $2 WHERE id = $1`, otherOwner.ID, owner.Phone); err != nil {
 		t.Fatal(err)
 	}
 	first := session(t, st, shop.ID, owner.ID, "h1")
-	second := session(t, st, other.ID, otherOwner.ID, "h2")
 	if err := st.SavePushToken(ctx, shop.ID, first, "one-phone", "android"); err != nil {
-		t.Fatal(err)
-	}
-	if err := st.SavePushToken(ctx, other.ID, second, "one-phone", "android"); err != nil {
 		t.Fatal(err)
 	}
 	for _, id := range []int64{shop.ID, other.ID} {
@@ -181,14 +177,13 @@ func TestAPhoneHearsEachShopItsNumberRuns(t *testing.T) {
 			t.Fatalf("shop %d reaches %v, want the phone of the number that runs it", id, got)
 		}
 	}
-	if err := st.EndSession(ctx, shop.ID, owner.ID, first); err != nil {
+	if err := st.EndSession(ctx, shop.ID, first); err != nil {
 		t.Fatal(err)
 	}
-	if got := pushTokens(t, st, shop.ID, true); len(got) != 0 {
-		t.Fatalf("signed out of the shop and it still reaches the phone: %v", got)
-	}
-	if got := pushTokens(t, st, other.ID, true); !slices.Equal(got, []string{"one-phone"}) {
-		t.Fatalf("signing out of one shop stopped the other: %v", got)
+	for _, id := range []int64{shop.ID, other.ID} {
+		if got := pushTokens(t, st, id, true); len(got) != 0 {
+			t.Fatalf("logged out and shop %d still reaches the phone: %v", id, got)
+		}
 	}
 }
 
@@ -199,13 +194,17 @@ func TestPushTokensGoWhenTheSessionEnds(t *testing.T) {
 		end  func(t *testing.T, st *Store, shop *Shop, helper *Member, sid int64) error
 	}{
 		{"logout", func(_ *testing.T, st *Store, shop *Shop, helper *Member, sid int64) error {
-			return st.EndSession(ctx, shop.ID, helper.ID, sid)
+			return st.EndSession(ctx, shop.ID, sid)
 		}},
 		{"signed out by the owner", func(_ *testing.T, st *Store, shop *Shop, _ *Member, sid int64) error {
-			return st.EndShopSession(ctx, shop.ID, sid)
+			return st.EndShopSession(ctx, shop.ID, "", sid)
 		}},
 		{"helper removed", func(_ *testing.T, st *Store, shop *Shop, helper *Member, _ int64) error {
-			return st.RemoveMember(ctx, shop.ID, helper.ID)
+			if err := st.RemoveMember(ctx, shop.ID, helper.ID); err != nil {
+				return err
+			}
+			_, err := st.DropDeadPushTokens(ctx, time.Now())
+			return err
 		}},
 		{"helper made this shop's owner", func(_ *testing.T, st *Store, shop *Shop, helper *Member, _ int64) error {
 			return st.AttachPhone(ctx, shop.ID, helper.Phone)
@@ -282,5 +281,57 @@ func TestARemovedMembersTokenIsNeverUsedEvenIfLeftBehind(t *testing.T) {
 	}
 	if got := pushTokens(t, st, shop.ID, false); len(got) != 0 {
 		t.Fatalf("a removed helper's phone is still told: %v", got)
+	}
+}
+
+func TestAnOwnersOneSignInHearsEachShopTheyOwnAndNoneTheyHelp(t *testing.T) {
+	st := New(dbtest.New(t))
+	ctx := context.Background()
+	const phone = "919812345611"
+	a, _ := newShop(t, st, phone)
+	b, err := st.AddShop(ctx, phone, "hi", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, cOwner := newShop(t, st, "919812345612")
+	helper := joinHelper(t, st, c.ID, cOwner.ID, phone)
+
+	// Signed in while WhatsApp was in c, the shop the number only helps.
+	sid, err := st.CreateSession(ctx, c.ID, helper.ID, "h1", phone, "app", "", time.Now().Add(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SavePushToken(ctx, c.ID, sid, "one-phone", "android"); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []int64{a.ID, b.ID} {
+		list, err := st.PushTokens(ctx, id, true)
+		if err != nil || len(list) != 1 || list[0].Token != "one-phone" || list[0].ShopID != c.ID || list[0].Shops != 3 {
+			t.Fatalf("shop %d, owned by the number: %+v %v", id, list, err)
+		}
+	}
+	if got := pushTokens(t, st, c.ID, true); len(got) != 0 {
+		t.Fatalf("the shop the number only helps tells it what only owners hear: %v", got)
+	}
+
+	// Taken out of c, it still hears the shops it owns, and the sweep keeps its token.
+	if err := st.RemoveMember(ctx, c.ID, helper.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.DropDeadPushTokens(ctx, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if got := pushTokens(t, st, a.ID, true); !slices.Equal(got, []string{"one-phone"}) {
+		t.Fatalf("removed from the shop it signed in to, its own shop stopped reaching it: %v", got)
+	}
+
+	// Logging out drops it for all of them.
+	if err := st.EndSession(ctx, c.ID, sid); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []int64{a.ID, b.ID} {
+		if got := pushTokens(t, st, id, true); len(got) != 0 {
+			t.Fatalf("logged out, shop %d still reaches the phone: %v", id, got)
+		}
 	}
 }

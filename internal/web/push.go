@@ -26,8 +26,8 @@ func pushTokenOK(t string) bool {
 	return true
 }
 
-// savePushToken keeps the phone's Firebase token for this session, for the shop the session is
-// in. A shop_id in the body must be that shop.
+// savePushToken keeps the phone's Firebase token for this session; it hears every shop its number
+// is in. A shop_id in the body must be one of those shops.
 func (s *Server) savePushToken(w http.ResponseWriter, r *http.Request) {
 	x := sessionFrom(r.Context())
 	var body struct {
@@ -46,11 +46,19 @@ func (s *Server) savePushToken(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "bad_platform", "platform must be android")
 		return
 	}
+	// The app sends the shop it has open, which may be any of the number's shops.
 	if body.ShopID != 0 && body.ShopID != x.ShopID {
-		fail(w, http.StatusForbidden, "not_your_shop", "this is not your shop")
-		return
+		in, err := s.sessionIn(r.Context(), x, body.ShopID)
+		if err != nil {
+			fail(w, http.StatusInternalServerError, "db", err.Error())
+			return
+		}
+		if in == nil {
+			fail(w, http.StatusForbidden, "not_your_shop", "this is not your shop")
+			return
+		}
 	}
-	err := s.Store.SavePushToken(r.Context(), x.ShopID, x.ID, body.Token, body.Platform)
+	err := s.Store.SavePushToken(r.Context(), x.HomeShop, x.ID, body.Token, body.Platform)
 	if errors.Is(err, store.ErrNotFound) {
 		fail(w, http.StatusUnauthorized, "login", "sign in first")
 		return
@@ -64,7 +72,7 @@ func (s *Server) savePushToken(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) dropPushToken(w http.ResponseWriter, r *http.Request) {
 	x := sessionFrom(r.Context())
-	if err := s.Store.DropSessionPushToken(r.Context(), x.ShopID, x.ID); err != nil {
+	if err := s.Store.DropSessionPushToken(r.Context(), x.HomeShop, x.ID); err != nil {
 		fail(w, http.StatusInternalServerError, "db", err.Error())
 		return
 	}

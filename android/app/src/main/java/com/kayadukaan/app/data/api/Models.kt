@@ -138,6 +138,36 @@ data class ShopState(
     val orders: List<Order> = emptyList(),
 )
 
+/** Only the part of a shop's billing the app shows: a suspended shop is switched off. */
+@Serializable
+data class Billing(val status: String = "")
+
+/** One shop of the signed-in number, with the number's role there. */
+@Serializable
+data class MyShop(
+    val id: Long,
+    val name: String = "",
+    val lang: String = "",
+    val role: String = "",
+    /** The shop this number's WhatsApp messages go to now. */
+    @SerialName("whatsapp_active") val whatsappActive: Boolean = false,
+    val billing: Billing = Billing(),
+) {
+    val owner: Boolean get() = role == "owner"
+    val switchedOff: Boolean get() = billing.status == "suspended"
+}
+
+/** Every shop of the signed-in number, and how many more it may own. */
+@Serializable
+data class MyShops(
+    val shops: List<MyShop> = emptyList(),
+    val owned: Int = 0,
+    @SerialName("max_owned") val maxOwned: Int = 5,
+)
+
+@Serializable
+data class AddShopRequest(val name: String)
+
 @Serializable
 data class Shop(
     val id: Long,

@@ -44,6 +44,11 @@ data class ApiError(
         const val MEMBER_PHONE = "member_phone"
         const val OWNER_ONLY = "owner_only"
         const val PHONE_SAVED = "phone_saved"
+        const val NAME_EMPTY = "name_empty"
+        const val NAME_LONG = "name_long"
+        const val NAME_BAD = "name_bad"
+        const val NAME_TAKEN = "name_taken"
+        const val TOO_MANY_SHOPS = "too_many_shops"
 
         fun from(status: Int, body: String?): ApiError {
             val parsed = body?.takeIf { it.isNotBlank() }?.let {
