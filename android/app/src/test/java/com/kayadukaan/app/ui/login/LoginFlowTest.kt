@@ -1,11 +1,10 @@
 package com.kayadukaan.app.ui.login
 
 import com.kayadukaan.app.data.api.ApiError
+import com.kayadukaan.app.data.api.OtpStartResponse
 import com.kayadukaan.app.data.api.Outcome
-import com.kayadukaan.app.data.api.StatusResponse
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -19,20 +18,19 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class LoginFlowTest {
     private val auth = FakeAuth()
+    private var lang = "hi"
 
-    private fun TestScope.flow() = LoginFlow(
-        scope = backgroundScope,
-        auth = auth,
-        lang = { "hi" },
-        now = { testScheduler.currentTime },
-    )
+    private fun TestScope.flow() = LoginFlow(scope = backgroundScope, auth = auth, lang = { lang })
 
-    private fun TestScope.waiting(f: LoginFlow): LoginState.Waiting {
-        f.onPhoneChange("+91 98123 45678")
+    private fun TestScope.codeStep(f: LoginFlow): LoginState.EnterCode {
+        f.onPhoneChange("+91 98000 00047")
         f.submit()
         runCurrent()
-        return f.state.value as LoginState.Waiting
+        return f.state.value as LoginState.EnterCode
     }
+
+    private fun fail(status: Int, code: String, retryAfter: Long? = null, triesLeft: Int? = null) =
+        Outcome.Fail(ApiError(status, code, retryAfter = retryAfter, triesLeft = triesLeft))
 
     @Test
     fun badPhoneStaysOnThePhoneStepWithoutCallingTheServer() = runTest {
@@ -54,221 +52,243 @@ class LoginFlowTest {
     }
 
     @Test
-    fun startSendsTheNormalizedPhoneAndLanguageAndOpensWhatsApp() = runTest {
+    fun startSendsTheNormalizedPhoneAndLanguageAndShowsTheCodeStep() = runTest {
+        lang = "ta"
+        val s = codeStep(flow())
+        assertEquals(listOf("9800000047" to "ta"), auth.starts)
+        assertEquals("9800000047", s.phone)
+        assertEquals("", s.code)
+        assertEquals(60L, s.resendIn)
+    }
+
+    @Test
+    fun aSecondTapWhileSendingAsksOnce() = runTest {
         val f = flow()
-        val w = waiting(f)
-        assertEquals(listOf("9812345678" to "hi"), auth.starts)
-        assertEquals("9812345678", w.phone)
-        assertEquals(600L, w.secondsLeft)
-        assertEquals(LoginEffect.OpenWhatsApp(w.start.waLink), f.effects.first())
+        f.onPhoneChange("9800000047")
+        f.submit()
+        f.submit()
+        runCurrent()
+        assertEquals(1, auth.starts.size)
     }
 
     @Test
-    fun countdownUsesExpiresAtWhenItIsSensible() = runTest {
-        auth.startResults.addLast(
-            Outcome.Ok(FakeAuth.started(1).copy(expiresAt = java.time.Instant.ofEpochMilli(5 * 60_000).toString())),
-        )
-        val w = waiting(flow())
-        assertEquals(300L, w.secondsLeft)
-    }
-
-    @Test
-    fun pollsEveryTwoSecondsAndCountsDown() = runTest {
-        val f = flow()
-        waiting(f)
-        advanceTimeBy(2_001)
-        assertEquals(1, auth.polls.size)
-        advanceTimeBy(2_000)
-        assertEquals(2, auth.polls.size)
-        assertEquals(596L, (f.state.value as LoginState.Waiting).secondsLeft)
-    }
-
-    @Test
-    fun waitingThenVerified() = runTest {
-        val f = flow()
-        waiting(f)
-        advanceTimeBy(2_001)
-        assertTrue(f.state.value is LoginState.Waiting)
-        val verified = StatusResponse(StatusResponse.VERIFIED, shopId = 7, memberId = 3, role = "owner", new = true)
-        auth.status = Outcome.Ok(verified)
-        advanceTimeBy(2_000)
-        assertEquals(LoginState.Verified("9812345678", verified), f.state.value)
-        val polls = auth.polls.size
-        advanceTimeBy(10_000)
-        assertEquals("stops polling once verified", polls, auth.polls.size)
-    }
-
-    @Test
-    fun serverSaysExpired() = runTest {
-        val f = flow()
-        waiting(f)
-        auth.status = Outcome.Ok(StatusResponse(StatusResponse.EXPIRED))
-        advanceTimeBy(2_001)
-        assertEquals(LoginState.Expired("9812345678"), f.state.value)
-    }
-
-    @Test
-    fun badTokenCountsAsExpired() = runTest {
-        val f = flow()
-        waiting(f)
-        auth.status = Outcome.Fail(ApiError(400, ApiError.BAD_TOKEN))
-        advanceTimeBy(2_001)
-        assertTrue(f.state.value is LoginState.Expired)
-    }
-
-    @Test
-    fun countdownRunningOutExpiresWithoutTheServer() = runTest {
-        val f = flow()
-        waiting(f)
-        auth.status = Outcome.Fail(ApiError(0, ApiError.NETWORK))
-        advanceTimeBy(600_001)
-        assertTrue(f.state.value is LoginState.Expired)
-    }
-
-    @Test
-    fun networkErrorWhileWaitingKeepsPollingAndRecovers() = runTest {
-        val f = flow()
-        waiting(f)
-        auth.status = Outcome.Fail(ApiError(0, ApiError.NETWORK))
-        advanceTimeBy(2_001)
-        assertTrue((f.state.value as LoginState.Waiting).offline)
-        auth.status = Outcome.Ok(StatusResponse(StatusResponse.WAITING))
-        advanceTimeBy(2_000)
-        assertFalse((f.state.value as LoginState.Waiting).offline)
-    }
-
-    @Test
-    fun startErrorsMapToTheirMessages() = runTest {
-        val cases = mapOf(
-            ApiError(400, ApiError.BAD_PHONE) to LoginError.BadPhone,
-            ApiError(429, ApiError.TOO_MANY) to LoginError.TooMany,
-            ApiError(503, ApiError.WHATSAPP_OFF) to LoginError.WhatsAppOff,
-            ApiError(0, ApiError.NETWORK) to LoginError.Network,
-            ApiError(500, "signup") to LoginError.Server,
-            ApiError(429, "http_429") to LoginError.TooMany,
-        )
-        for ((error, expected) in cases) {
-            auth.startResults.addLast(Outcome.Fail(error))
+    fun startErrorsStayOnThePhoneStepWithTheirOwnMessage() = runTest {
+        for ((err, want) in listOf(
+            fail(400, ApiError.BAD_PHONE) to LoginError.BadPhone,
+            fail(429, ApiError.WAIT, retryAfter = 40) to LoginError.Wait,
+            fail(429, ApiError.TOO_MANY) to LoginError.TooMany,
+            fail(503, ApiError.BUSY) to LoginError.Busy,
+            fail(503, ApiError.WHATSAPP_OFF) to LoginError.WhatsAppOff,
+            fail(503, ApiError.SEND_FAILED) to LoginError.SendFailed,
+            fail(0, ApiError.NETWORK) to LoginError.Network,
+            fail(500, "http_500") to LoginError.Server,
+        )) {
+            auth.startResults.addLast(err)
             val f = flow()
-            f.onPhoneChange("9812345678")
+            f.onPhoneChange("9800000047")
             f.submit()
             runCurrent()
             val s = f.state.value as LoginState.EnterPhone
-            assertEquals(expected, s.error)
+            assertEquals(want, s.error)
             assertFalse(s.sending)
         }
     }
 
     @Test
-    fun resendFromExpiredStartsANewWait() = runTest {
+    fun theResendCountdownTicksDownAndThenAllowsANewCode() = runTest {
         val f = flow()
-        waiting(f)
-        auth.status = Outcome.Ok(StatusResponse(StatusResponse.EXPIRED))
-        advanceTimeBy(2_001)
-        auth.status = Outcome.Ok(StatusResponse(StatusResponse.WAITING))
+        codeStep(f)
         f.resend()
         runCurrent()
-        val w = f.state.value as LoginState.Waiting
-        assertEquals("token-2", w.start.token)
-        assertEquals(600L, w.secondsLeft)
+        assertEquals("no resend during the countdown", 1, auth.starts.size)
+        advanceTimeBy(30_000)
+        runCurrent()
+        assertEquals(30L, (f.state.value as LoginState.EnterCode).resendIn)
+        advanceTimeBy(30_000)
+        runCurrent()
+        assertEquals(0L, (f.state.value as LoginState.EnterCode).resendIn)
+        f.resend()
+        runCurrent()
+        assertEquals(2, auth.starts.size)
+        assertEquals(60L, (f.state.value as LoginState.EnterCode).resendIn)
     }
 
     @Test
-    fun resendErrorStaysOnTheWaitingScreen() = runTest {
+    fun aResendThatMustWaitCountsDownTheServersWait() = runTest {
+        auth.startResults.addLast(Outcome.Ok(OtpStartResponse(sent = true, resendAfter = 0)))
+        auth.startResults.addLast(fail(429, ApiError.WAIT, retryAfter = 25))
         val f = flow()
-        waiting(f)
-        auth.startResults.addLast(Outcome.Fail(ApiError(429, ApiError.TOO_MANY)))
+        codeStep(f)
         f.resend()
         runCurrent()
-        val w = f.state.value as LoginState.Waiting
-        assertEquals(LoginError.TooMany, w.error)
-        assertFalse(w.sending)
+        val s = f.state.value as LoginState.EnterCode
+        assertEquals(LoginError.Wait, s.error)
+        assertEquals(25L, s.resendIn)
+        assertFalse(s.sending)
+        advanceTimeBy(25_000)
+        runCurrent()
+        assertEquals(0L, (f.state.value as LoginState.EnterCode).resendIn)
     }
 
     @Test
-    fun resendStopsPollingTheOldToken() = runTest {
+    fun aDailyCapOnResendDoesNotCountDownForHours() = runTest {
+        auth.startResults.addLast(Outcome.Ok(OtpStartResponse(sent = true, resendAfter = 0)))
+        auth.startResults.addLast(fail(429, ApiError.TOO_MANY, retryAfter = 40_000))
         val f = flow()
-        waiting(f)
+        codeStep(f)
         f.resend()
         runCurrent()
-        auth.polls.clear()
-        advanceTimeBy(4_001)
-        assertTrue(auth.polls.isNotEmpty())
-        assertTrue(auth.polls.all { it == "token-2" })
+        val s = f.state.value as LoginState.EnterCode
+        assertEquals(LoginError.TooMany, s.error)
+        assertEquals(0L, s.resendIn)
     }
 
     @Test
-    fun changeNumberGoesBackAndStopsPolling() = runTest {
+    fun sixDigitsVerifyOnTheirOwnAndAPastedLineIsCleaned() = runTest {
         val f = flow()
-        waiting(f)
+        codeStep(f)
+        f.onCodeChange("48291")
+        runCurrent()
+        assertTrue(auth.verifies.isEmpty())
+        f.onCodeChange("Your Kaya Dukaan OTP: *४८२ ९१३*")
+        runCurrent()
+        assertEquals(listOf("9800000047" to "482913"), auth.verifies)
+        assertTrue(f.state.value is LoginState.Verified)
+    }
+
+    @Test
+    fun verifyWithAShortCodeSaysSoWithoutTheServer() = runTest {
+        val f = flow()
+        codeStep(f)
+        f.onCodeChange("123")
+        f.verify()
+        runCurrent()
+        assertEquals(LoginError.BadCode, (f.state.value as LoginState.EnterCode).error)
+        assertTrue(auth.verifies.isEmpty())
+    }
+
+    @Test
+    fun aWrongCodeShowsTheTriesLeftAndClearsTheBoxes() = runTest {
+        auth.verifyResults.addLast(fail(400, ApiError.WRONG_CODE, triesLeft = 3))
+        val f = flow()
+        codeStep(f)
+        f.onCodeChange("000000")
+        runCurrent()
+        val s = f.state.value as LoginState.EnterCode
+        assertEquals(LoginError.WrongCode, s.error)
+        assertEquals(3, s.triesLeft)
+        assertEquals("", s.code)
+        assertFalse(s.verifying)
+        f.onCodeChange("4")
+        assertNull("typing again clears the error", (f.state.value as LoginState.EnterCode).error)
+    }
+
+    @Test
+    fun verifyErrorsMapToTheirMessages() = runTest {
+        for ((err, want) in listOf(
+            fail(429, ApiError.TOO_MANY_TRIES) to LoginError.TooManyTries,
+            fail(410, ApiError.CODE_EXPIRED) to LoginError.CodeExpired,
+            fail(400, ApiError.BAD_CODE) to LoginError.BadCode,
+            fail(429, ApiError.TOO_MANY) to LoginError.TooMany,
+            fail(400, ApiError.BAD_PHONE) to LoginError.BadPhone,
+        )) {
+            auth.verifyResults.addLast(err)
+            val f = flow()
+            codeStep(f)
+            f.onCodeChange("482913")
+            runCurrent()
+            assertEquals(want, (f.state.value as LoginState.EnterCode).error)
+        }
+    }
+
+    @Test
+    fun aNetworkErrorKeepsTheCodeToTryAgain() = runTest {
+        auth.verifyResults.addLast(fail(0, ApiError.NETWORK))
+        val f = flow()
+        codeStep(f)
+        f.onCodeChange("482913")
+        runCurrent()
+        val s = f.state.value as LoginState.EnterCode
+        assertEquals(LoginError.Network, s.error)
+        assertEquals("482913", s.code)
+        f.verify()
+        runCurrent()
+        assertTrue(f.state.value is LoginState.Verified)
+    }
+
+    @Test
+    fun oneVerifyAtATime() = runTest {
+        auth.gate = CompletableDeferred()
+        val f = flow()
+        codeStep(f)
+        f.onCodeChange("482913")
+        runCurrent()
+        assertTrue((f.state.value as LoginState.EnterCode).verifying)
+        f.verify()
+        f.onCodeChange("111111")
+        runCurrent()
+        assertEquals(1, auth.verifies.size)
+        auth.gate!!.complete(Unit)
+        runCurrent()
+        assertTrue(f.state.value is LoginState.Verified)
+    }
+
+    @Test
+    fun changeNumberGoesBackWithTheNumberAndAnAnswerAfterwardsIsIgnored() = runTest {
+        auth.gate = CompletableDeferred()
+        val f = flow()
+        codeStep(f)
+        f.onCodeChange("482913")
+        runCurrent()
         f.changeNumber()
-        assertEquals(LoginState.EnterPhone(phone = "9812345678"), f.state.value)
-        val polls = auth.polls.size
-        advanceTimeBy(10_000)
-        assertEquals(polls, auth.polls.size)
+        assertEquals("9800000047", (f.state.value as LoginState.EnterPhone).phone)
+        auth.gate!!.complete(Unit)
+        runCurrent()
+        assertTrue(f.state.value is LoginState.EnterPhone)
     }
 
     @Test
-    fun checkNowPollsAtOnce() = runTest {
+    fun verifiedCarriesTheSignInForTheSession() = runTest {
+        auth.verifyResults.addLast(Outcome.Ok(FakeAuth.signedIn(new = true, link = true)))
         val f = flow()
-        waiting(f)
-        f.checkNow()
+        codeStep(f)
+        f.onCodeChange("482913")
         runCurrent()
-        assertEquals(1, auth.polls.size)
+        val v = f.state.value as LoginState.Verified
+        assertEquals("sess", v.signedIn.session)
+        assertTrue(needsLink(v))
+    }
+
+    @Test
+    fun onlyAnOwnerWhoseShopHasNoWhatsAppGetsTheLinkStep() {
+        assertTrue(needsLink(LoginState.Verified("9800000047", FakeAuth.signedIn(link = true))))
+        assertFalse("WhatsApp already linked or chatting", needsLink(LoginState.Verified("9800000047", FakeAuth.signedIn(link = false))))
+        assertFalse("a new shop the server did not ask about", needsLink(LoginState.Verified("9800000047", FakeAuth.signedIn(new = true))))
+        assertFalse("a helper", needsLink(LoginState.Verified("9800000047", FakeAuth.signedIn(role = "helper", link = true))))
     }
 
     @Test
     fun restartReturnsToThePhoneWithAnError() = runTest {
         val f = flow()
-        waiting(f)
-        f.restart(LoginError.Server)
-        assertEquals(LoginState.EnterPhone("9812345678", LoginError.Server), f.state.value)
-    }
-
-    @Test
-    fun checkNowWaitsForTheStatusCallInFlight() = runTest {
-        val f = flow()
-        waiting(f)
-        val gate = CompletableDeferred<Unit>()
-        auth.gate = gate
-        advanceTimeBy(2_001)
-        assertEquals(1, auth.polls.size)
-        f.checkNow()
-        runCurrent()
-        assertEquals("no second call while one is open", 1, auth.polls.size)
-        val first = StatusResponse(StatusResponse.VERIFIED, shopId = 7, memberId = 3, role = "owner", session = "s1", signedIn = true)
-        auth.status = Outcome.Ok(first)
-        gate.complete(Unit)
-        runCurrent()
-        assertEquals(LoginState.Verified("9812345678", first), f.state.value)
-        assertEquals("the waiting check sees it is over", 1, auth.polls.size)
-    }
-
-    @Test
-    fun restartAfterVerifiedKeepsThePhone() = runTest {
-        val f = flow()
-        waiting(f)
-        auth.status = Outcome.Ok(StatusResponse(StatusResponse.VERIFIED, shopId = 7, memberId = 3, role = "owner"))
-        advanceTimeBy(2_001)
-        assertTrue(f.state.value is LoginState.Verified)
+        codeStep(f)
         f.restart(LoginError.NoSession)
-        assertEquals(LoginState.EnterPhone("9812345678", LoginError.NoSession), f.state.value)
+        val s = f.state.value as LoginState.EnterPhone
+        assertEquals(LoginError.NoSession, s.error)
+        assertEquals("9800000047", s.phone)
     }
 
     @Test
-    fun noSessionMapsToItsOwnMessage() {
+    fun codeDigitsKeepsSixDigitsFromAnyScript() {
+        assertEquals("482913", codeDigits("482-913"))
+        assertEquals("482913", codeDigits("४८२९१३"))
+        assertEquals("123456", codeDigits("12345678"))
+        assertEquals("", codeDigits("KAYA"))
+    }
+
+    @Test
+    fun anUnknown429IsTooManyAndOtherCodesAreServer() {
+        assertEquals(LoginError.TooMany, ApiError(429, "http_429").toLoginError())
+        assertEquals(LoginError.Server, ApiError(502, "http_502").toLoginError())
         assertEquals(LoginError.NoSession, ApiError(0, ApiError.NO_SESSION).toLoginError())
-    }
-
-    @Test
-    fun startSendsKannadaOrTamil() = runTest {
-        for (code in listOf("kn", "ta")) {
-            auth.starts.clear()
-            val f = LoginFlow(scope = backgroundScope, auth = auth, lang = { code }, now = { testScheduler.currentTime })
-            f.onPhoneChange("9812345678")
-            f.submit()
-            runCurrent()
-            assertEquals(listOf("9812345678" to code), auth.starts)
-        }
     }
 }
