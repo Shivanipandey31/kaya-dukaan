@@ -377,6 +377,7 @@ func TestAContactsSixDigitReplyReachesTheShop(t *testing.T) {
 	shop := h.openShop(ownerA, "Shree Ganesh Kirana")
 	h.saved(shop, "customer", "Ramesh Yadav", ramesh, 880)
 	for _, text := range []string{"100000", "250 000", "100001", "100002", "100003", "100004"} {
+		h.reopen(shop)
 		if got := h.send(ramesh, text); strings.Contains(got, "कोड") {
 			t.Fatalf("%q from a customer was taken for a helper code: %q", text, got)
 		}
