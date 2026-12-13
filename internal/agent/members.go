@@ -421,7 +421,7 @@ func (a *Agent) helperJoined(ctx context.Context, shop *store.Shop, m *store.Mem
 		a.Log.Warn("helper joined", "shop", shop.ID, "err", err)
 	}
 	if owner != nil && !strings.HasPrefix(owner.Phone, "web-") && a.Sender != nil && a.Sender.Connected() {
-		if err := a.Sender.SendText(ctx, owner.Phone, r.Text); err != nil {
+		if err := a.Sender.SendText(ctx, owner.ChatPhone(), r.Text); err != nil {
 			a.Log.Warn("helper joined", "shop", shop.ID, "err", err)
 		}
 	}

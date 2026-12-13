@@ -114,6 +114,12 @@ func (s *summaries) sendSummary(ctx context.Context, shop store.Shop, day string
 	if s.srv.WA == nil || shop.Phone == "" || strings.HasPrefix(shop.Phone, "web-") {
 		return
 	}
+	to := shop.Phone
+	if owner, err := s.st.Owner(ctx, shop.ID); err != nil {
+		s.log.Warn("daily summary owner", "shop", shop.ID, "err", err)
+	} else if owner != nil {
+		to = owner.ChatPhone()
+	}
 	if !s.srv.WA.Connected() {
 		s.log.Warn("daily summary kept on the dashboard only: whatsapp is not connected", "shop", shop.ID)
 		return
@@ -122,9 +128,9 @@ func (s *summaries) sendSummary(ctx context.Context, shop store.Shop, day string
 	voices <- struct{}{}
 	out.Voice, out.Seconds = s.speak(ctx, reply.Speak)
 	<-voices
-	err = s.srv.WA.SendVoice(ctx, shop.Phone, out)
+	err = s.srv.WA.SendVoice(ctx, to, out)
 	if err != nil && len(out.Voice) > 0 {
-		err = s.srv.WA.SendVoice(ctx, shop.Phone, &wa.Outgoing{Text: out.Text})
+		err = s.srv.WA.SendVoice(ctx, to, &wa.Outgoing{Text: out.Text})
 	}
 	if err != nil {
 		s.log.Warn("daily summary send", "shop", shop.ID, "err", err)

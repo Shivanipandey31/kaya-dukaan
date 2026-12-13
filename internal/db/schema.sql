@@ -156,6 +156,9 @@ CREATE TABLE IF NOT EXISTS shop_members (
 CREATE UNIQUE INDEX IF NOT EXISTS shop_members_phone ON shop_members (phone) WHERE removed_at IS NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS shop_members_one_owner ON shop_members (shop_id) WHERE role = 'owner' AND removed_at IS NULL;
 CREATE INDEX IF NOT EXISTS shop_members_shop ON shop_members (shop_id);
+-- The owner's WhatsApp for chatting with Kaya, when it is not the number they sign in with.
+ALTER TABLE shop_members ADD COLUMN IF NOT EXISTS wa_phone TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS shop_members_wa_phone ON shop_members (wa_phone) WHERE removed_at IS NULL AND wa_phone IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS join_codes (
     shop_id     BIGINT PRIMARY KEY REFERENCES shops(id) ON DELETE CASCADE,

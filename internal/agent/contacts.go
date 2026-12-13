@@ -495,7 +495,7 @@ func (a *Agent) tellOwner(ctx context.Context, shop *store.Shop, ls ...line) {
 		text, _ := l.in(lang)
 		parts = append(parts, text)
 	}
-	if err := a.Sender.SendText(ctx, owner.Phone, strings.Join(parts, "\n")); err != nil {
+	if err := a.Sender.SendText(ctx, owner.ChatPhone(), strings.Join(parts, "\n")); err != nil {
 		a.Log.Warn("contact's message to the owner", "shop", shop.ID, "err", err)
 	}
 }
