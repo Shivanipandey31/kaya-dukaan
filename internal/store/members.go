@@ -121,6 +121,13 @@ func (s *Store) Owner(ctx context.Context, shopID int64) (*Member, error) {
 	return scanMember(s.shop(shopID).row(ctx, `SELECT `+memberCols+` FROM shop_members WHERE shop_id = $1 AND role = 'owner' AND removed_at IS NULL`, shopID))
 }
 
+// ChattedOnWhatsApp reports whether anyone in the shop has written to Kaya on WhatsApp yet.
+func (s *Store) ChattedOnWhatsApp(ctx context.Context, shopID int64) (bool, error) {
+	var yes bool
+	err := s.shop(shopID).row(ctx, `SELECT EXISTS (SELECT 1 FROM messages WHERE shop_id = $1 AND role = 'owner' AND source = 'whatsapp')`, shopID).Scan(&yes)
+	return yes, err
+}
+
 // RemoveMember takes a helper out of the shop. The row stays, so what they wrote still says who
 // wrote it, but the number is free: its next message starts a shop of its own. The owner cannot be removed.
 func (s *Store) RemoveMember(ctx context.Context, shopID, memberID int64) error {
