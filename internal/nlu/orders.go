@@ -1,6 +1,9 @@
 package nlu
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 var (
 	orderVerbs  = set("order ordar odar mangva mangwa manga mangao mangvao mangwao mangwana mangvana reorder bhej bhejo bhejdo bhijo bhij bhejiye send")
@@ -158,6 +161,58 @@ func orderedGoods(toks, canon []string, skip Match, devanagari bool) (name strin
 		}
 	}
 	return "", 0, ""
+}
+
+// GoodsNamed is the goods an order names: one of the shop's products by its name, or else the goods
+// as said ("Mosambik" in "guptaji ko do kilo mosambik ka order de do"). It is "" when the message
+// names no goods, only a quantity: "sirf 2 bori", "5 kar do".
+func GoodsNamed(text string, c Context) string {
+	toks := Tokens(text)
+	canon := make([]string, len(toks))
+	for i, t := range toks {
+		canon[i] = Canon(t)
+	}
+	if len(toks) == 0 || qtyOnly(toks, canon, Match{}) {
+		return ""
+	}
+	items, _ := FindItems(toks, c.Products, c.people(toks)...)
+	if items = notKeywords(items, canon); len(items) > 0 {
+		return items[0].Name
+	}
+	_, supplier := orderSupplier(toks, canon, c, nil)
+	name, _, _ := orderedGoods(toks, canon, supplier, HasDevanagari(text))
+	return name
+}
+
+// people are the distributors and customers the words name.
+func (c Context) people(toks []string) []Match {
+	return append(FindNames(withoutJi(toks), c.distributorCands()), FindNames(toks, c.Customers)...)
+}
+
+// spokenGoods keeps the model's product to what the message says. Goods the model put as one of the
+// shop's products that the message only names with another word before it ("moong dal" read as
+// Toor dal) become the goods as said, and an order with a quantity but no goods gets the goods it
+// names.
+func spokenGoods(in *Intent, text string, c Context) {
+	switch in.Type {
+	case Reorder, Stock, StockIn, StockOut, Receive, SetPack:
+	default:
+		return
+	}
+	if in.Product == "" {
+		if in.Type == Reorder && in.Qty > 0 {
+			in.Product = GoodsNamed(text, c)
+		}
+		return
+	}
+	toks := Tokens(text)
+	items, others := FindItems(toks, c.Products, c.people(toks)...)
+	for _, o := range others {
+		if strings.EqualFold(o.Name, in.Product) && !slices.ContainsFunc(items, func(m Match) bool { return m.ID == o.ID }) {
+			in.Product, _ = productName(toks, o.Start, o.End)
+			return
+		}
+	}
 }
 
 // receiveSaid reads "Dhananjay wala maal aa gaya", "aata wala order aa gaya" or "saara pending maal aa

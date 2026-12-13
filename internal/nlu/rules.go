@@ -499,18 +499,10 @@ func orderChange(toks, canon []string, products []Candidate, in Intent) (Intent,
 		product = m[0]
 		in.Product = m[0].Name
 	}
-	nums := Numbers(toks)
-	for i, c := range canon {
-		inNum := false
-		for _, n := range nums {
-			inNum = inNum || i >= n.Start && i < n.End
-		}
-		inName := product.End > 0 && i >= product.Start && i < product.End
-		if !inNum && !inName && !isUnit(toks[i]) && !onlyWords[c] && !noWords[c] && !yesWords[c] && !sendWords[c] && !fillerWords[c] && !orderOnly[c] {
-			return in, false
-		}
+	if !qtyOnly(toks, canon, product) {
+		return in, false
 	}
-	for _, n := range nums {
+	for _, n := range Numbers(toks) {
 		if n.Unclear || n.Value <= 0 {
 			continue
 		}
@@ -524,6 +516,23 @@ func orderChange(toks, canon []string, products []Candidate, in Intent) (Intent,
 		}
 	}
 	return in, false
+}
+
+// qtyOnly reports words that only give a quantity, besides the goods' name if one was matched:
+// "nahi, sirf 2 bori", "5 kar do".
+func qtyOnly(toks, canon []string, product Match) bool {
+	nums := Numbers(toks)
+	for i, c := range canon {
+		inNum := false
+		for _, n := range nums {
+			inNum = inNum || i >= n.Start && i < n.End
+		}
+		inName := product.End > 0 && i >= product.Start && i < product.End
+		if !inNum && !inName && !isUnit(toks[i]) && !onlyWords[c] && !noWords[c] && !yesWords[c] && !sendWords[c] && !fillerWords[c] && !orderOnly[c] {
+			return false
+		}
+	}
+	return true
 }
 
 // greets reports a greeting. "hi" counts only as the first word, since after a word it is the Hindi

@@ -185,6 +185,7 @@ func (l LLM) Parse(ctx context.Context, text, langHint string, c Context) (Inten
 		in.Helper = HelperRef(text)
 	}
 	in.Shop = knownShop(in.Shop, c.Shops)
+	spokenGoods(&in, text, c)
 	guardNumbers(&in, text)
 	return in, nil
 }
