@@ -304,7 +304,7 @@ func (Rules) parse(ctx context.Context, text, langHint string, c Context) Intent
 				}
 			}
 		case countIn(canon, orderVerbs) > 0:
-			in.Product, in.Qty, in.Unit = orderedGoods(toks, canon, supplier)
+			in.Product, in.Qty, in.Unit = orderedGoods(toks, canon, supplier, HasDevanagari(text))
 		}
 		return in
 	}

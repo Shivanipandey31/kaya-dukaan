@@ -77,7 +77,7 @@ func supplierName(toks []string, start, end int) (string, Match) {
 // orderedGoods is what an order names when it is not in the shop's list, with its quantity: "Aata",
 // 10, "kilo" in "Dhananjay ko 10 kilo aate ka order bhej do", "Sugar", 1, "kg" in "can you order 1 kg
 // of sugar for me?". It skips the distributor's name.
-func orderedGoods(toks, canon []string, skip Match) (name string, qty float64, unit string) {
+func orderedGoods(toks, canon []string, skip Match, devanagari bool) (name string, qty float64, unit string) {
 	inSkip := func(i int) bool { return skip.End > 0 && i >= skip.Start && i < skip.End }
 	goods := func(i int) bool {
 		t, cw := toks[i], canon[i]
@@ -95,7 +95,13 @@ func orderedGoods(toks, canon []string, skip Match) (name string, qty float64, u
 		if end == from {
 			return ""
 		}
-		n, _ := productName(toks, from, end)
+		words := append([]string(nil), toks[from:end]...)
+		// "आटे का" is the oblique of aata: heard before ka, ke or ki, the plain form is the name.
+		if last := words[len(words)-1]; devanagari && end < len(toks) && (canon[end] == "ka" || canon[end] == "ke" || canon[end] == "ki") &&
+			strings.HasSuffix(last, "e") && !strings.HasSuffix(last, "ee") && len(last) > 2 {
+			words[len(words)-1] = strings.TrimSuffix(last, "e") + "a"
+		}
+		n, _ := productName(words, 0, len(words))
 		return n
 	}
 	for _, n := range Numbers(toks) {
