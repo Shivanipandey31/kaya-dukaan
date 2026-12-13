@@ -246,7 +246,8 @@ func (Rules) parse(ctx context.Context, text, langHint string, c Context) Intent
 		return in
 	}
 	if anyOf(canon, "order", "mangva", "mangwa", "manga", "mangao", "khatam", "khatm", "reorder", "stock", "kam ho", "kam hai", "khatam hone", "khatm hone", "khatm ho") ||
-		(len(products) > 0 && anyOf(canon, "bhej", "bhejo")) {
+		(len(products) > 0 && anyOf(canon, "bhej", "bhejo")) ||
+		(len(products) > 0 && named == nil && anyOf(canon, "chahiye", "chaiye", "chahie", "want", "need")) {
 		in.Type, in.Confidence = Reorder, 0.9
 		if len(products) > 0 {
 			in.Product = products[0].Name
