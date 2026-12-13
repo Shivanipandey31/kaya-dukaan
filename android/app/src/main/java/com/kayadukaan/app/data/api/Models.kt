@@ -24,6 +24,7 @@ val KayaJson = Json {
 data class ApiErrorBody(
     val error: String = "",
     val message: String? = null,
+    val name: String? = null,
 )
 
 @Serializable
@@ -133,6 +134,8 @@ data class Customer(
     val id: Long,
     val name: String,
     val aliases: List<String> = emptyList(),
+    /** Only the last four digits, like "…0002"; empty when Kaya has no number for them. */
+    val phone: String = "",
     val balance: Long = 0,
     @SerialName("last_payment") val lastPayment: String? = null,
     @SerialName("last_entry") val lastEntry: String? = null,
@@ -219,6 +222,12 @@ data class Card(val type: String, val data: JsonElement? = null)
 
 @Serializable
 data class LangRequest(val lang: String)
+
+@Serializable
+data class PhoneRequest(val phone: String, val shared: Boolean = false)
+
+@Serializable
+data class PhoneResponse(val id: Long = 0, val phone: String = "")
 
 @Serializable
 data class ServerEvent(
