@@ -50,6 +50,7 @@ type Agent struct {
 	tries     map[string][]time.Time
 	shopTries map[int64][]time.Time
 	su        signups
+	links     links
 
 	contactHits map[string][]time.Time
 	slowAt      map[int64]time.Time

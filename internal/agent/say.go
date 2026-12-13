@@ -205,6 +205,10 @@ var (
 		line{"🔗 Yahan se: %s", "🔗 यहाँ से: %s", "🔗 Here: %s"},
 		line{"Link chat mein hai.", "लिंक चैट में है।", "The link is in the chat."},
 	}
+	rLinkHint = rich{
+		line{"📱 Doosre number se sign up kiya hai? App ya website mein \"Chat with Kaya on WhatsApp\" dabakar ye WhatsApp jodiye.", "📱 दूसरे नंबर से साइन अप किया है? ऐप या वेबसाइट में \"WhatsApp पर काया से बात करें\" दबाकर ये WhatsApp जोड़िए।", "📱 Signed up with another number? Tap \"Chat with Kaya on WhatsApp\" in the app or on the website to link this WhatsApp."},
+		line{"Doosre number se sign up kiya hai, to app ya website mein WhatsApp par Kaya se baat karein dabakar ye WhatsApp jodiye.", "दूसरे नंबर से साइन अप किया है, तो ऐप या वेबसाइट में व्हाट्सऐप पर काया से बात करें दबाकर ये व्हाट्सऐप जोड़िए।", "Signed up with another number? Tap Chat with Kaya on WhatsApp in the app or on the website to link this WhatsApp."},
+	}
 	rIntro = rich{
 		line{"Namaste 🙏 Main Kaya hoon, aapki dukaan ki munim.", "नमस्ते 🙏 मैं काया हूँ, आपकी दुकान की मुनीम।", "Namaste 🙏 I'm Kaya, your shop's munim."},
 		line{"Namaste, main Kaya hoon, aapki dukaan ki munim.", "नमस्ते, मैं काया हूँ, आपकी दुकान की मुनीम।", "Namaste, I'm Kaya, your shop's munim."},
@@ -332,11 +336,11 @@ func otpMessage(code, lang string) string {
 	return fmt.Sprintf(l, code)
 }
 
-// greetings is the first message the website and the app fill in for a shop's chat with Kaya. It
-// is a plain hello in the shop's language, so setup starts with the shop's name in that language.
+// greetings starts the line the website and the app fill in for a shop's first WhatsApp message to
+// Kaya. It is a plain hello in the shop's language, so setup goes on in that language.
 var greetings = map[string]string{
 	"hi": "नमस्ते काया 🙏",
-	"en": "Hello Kaya 🙏",
+	"en": "Hi Kaya 🙏",
 	"kn": "ನಮಸ್ಕಾರ ಕಾಯಾ 🙏",
 	"ta": "வணக்கம் காயா 🙏",
 }
@@ -347,6 +351,88 @@ func Greeting(lang string) string {
 		return g
 	}
 	return greetings["hi"]
+}
+
+var linkCodeWords = map[string]string{
+	"hi": "मेरा लिंक कोड: %s",
+	"en": "My link code: %s",
+	"kn": "ನನ್ನ ಲಿಂಕ್ ಕೋಡ್: %s",
+	"ta": "என் இணைப்புக் குறியீடு: %s",
+}
+
+// linkMessage is the hello with the link code, as wa.me fills it in.
+func linkMessage(code, lang string) string {
+	w, ok := linkCodeWords[lang]
+	if !ok {
+		w = linkCodeWords["hi"]
+	}
+	return Greeting(lang) + " " + fmt.Sprintf(w, code)
+}
+
+type linkKind int
+
+const (
+	linkDone linkKind = iota
+	linkBad
+	linkTaken
+	linkWait
+	linkNotice
+	linkGone
+)
+
+// linkLines is what Kaya says about linking a WhatsApp, in each language the app offers. They go
+// only to WhatsApp, so they are written out here rather than translated.
+var linkLines = map[linkKind]map[string]string{
+	linkDone: {
+		"hi": "WhatsApp जुड़ गया ✅\nअब इसी चैट में काया से बात कीजिए 💬",
+		"en": "WhatsApp linked ✅\nChat with Kaya right here from now on 💬",
+		"kn": "WhatsApp ಜೋಡಣೆ ಆಯಿತು ✅\nಇನ್ನು ಮುಂದೆ ಇದೇ ಚಾಟ್‌ನಲ್ಲಿ ಕಾಯಾ ಜೊತೆ ಮಾತಾಡಿ 💬",
+		"ta": "WhatsApp இணைந்தது ✅\nஇனி இந்த உரையாடலிலேயே காயாவிடம் பேசுங்கள் 💬",
+	},
+	linkBad: {
+		"hi": "ये लिंक कोड नहीं चला ❌\nगलत है, पुराना हो गया या पहले ही इस्तेमाल हो चुका।\n👉 वेबसाइट या ऐप में \"WhatsApp पर काया से बात करें\" फिर से दबाइए।",
+		"en": "That link code didn't work ❌\nIt's wrong, expired or already used.\n👉 Tap \"Chat with Kaya on WhatsApp\" again on the website or in the app.",
+		"kn": "ಈ ಲಿಂಕ್ ಕೋಡ್ ಕೆಲಸ ಮಾಡಲಿಲ್ಲ ❌\nತಪ್ಪಾಗಿದೆ, ಹಳೆಯದಾಗಿದೆ ಅಥವಾ ಈಗಾಗಲೇ ಬಳಸಲಾಗಿದೆ.\n👉 ವೆಬ್‌ಸೈಟ್ ಅಥವಾ ಆ್ಯಪ್‌ನಲ್ಲಿ \"WhatsApp ನಲ್ಲಿ ಕಾಯಾ ಜೊತೆ ಮಾತಾಡಿ\" ಮತ್ತೆ ಒತ್ತಿ.",
+		"ta": "இந்த இணைப்புக் குறியீடு வேலை செய்யவில்லை ❌\nதவறானது, காலாவதியானது அல்லது ஏற்கனவே பயன்படுத்தப்பட்டது.\n👉 இணையதளத்தில் அல்லது ஆப்பில் \"WhatsApp-ல் காயாவிடம் பேசுங்கள்\" மீண்டும் அழுத்துங்கள்.",
+	},
+	linkTaken: {
+		"hi": "ये WhatsApp नंबर पहले से किसी दुकान से जुड़ा है ⚠️\nइसलिए इसे यहाँ नहीं जोड़ा।\n👉 जो WhatsApp किसी दुकान से नहीं जुड़ा, उससे कोड भेजिए।",
+		"en": "This WhatsApp number already belongs to a shop ⚠️\nSo it wasn't linked.\n👉 Send the code from a WhatsApp that isn't part of any shop.",
+		"kn": "ಈ WhatsApp ನಂಬರ್ ಈಗಾಗಲೇ ಒಂದು ಅಂಗಡಿಗೆ ಸೇರಿದೆ ⚠️\nಹಾಗಾಗಿ ಜೋಡಿಸಲಿಲ್ಲ.\n👉 ಯಾವ ಅಂಗಡಿಗೂ ಸೇರದ WhatsApp ನಿಂದ ಕೋಡ್ ಕಳುಹಿಸಿ.",
+		"ta": "இந்த WhatsApp எண் ஏற்கனவே ஒரு கடையில் உள்ளது ⚠️\nஅதனால் இணைக்கவில்லை.\n👉 எந்தக் கடையிலும் இல்லாத WhatsApp-லிருந்து குறியீட்டை அனுப்புங்கள்.",
+	},
+	linkWait: {
+		"hi": "बहुत गलत कोड आए ⏳\nथोड़ी देर बाद कोशिश कीजिए।",
+		"en": "Too many wrong codes ⏳\nPlease try again later.",
+		"kn": "ತುಂಬಾ ತಪ್ಪು ಕೋಡ್‌ಗಳು ಬಂದಿವೆ ⏳\nಸ್ವಲ್ಪ ಸಮಯದ ನಂತರ ಪ್ರಯತ್ನಿಸಿ.",
+		"ta": "பல தவறான குறியீடுகள் வந்தன ⏳\nசிறிது நேரம் கழித்து முயலுங்கள்.",
+	},
+	linkNotice: {
+		"hi": "🔗 WhatsApp …%s अब आपकी Kaya Dukaan दुकान से जुड़ गया है।\nआपने नहीं किया? वेबसाइट के ⋯ मेन्यू या ऐप की सेटिंग्स में लॉगिन वाले डिवाइस खोलकर इसे हटाइए।",
+		"en": "🔗 WhatsApp …%s is now linked to your Kaya Dukaan shop.\nNot you? Open the signed-in devices in the website's ⋯ menu or the app's Settings and unlink it.",
+		"kn": "🔗 WhatsApp …%s ಈಗ ನಿಮ್ಮ Kaya Dukaan ಅಂಗಡಿಗೆ ಜೋಡಣೆಯಾಗಿದೆ.\nನೀವಲ್ಲವೇ? ವೆಬ್‌ಸೈಟ್‌ನ ⋯ ಮೆನು ಅಥವಾ ಆ್ಯಪ್‌ನ ಸೆಟ್ಟಿಂಗ್ಸ್‌ನಲ್ಲಿ ಲಾಗಿನ್ ಆಗಿರುವ ಸಾಧನಗಳನ್ನು ತೆರೆದು ಅದನ್ನು ತೆಗೆದುಹಾಕಿ.",
+		"ta": "🔗 WhatsApp …%s இப்போது உங்கள் Kaya Dukaan கடையுடன் இணைக்கப்பட்டுள்ளது.\nநீங்கள் இல்லையா? இணையதளத்தின் ⋯ மெனுவில் அல்லது ஆப்பின் அமைப்புகளில் உள்நுழைந்த சாதனங்களைத் திறந்து அதை நீக்குங்கள்.",
+	},
+	linkGone: {
+		"hi": "ℹ️ ये WhatsApp अब आपकी Kaya Dukaan दुकान से जुड़ा नहीं है।",
+		"en": "ℹ️ This WhatsApp is no longer linked to your Kaya Dukaan shop.",
+		"kn": "ℹ️ ಈ WhatsApp ಇನ್ನು ನಿಮ್ಮ Kaya Dukaan ಅಂಗಡಿಗೆ ಜೋಡಣೆಯಾಗಿಲ್ಲ.",
+		"ta": "ℹ️ இந்த WhatsApp இனி உங்கள் Kaya Dukaan கடையுடன் இணைக்கப்படவில்லை.",
+	},
+}
+
+func linkLine(k linkKind, lang string) string {
+	if l, ok := linkLines[k][lang]; ok {
+		return l
+	}
+	return linkLines[k]["hi"]
+}
+
+func linkReply(k linkKind, lang string) *Reply {
+	if !signupLangs[lang] {
+		lang = "hi"
+	}
+	return &Reply{Text: linkLine(k, lang), Lang: lang}
 }
 
 // in returns the shown and spoken text. Hindi is shown in Devanagari, like it is spoken, with

@@ -368,5 +368,6 @@ func (a *Agent) Stranger(phone, text string, now time.Time) *Reply {
 	if a.SignupURL != "" {
 		r = r.then(rSignupAt.shows(a.SignupURL))
 	}
+	r = r.then(rLinkHint)
 	return sayRich(r, lang).with("not_signed_up", nil)
 }

@@ -22,6 +22,7 @@ import (
 const (
 	codesPerClient   = 10
 	verifysPerClient = 30
+	linksPerClient   = 20
 	clientWindow     = time.Hour
 	limitClients     = 10000
 	sendTimeout      = 20 * time.Second
@@ -68,7 +69,8 @@ func (l *clientLimiter) take(key string, limit int, now time.Time) (time.Duratio
 func (s *Server) signupRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/auth/otp/start", s.otpStart)
 	mux.HandleFunc("POST /api/auth/otp/verify", s.otpVerify)
-	mux.HandleFunc("GET /api/auth/whatsapp/link", s.signedIn(s.whatsappLink))
+	mux.HandleFunc("POST /api/auth/whatsapp/link-code", s.signedIn(s.linkCode))
+	mux.HandleFunc("DELETE /api/auth/whatsapp/link", s.signedIn(s.unlinkWhatsApp))
 }
 
 // kayaNumber is Kaya's own WhatsApp number while it is linked and connected, "" otherwise.
@@ -206,10 +208,14 @@ func (s *Server) otpVerify(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-// whatsappLink is the second step after signing up: a wa.me link that opens the chat with Kaya with
-// a hello filled in, so the shop starts its WhatsApp chat and setup goes on there.
-func (s *Server) whatsappLink(w http.ResponseWriter, r *http.Request) {
+// linkCode is the step after signing in: a code the owner sends to Kaya from the WhatsApp they
+// will chat from, with a wa.me link that fills it in. That number then becomes the owner's.
+func (s *Server) linkCode(w http.ResponseWriter, r *http.Request) {
 	x := sessionFrom(r.Context())
+	if x.Role != store.RoleOwner {
+		fail(w, http.StatusForbidden, "owner_only", "only the owner can link a WhatsApp")
+		return
+	}
 	shop, err := s.Store.Shop(r.Context(), x.ShopID)
 	if err != nil {
 		s.broke(w, "db", err)
@@ -219,24 +225,61 @@ func (s *Server) whatsappLink(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusUnauthorized, "login", "sign in first")
 		return
 	}
-	chatted, err := s.Store.ChattedOnWhatsApp(r.Context(), shop.ID)
-	if err != nil {
-		s.broke(w, "db", err)
-		return
-	}
 	kaya := s.kayaNumber()
 	if kaya == "" {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "whatsapp_off", "message": "Kaya's WhatsApp is not connected right now", "chatted": chatted})
+		fail(w, http.StatusServiceUnavailable, "whatsapp_off", "Kaya's WhatsApp is not connected right now")
 		return
 	}
-	text := agent.Greeting(shop.Lang)
-	link := "https://wa.me/" + kaya + "?text=" + strings.ReplaceAll(url.QueryEscape(text), "+", "%20")
-	out := map[string]any{"kaya_number": kaya, "message": text, "wa_link": link, "chatted": chatted}
+	now := time.Now()
+	if after, ok := s.linkCodes.take(loginKey(s.clientAddr(r)), linksPerClient, now); !ok {
+		retryAfter(w, http.StatusTooManyRequests, "too_many", "too many link codes asked for from here, try again later", after)
+		return
+	}
+	c, err := s.Agent.NewLinkCode(shop.ID, x.MemberID, shop.Lang, now)
+	var limit *agent.LimitError
+	if errors.As(err, &limit) {
+		retryAfter(w, http.StatusTooManyRequests, "too_many", err.Error(), limit.After)
+		return
+	}
+	if err != nil {
+		s.broke(w, "link", err)
+		return
+	}
+	link := "https://wa.me/" + kaya + "?text=" + strings.ReplaceAll(url.QueryEscape(c.Text), "+", "%20")
+	out := map[string]any{"code": c.Code, "message": c.Text, "wa_link": link, "kaya_number": kaya, "expires_at": c.Expires}
 	// On a laptop the owner scans this with their phone to open the chat there.
 	if png, err := qrcode.Encode(link, qrcode.Medium, 320); err == nil {
 		out["wa_qr"] = "data:image/png;base64," + base64.StdEncoding.EncodeToString(png)
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// unlinkWhatsApp takes back the owner's linked WhatsApp; Kaya then chats with the sign-in number.
+func (s *Server) unlinkWhatsApp(w http.ResponseWriter, r *http.Request) {
+	x := sessionFrom(r.Context())
+	if x.Role != store.RoleOwner {
+		fail(w, http.StatusForbidden, "owner_only", "only the owner can unlink a WhatsApp")
+		return
+	}
+	shop, err := s.Store.Shop(r.Context(), x.ShopID)
+	if err != nil {
+		s.broke(w, "db", err)
+		return
+	}
+	lang := ""
+	if shop != nil {
+		lang = shop.Lang
+	}
+	err = s.Agent.UnlinkWhatsApp(r.Context(), x.ShopID, x.MemberID, lang)
+	if errors.Is(err, store.ErrNotFound) {
+		fail(w, http.StatusNotFound, "not_linked", "no other WhatsApp is linked")
+		return
+	}
+	if err != nil {
+		s.broke(w, "db", err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // decodeSmall reads a sign-in body, which is never more than a phone number and a code.

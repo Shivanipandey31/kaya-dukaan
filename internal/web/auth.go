@@ -272,10 +272,21 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 		s.broke(w, "db", err)
 		return
 	}
+	linked := ""
+	if x.Role == store.RoleOwner {
+		m, err := s.Store.Member(r.Context(), shop.ID, x.MemberID)
+		if err != nil {
+			s.broke(w, "db", err)
+			return
+		}
+		if m != nil && m.WAPhone != "" && len(m.WAPhone) >= 4 {
+			linked = m.WAPhone[len(m.WAPhone)-4:]
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"shop_id": shop.ID, "member_id": x.MemberID, "role": x.Role, "session_id": x.ID,
 		"shop_name": shop.Name, "owner_name": shop.OwnerName, "lang": shop.Lang, "onboarded": shop.Onboarded,
-		"whatsapp_chatted": chatted,
+		"whatsapp_chatted": chatted, "whatsapp_linked": linked,
 	})
 }
 

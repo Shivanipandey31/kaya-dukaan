@@ -73,6 +73,7 @@ type Server struct {
 	logins     loginLimiter
 	codeSends  clientLimiter
 	codeChecks clientLimiter
+	linkCodes  clientLimiter
 
 	authMu         sync.Mutex
 	sessionsBefore int64
