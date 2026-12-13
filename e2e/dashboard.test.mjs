@@ -437,6 +437,41 @@ for (const lang of ["hi-IN", "en-IN", "kn-IN", "ta-IN"]) {
   });
 }
 
+test("reset demo shop asks in Kaya's own popup, never the browser's; Cancel keeps the khata", async () => {
+  await freshDemo();
+  const resets = [];
+  const page = await openPage({
+    lang: "en-IN",
+    routes: (r, url) => {
+      if (url.pathname.endsWith("/reset")) resets.push(r.method());
+      return false;
+    },
+  });
+  const native = [];
+  page.on("dialog", (d) => (native.push(d.message()), d.dismiss()));
+  const askReset = async () => {
+    await page.click("#menuBtn");
+    await page.$eval("#resetItem", (b) => b.click());
+    await page.waitForSelector("#askBack:not([hidden])", { timeout: WAIT });
+  };
+  await askReset();
+  assert.equal(await page.$eval("#askTitle", (e) => e.textContent), "Reset the demo shop?");
+  assert.equal(await page.$eval("#askYes", (e) => e.textContent), "Reset");
+  await page.click("#askNo");
+  await page.waitForFunction(() => document.querySelector("#askBack").hidden, { timeout: WAIT });
+  await askReset();
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => document.querySelector("#askBack").hidden, { timeout: WAIT });
+  assert.deepEqual(resets, [], "reset without a yes");
+  await askReset();
+  await page.click("#askYes");
+  await page.waitForFunction(() => document.querySelector("#askBack").hidden, { timeout: WAIT });
+  for (let i = 0; i < 50 && resets.length === 0; i++) await new Promise((r) => setTimeout(r, 100));
+  assert.deepEqual(resets, ["POST"]);
+  assert.deepEqual(native, [], "the browser's own dialog showed");
+  await close(page);
+});
+
 test("nothing errored in any page", () => {
   assert.deepEqual(errors, []);
 });

@@ -86,7 +86,7 @@ func TestOTPStartSendsTheCodeOnWhatsAppAndNotInTheAnswer(t *testing.T) {
 		t.Fatalf("start: %d %v", resp.StatusCode, out)
 	}
 	sent := f.sentTo("919800000043")
-	if len(sent) != 1 || !strings.Contains(sent[0], "Kaya Dukaan code") || strings.Contains(sent[0], "http") {
+	if len(sent) != 1 || !strings.Contains(sent[0], "Kaya Dukaan OTP") || strings.Contains(sent[0], "http") {
 		t.Fatalf("sent %q", sent)
 	}
 	code := sentCode.FindStringSubmatch(sent[0])[1]

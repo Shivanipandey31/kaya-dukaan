@@ -93,9 +93,10 @@ func TestAnOTPIsSixDigitsInTheChosenLanguageWithNoLink(t *testing.T) {
 			t.Fatalf("%s: expires %v resend %v", lang, o.Expires, o.ResendAt)
 		}
 	}
-	want := map[string]string{"hi": "कोड", "en": "Don't share it", "kn": "ಕೋಡ್", "ta": "குறியீடு", "": "कोड"}
+	want := map[string]string{"hi": "किसी को मत बताइए", "en": "Don't share it", "kn": "ಯಾರಿಗೂ ಹೇಳಬೇಡಿ", "ta": "யாரிடமும் சொல்லாதீர்கள்", "": "किसी को मत बताइए"}
 	for lang, w := range want {
-		if got := otpMessage("482913", lang); !strings.Contains(got, w) {
+		// The sign-in code is called OTP in every language, so it never reads like the link code.
+		if got := otpMessage("482913", lang); !strings.Contains(got, w) || !strings.Contains(got, "Kaya Dukaan OTP: *482913*") {
 			t.Errorf("%q: %q, want it to contain %q", lang, got, w)
 		}
 	}

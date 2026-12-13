@@ -84,17 +84,17 @@ test("a new number gets the code screen, a countdown, a wrong-code line and then
   await page.type("#phone", "98000 00052");
   await page.click("#sendBtn");
   await visible(page, "#stepCode");
-  assert.equal(await text(page, "#codeSub"), "Kaya sent a 6-digit code on WhatsApp to +91 98000 00052.");
+  assert.equal(await text(page, "#codeSub"), "Kaya sent a 6-digit OTP on WhatsApp to +91 98000 00052.");
   assert.deepEqual(page.posted[0], { path: "/api/auth/otp/start", body: { phone: PHONE, lang: "en" } });
   assert.match(await text(page, "#resendBtn"), /^Send again in (60|59)s$/);
   assert.equal(await page.$eval("#resendBtn", (b) => b.disabled), true);
 
   await page.type("#code", "000000");
   await page.waitForFunction(() => !document.querySelector("#codeErr").hidden, { timeout: WAIT });
-  assert.equal(await text(page, "#codeErr"), "That code is wrong. 4 more tries left.");
+  assert.equal(await text(page, "#codeErr"), "That OTP is wrong. 4 more tries left.");
 
   await page.click("#langs [data-lang='hi']");
-  assert.equal(await text(page, "#codeErr"), "कोड गलत है। 4 बार और कोशिश कर सकते हैं।");
+  assert.equal(await text(page, "#codeErr"), "OTP गलत है। 4 बार और कोशिश कर सकते हैं।");
   assert.match(await text(page, "#resendBtn"), /^दोबारा भेजें \d+ सेकंड में$/);
 
   await page.$eval("#code", (e) => (e.value = ""));
@@ -169,7 +169,7 @@ test("errors read in the chosen language, and change number goes back", async ()
   await visible(again, "#stepCode");
   await again.type("#code", "111111");
   await again.waitForFunction(() => !document.querySelector("#codeErr").hidden, { timeout: WAIT });
-  assert.equal(await text(again, "#codeErr"), "This code has expired. Get a new one.");
+  assert.equal(await text(again, "#codeErr"), "This OTP has expired. Get a new one.");
   await again.click("#changeBtn");
   await visible(again, "#stepPhone");
   assert.equal(await again.$eval("#phone", (e) => e.value), PHONE);
@@ -182,7 +182,7 @@ test("resend waits for the countdown, then asks for a new code", async () => {
   await page.click("#sendBtn");
   await visible(page, "#stepCode");
   await page.waitForFunction(() => !document.querySelector("#resendBtn").disabled, { timeout: WAIT });
-  assert.equal(await text(page, "#resendBtn"), "Send the code again");
+  assert.equal(await text(page, "#resendBtn"), "Send the OTP again");
   await page.click("#resendBtn");
   await page.waitForFunction(() => document.querySelector("#resendBtn").disabled, { timeout: WAIT });
   assert.equal(page.posted.filter((p) => p.path === "/api/auth/otp/start").length, 2);
@@ -238,14 +238,72 @@ test("the owner opens Kaya's chat with a link code from the menu; a helper has n
 test("the owner sees the linked WhatsApp in the devices box and can unlink it", async () => {
   const me = { role: "owner", whatsapp_linked: "0061" };
   const page = await dashboard(me, { "/api/auth/whatsapp/link": () => ((me.whatsapp_linked = ""), [204]) });
-  page.on("dialog", (d) => d.accept());
+  const native = [];
+  page.on("dialog", (d) => (native.push(d.message()), d.dismiss()));
   await page.click("#menuBtn");
   await page.$eval("#devicesItem", (b) => b.click());
   await visible(page, "#devicesPop");
   await page.waitForSelector("#devicesPop [data-unlink]", { timeout: WAIT });
   assert.ok((await text(page, "#devicesPop")).includes("Shop WhatsApp: …0061"));
   await page.$eval("#devicesPop [data-unlink]", (b) => b.click());
+  await visible(page, "#askBack");
+  await page.click("#askYes");
   await page.waitForFunction(() => !document.querySelector("#devicesPop [data-unlink]"), { timeout: WAIT });
   assert.deepEqual(page.calls, ["DELETE /api/auth/whatsapp/link"]);
+  assert.deepEqual(native, [], "the browser's own dialog showed");
+  await close(page);
+});
+
+test("log out asks in Kaya's own popup: Esc, the backdrop and Cancel keep the session, Log out ends it", async () => {
+  const page = await dashboard({ role: "owner" }, { "/api/auth/logout": () => [204] });
+  const native = [];
+  page.on("dialog", (d) => (native.push(d.message()), d.dismiss()));
+  const askLogout = async () => {
+    await page.click("#menuBtn");
+    await page.$eval("#logoutItem", (b) => b.click());
+    await visible(page, "#askBack");
+  };
+  const hidden = () => page.waitForFunction(() => document.querySelector("#askBack").hidden, { timeout: WAIT });
+
+  await askLogout();
+  assert.equal(await text(page, "#askTitle"), "Log out of Kaya on this device?");
+  assert.equal(await text(page, "#askText"), "To sign in again, Kaya will send an OTP to your WhatsApp.");
+  assert.equal(await text(page, "#askYes"), "Log out");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "askNo");
+  await page.keyboard.press("Tab");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "askYes");
+  await page.keyboard.press("Tab");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "askNo");
+  await page.keyboard.press("Escape");
+  await hidden();
+  assert.equal(await page.evaluate(() => document.activeElement.id), "menuBtn");
+
+  await askLogout();
+  await page.mouse.click(5, 5);
+  await hidden();
+  await askLogout();
+  await page.click("#askNo");
+  await hidden();
+  assert.deepEqual(page.calls, [], "logged out without a yes");
+
+  await page.click("#langs [data-lang='hi-IN']");
+  await askLogout();
+  assert.equal(await text(page, "#askTitle"), "इस डिवाइस से लॉग आउट करें?");
+  assert.equal(await text(page, "#askNo"), "रद्द करें");
+  await Promise.all([page.waitForNavigation({ timeout: WAIT, waitUntil: "domcontentloaded" }), page.click("#askYes")]);
+  assert.deepEqual(page.calls, ["POST /api/auth/logout"]);
+  assert.deepEqual(native, [], "the browser's own dialog showed");
+  await close(page);
+});
+
+test("the logout popup fits a 320px screen", async () => {
+  const page = await dashboard({ role: "owner" });
+  await page.setViewport({ width: 320, height: 640 });
+  await page.click("#menuBtn");
+  await page.$eval("#logoutItem", (b) => b.click());
+  await visible(page, "#askBack");
+  const box = await page.$eval("#askBack .ask", (e) => { const r = e.getBoundingClientRect(); return { left: r.left, right: r.right }; });
+  assert.ok(box.left >= 0 && box.right <= 320, JSON.stringify(box));
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= 320), true);
   await close(page);
 });
