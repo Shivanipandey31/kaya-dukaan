@@ -6,6 +6,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.kayadukaan.app.data.api.AuthInterceptor
 import com.kayadukaan.app.data.api.EventsClient
 import com.kayadukaan.app.data.api.KayaApi
+import com.kayadukaan.app.data.api.Outcome
 import com.kayadukaan.app.data.api.baseClient
 import com.kayadukaan.app.data.api.kayaApi
 import com.kayadukaan.app.data.auth.AuthRepository
@@ -119,10 +120,14 @@ class AppContainer(context: Context) {
         return numbers.save(shopId, customerId, phone)
     }
 
+    /** True when this phone's number owns [shopId], open here or not: an owner hears all their shops. */
     private suspend fun ownerOf(shopId: Long): Boolean {
         ready()
-        val s = sessionStore.session.first()
-        return s != null && !s.mock && s.shopId == shopId && s.role == "owner"
+        val s = sessionStore.session.first() ?: return false
+        if (s.mock) return false
+        if (s.shopId == shopId) return s.role == "owner"
+        val list = sessions.shops() as? Outcome.Ok ?: return false
+        return list.value.shops.any { it.id == shopId && it.owner }
     }
 
     val events = EventsClient(http, baseUrl = { serverUrl })
@@ -132,8 +137,27 @@ class AppContainer(context: Context) {
     /** The screen a tapped notification asked for, until the app has opened it. */
     val openScreen: StateFlow<String?> = _openScreen
 
-    fun openFromNotification(screen: String?) {
+    @Volatile
+    private var shopAsked: Long? = null
+
+    fun openFromNotification(screen: String?, shop: String? = null) {
+        PushTarget.shop(shop)?.let { shopAsked = it }
         PushTarget.screen(screen)?.let { _openScreen.value = it }
+    }
+
+    /**
+     * Opens the shop a tapped notification is about, when it is another of the number's shops;
+     * true when the open shop changed.
+     */
+    suspend fun openAskedShop(): Boolean {
+        val want = shopAsked ?: return false
+        shopAsked = null
+        val s = sessions.session.first() ?: return false
+        if (s.shopId == want) return false
+        val list = sessions.shops() as? Outcome.Ok ?: return false
+        val shop = list.value.shops.firstOrNull { it.id == want } ?: return false
+        sessions.open(shop)
+        return true
     }
 
     fun screenOpened() {

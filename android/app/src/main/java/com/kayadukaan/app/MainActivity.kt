@@ -20,7 +20,7 @@ class MainActivity : AppCompatActivity() {
         enableEdgeToEdge(SystemBarStyle.light(clear, clear), SystemBarStyle.light(clear, clear))
         val container = (application as KayaApp).container
         Notifications.createChannels(this)
-        container.openFromNotification(intent?.getStringExtra(PushTarget.EXTRA_SCREEN))
+        container.openFromNotification(intent?.getStringExtra(PushTarget.EXTRA_SCREEN), intent?.getStringExtra(PushTarget.EXTRA_SHOP))
         setContent {
             KayaTheme {
                 KayaNavHost(container)
@@ -30,6 +30,6 @@ class MainActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        (application as KayaApp).container.openFromNotification(intent.getStringExtra(PushTarget.EXTRA_SCREEN))
+        (application as KayaApp).container.openFromNotification(intent.getStringExtra(PushTarget.EXTRA_SCREEN), intent.getStringExtra(PushTarget.EXTRA_SHOP))
     }
 }
