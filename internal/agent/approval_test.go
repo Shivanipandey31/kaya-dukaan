@@ -51,6 +51,7 @@ func TestEverySendToAContactWaitsForTheOwner(t *testing.T) {
 		"FlushReminders":   "reminders the owner already approved",
 		"tellOwner":        "to the shop's owner",
 		"helperJoined":     "to the shop's owner",
+		"toldRemoved":      "to a removed helper still in another shop: where their messages go now, shop names only",
 		"sendSummary":      "the owner's 9 pm summary",
 		"sendUnsentOrders": "after the owner's haan to a distributor's number, orders they already confirmed",
 	}
@@ -94,7 +95,7 @@ func TestEverySendToAContactWaitsForTheOwner(t *testing.T) {
 		}
 	}
 	slices.Sort(senders)
-	if want := []string{"FlushReminders", "helperJoined", "placeOrders", "sendReminders", "sendSummary", "sendUnsentOrders", "tellOwner", "undo"}; !slices.Equal(slices.Compact(senders), want) {
+	if want := []string{"FlushReminders", "helperJoined", "placeOrders", "sendReminders", "sendSummary", "sendUnsentOrders", "tellOwner", "toldRemoved", "undo"}; !slices.Equal(slices.Compact(senders), want) {
 		t.Fatalf("senders %v, want %v", slices.Compact(senders), want)
 	}
 }

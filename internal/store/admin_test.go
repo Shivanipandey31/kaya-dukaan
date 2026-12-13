@@ -191,3 +191,37 @@ func TestAdminSessionsBeforeIsTheNewestLogout(t *testing.T) {
 		t.Fatalf("got %d (err %v), want the newest logout cutoff 1800000000000", ms, err)
 	}
 }
+
+func TestAdminShowsHowManyShopsAnOwnersNumberOwns(t *testing.T) {
+	pool := dbtest.New(t)
+	st := New(pool)
+	ctx := context.Background()
+	must := func(sh *Shop, err error) *Shop {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return sh
+	}
+	a := must(st.CreateShop(ctx, "+911111111111"))
+	b := must(st.AddShop(ctx, "+911111111111", "hi", "Sharma ji"))
+	c := must(st.CreateShop(ctx, "+912222222222"))
+	code, err := st.NewJoinCode(ctx, c.ID, nil, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := st.Join(ctx, "+911111111111", code); err != nil {
+		t.Fatal(err)
+	}
+	o, err := st.AdminShops(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[int64]int{}
+	for _, s := range o.Shops {
+		got[s.ID] = s.OwnerShops
+	}
+	if got[a.ID] != 2 || got[b.ID] != 2 || got[c.ID] != 1 {
+		t.Fatalf("owner shops %v, want 2 for both of the first number's shops and 1 for the shop it only helps in", got)
+	}
+}

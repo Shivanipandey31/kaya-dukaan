@@ -1,7 +1,7 @@
 CREATE TABLE IF NOT EXISTS shops (
     id          BIGSERIAL PRIMARY KEY,
     name        TEXT NOT NULL DEFAULT '',
-    phone       TEXT UNIQUE,
+    phone       TEXT,
     lang        TEXT NOT NULL DEFAULT 'hi',
     onboarded   BOOLEAN NOT NULL DEFAULT FALSE,
     paused      BOOLEAN NOT NULL DEFAULT FALSE,
@@ -153,7 +153,9 @@ CREATE TABLE IF NOT EXISTS shop_members (
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
     removed_at  TIMESTAMPTZ
 );
-CREATE UNIQUE INDEX IF NOT EXISTS shop_members_phone ON shop_members (phone) WHERE removed_at IS NULL;
+DROP INDEX IF EXISTS shop_members_phone;
+CREATE UNIQUE INDEX IF NOT EXISTS shop_members_shop_phone ON shop_members (shop_id, phone) WHERE removed_at IS NULL;
+CREATE INDEX IF NOT EXISTS shop_members_by_phone ON shop_members (phone) WHERE removed_at IS NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS shop_members_one_owner ON shop_members (shop_id) WHERE role = 'owner' AND removed_at IS NULL;
 CREATE INDEX IF NOT EXISTS shop_members_shop ON shop_members (shop_id);
 
@@ -263,6 +265,14 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 CREATE INDEX IF NOT EXISTS sessions_member ON sessions (member_id) WHERE ended_at IS NULL;
 CREATE INDEX IF NOT EXISTS sessions_shop ON sessions (shop_id);
+
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'shops'::regclass AND conname = 'shops_phone_key') THEN
+        ALTER TABLE shops DROP CONSTRAINT shops_phone_key;
+    END IF;
+END $$;
+ALTER TABLE shop_members ADD COLUMN IF NOT EXISTS active_at TIMESTAMPTZ;
 
 DO $$
 BEGIN

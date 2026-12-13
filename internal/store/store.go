@@ -259,33 +259,59 @@ func (s *Store) DemoShop(ctx context.Context) (*Shop, error) {
 	return s.scanShop(s.system().row(ctx, `SELECT `+shopCols+` FROM shops WHERE is_demo ORDER BY id LIMIT 1`))
 }
 
-// CreateShop makes a shop with phone as its owner. shops.phone keeps a copy of the owner's number.
-// When the number's first messages arrive at once, the one shop they started is returned.
+// CreateShop makes a shop with phone as its owner and as the number's active shop. shops.phone
+// keeps a copy of the owner's number. When the number's first messages arrive at once, the one shop
+// they started is returned.
 func (s *Store) CreateShop(ctx context.Context, phone string) (*Shop, error) {
+	return s.addShop(ctx, phone, "", "", true)
+}
+
+// AddShop is CreateShop for a number that may own shops already: the new shop starts with the
+// language and owner's name given, when they are not empty.
+func (s *Store) AddShop(ctx context.Context, phone, lang, ownerName string) (*Shop, error) {
+	return s.addShop(ctx, phone, lang, ownerName, false)
+}
+
+// addShop holds a lock on the number for the transaction, since shops.phone is not unique: with
+// first, a shop the number already owns (one a message just before this one made) is returned
+// instead of a second one.
+func (s *Store) addShop(ctx context.Context, phone, lang, ownerName string, first bool) (*Shop, error) {
 	var sh *Shop
 	err := s.inSystem(ctx, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('kaya-shop-phone:' || $1, 0))`, phone); err != nil {
+			return err
+		}
 		var err error
-		if sh, err = s.scanShop(tx.QueryRow(ctx, `INSERT INTO shops (phone) VALUES ($1) ON CONFLICT (phone) DO NOTHING RETURNING `+shopCols, phone)); err != nil {
-			return err
-		}
-		if sh == nil {
-			if sh, err = s.scanShop(tx.QueryRow(ctx, `SELECT `+shopCols+` FROM shops WHERE phone = $1`, phone)); err == nil && sh == nil {
-				err = ErrNotFound
+		if first {
+			if sh, err = s.scanShop(tx.QueryRow(ctx, `SELECT `+shopCols+` FROM shops WHERE id = (SELECT m.shop_id FROM shop_members m
+WHERE m.phone = $1 AND m.role = 'owner' AND m.removed_at IS NULL ORDER BY COALESCE(m.active_at, m.created_at) DESC, m.id DESC LIMIT 1)`, phone)); err != nil || sh != nil {
+				return err
 			}
+		}
+		if sh, err = s.scanShop(tx.QueryRow(ctx, `INSERT INTO shops (phone, lang, owner_name) VALUES ($1, COALESCE(NULLIF($2, ''), 'hi'), $3) RETURNING `+shopCols,
+			phone, lang, ownerName)); err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO shop_members (shop_id, phone, role) VALUES ($1, $2, 'owner')`, sh.ID, phone)
+		_, err = tx.Exec(ctx, `INSERT INTO shop_members (shop_id, phone, role, active_at) VALUES ($1, $2, 'owner', clock_timestamp())`, sh.ID, phone)
 		return err
 	})
 	return sh, err
 }
 
 // StartTrial starts a shop's trial when it finishes onboarding, so a number that messaged once
-// and never set up is not suspended before it starts.
+// and never set up is not suspended before it starts. A shop added by an owner whose other shop
+// is past its paid-until date, or paused by the admin, gets no trial: it starts due.
 func (s *Store) StartTrial(ctx context.Context, shopID int64) error {
-	_, err := s.shop(shopID).exec(ctx, `UPDATE shops SET paid_until = now() + make_interval(secs => $2) WHERE id = $1 AND paid_until IS NULL AND NOT is_demo`,
-		shopID, s.Periods.Trial.Seconds())
-	return err
+	return s.inSystem(ctx, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `
+UPDATE shops s SET paid_until = CASE WHEN EXISTS (
+    SELECT 1 FROM shop_members m JOIN shop_members o ON o.phone = m.phone AND o.role = 'owner' AND o.removed_at IS NULL AND o.shop_id <> s.id
+    JOIN shops os ON os.id = o.shop_id AND NOT os.is_demo
+    WHERE m.shop_id = s.id AND m.role = 'owner' AND m.removed_at IS NULL AND (os.paid_until < now() OR os.admin_paused))
+  THEN now() ELSE now() + make_interval(secs => $2) END
+WHERE s.id = $1 AND s.paid_until IS NULL AND NOT s.is_demo`, shopID, s.Periods.Trial.Seconds())
+		return err
+	})
 }
 
 // StartTrials gives onboarded shops that have no paid_until yet (those from before billing) a fresh trial.

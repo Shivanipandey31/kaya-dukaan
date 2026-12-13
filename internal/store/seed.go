@@ -225,25 +225,25 @@ func (s *Store) SetCustomersPhone(ctx context.Context, shopID int64, phone strin
 }
 
 // AttachPhone makes a WhatsApp number the shop's owner (used to point the owner's phone at the demo
-// shop). Whoever had the number before, owner or helper of another shop, loses it.
+// shop). A number that newly becomes its owner switches to it; the number keeps its other shops.
 func (s *Store) AttachPhone(ctx context.Context, shopID int64, phone string) error {
 	return s.inSystem(ctx, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `WITH gone AS (UPDATE shop_members SET removed_at = now()
-WHERE phone = $2 AND removed_at IS NULL AND NOT (shop_id = $1 AND role = 'owner') RETURNING id)
+WHERE shop_id = $1 AND phone = $2 AND role <> 'owner' AND removed_at IS NULL RETURNING id)
 DELETE FROM push_tokens WHERE member_id IN (SELECT id FROM gone)`, shopID, phone); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, `UPDATE shops SET phone = NULL WHERE phone = $1 AND id <> $2`, phone, shopID); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE shops SET phone = $2 WHERE id = $1`, shopID, phone); err != nil {
 			return err
 		}
-		tag, err := tx.Exec(ctx, `UPDATE shop_members SET phone = $2 WHERE shop_id = $1 AND role = 'owner' AND removed_at IS NULL`, shopID, phone)
-		if err != nil || tag.RowsAffected() > 0 {
-			return err
+		var owner string
+		err := tx.QueryRow(ctx, `SELECT phone FROM shop_members WHERE shop_id = $1 AND role = 'owner' AND removed_at IS NULL`, shopID).Scan(&owner)
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+			_, err = tx.Exec(ctx, `INSERT INTO shop_members (shop_id, phone, role, active_at) VALUES ($1, $2, 'owner', clock_timestamp())`, shopID, phone)
+		case err == nil && owner != phone:
+			_, err = tx.Exec(ctx, `UPDATE shop_members SET phone = $2, active_at = clock_timestamp() WHERE shop_id = $1 AND role = 'owner' AND removed_at IS NULL`, shopID, phone)
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO shop_members (shop_id, phone, role) VALUES ($1, $2, 'owner')`, shopID, phone)
 		return err
 	})
 }

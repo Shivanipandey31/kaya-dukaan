@@ -164,10 +164,7 @@ func TestAPhoneHearsEachShopItsNumberRuns(t *testing.T) {
 	ctx := context.Background()
 	shop, owner := newShop(t, st, "919812345601")
 	other, otherOwner := newShop(t, st, "919812345602")
-	// One number owning several shops, as it will once a number can run more than one.
-	if _, err := pool.Exec(ctx, `DROP INDEX shop_members_phone`); err != nil {
-		t.Fatal(err)
-	}
+	// One number owning both shops.
 	if _, err := st.system().exec(ctx, `UPDATE shop_members SET phone = $2 WHERE id = $1`, otherOwner.ID, owner.Phone); err != nil {
 		t.Fatal(err)
 	}
@@ -210,9 +207,8 @@ func TestPushTokensGoWhenTheSessionEnds(t *testing.T) {
 		{"helper removed", func(_ *testing.T, st *Store, shop *Shop, helper *Member, _ int64) error {
 			return st.RemoveMember(ctx, shop.ID, helper.ID)
 		}},
-		{"number moved to another shop", func(t *testing.T, st *Store, _ *Shop, helper *Member, _ int64) error {
-			other, _ := newShop(t, st, "919812345602")
-			return st.AttachPhone(ctx, other.ID, helper.Phone)
+		{"helper's number made the owner", func(_ *testing.T, st *Store, shop *Shop, helper *Member, _ int64) error {
+			return st.AttachPhone(ctx, shop.ID, helper.Phone)
 		}},
 	}
 	for _, c := range cases {

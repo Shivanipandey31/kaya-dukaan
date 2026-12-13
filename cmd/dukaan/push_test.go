@@ -215,5 +215,5 @@ func TestAFullPushQueueNeverHoldsUpTheSummaries(t *testing.T) {
 // sendOnce sends the shop's summary for its own made-up day, since a day's summary goes only once.
 func sendOnce(ctx context.Context, srv *web.Server, ag *agent.Agent, st *store.Store, p *push.Pusher, log *slog.Logger, shop store.Shop, day int) {
 	s := &summaries{srv: srv, ag: ag, st: st, log: log, pusher: p, speak: func(context.Context, string) ([]byte, uint32) { return nil, 0 }}
-	s.sendSummary(ctx, shop, fmt.Sprintf("2026-01-%02d", day), make(chan struct{}, 1))
+	s.sendSummary(ctx, []store.Shop{shop}, fmt.Sprintf("2026-01-%02d", day), make(chan struct{}, 1))
 }

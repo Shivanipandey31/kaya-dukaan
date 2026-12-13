@@ -142,7 +142,8 @@ var (
 	lHelperCode     = line{"Helper ke phone se mujhe ye code bhejiye: %s. Ye 10 minute chalega.", "हेल्पर के फ़ोन से मुझे ये कोड भेजिए: %s। ये दस मिनट चलेगा।", "From your helper's phone, send me this code: %s. It works for 10 minutes."}
 	lJoinWelcome    = line{"Namaste! Ab aap %s mein helper hain. Udhaar aur jama likhwa sakte hain, aur baaki ya stock pooch sakte hain.", "नमस्ते! अब आप %s में हेल्पर हैं। उधार और जमा लिखवा सकते हैं, और बाकी या स्टॉक पूछ सकते हैं।", "Namaste! You are now a helper at %s. You can write credit and payments, and ask about balances or stock."}
 	lBadCode        = line{"Ye code sahi nahi hai ya purana ho gaya. Malik se naya code mangiye.", "ये कोड सही नहीं है या पुराना हो गया। मालिक से नया कोड माँगिए।", "That code is wrong or has expired. Please ask the owner for a new one."}
-	lCodeTaken      = line{"Ye number pehle se ek dukaan se juda hai, isliye helper nahi ban sakta.", "ये नंबर पहले से एक दुकान से जुड़ा है, इसलिए हेल्पर नहीं बन सकता।", "This number already belongs to a shop, so it can't join as a helper."}
+	lAlreadyMember  = line{"Ye number pehle se is dukaan mein hai.", "ये नंबर पहले से इस दुकान में है।", "This number is already in that shop."}
+	lJoinGoBack     = line{"Pichhli dukaan par wapas jaane ke liye boliye: %s pe chalo.", "पिछली दुकान पर वापस जाने के लिए बोलिए: %s पे चलो।", "To go back to the shop you were in, say: switch to %s."}
 	lCodeWait       = line{"Bahut galat code aaye. Thodi der baad koshish kijiye.", "बहुत गलत कोड आए। थोड़ी देर बाद कोशिश कीजिए।", "Too many wrong codes. Please try again later."}
 	lNoHelpers      = line{"Abhi koi helper nahi hai. Jodne ke liye 'Helper add karo' boliye.", "अभी कोई हेल्पर नहीं है। जोड़ने के लिए 'हेल्पर ऐड करो' बोलिए।", "You have no helpers yet. Say 'add a helper' to add one."}
 	lHelpers        = line{"Aapke helper: %s.", "आपके हेल्पर: %s।", "Your helpers: %s."}
@@ -153,6 +154,24 @@ var (
 	lJoinAskHeld    = line{"Setup ke dauraan boli %d entry abhi likhi nahi gayi. Helper banne par wo hat jayengi. Phir bhi judna hai to code ek baar aur bhejiye.", "सेटअप के दौरान बोली %d एंट्री अभी लिखी नहीं गई। हेल्पर बनने पर वो हट जाएँगी। फिर भी जुड़ना है तो कोड एक बार और भेजिए।", "The %d entries you said during setup are not written yet. Joining as a helper drops them. To join anyway, send the code once more."}
 	lJoinDropped    = line{"Judne se pehle boli %d entry nahi likhi gayi, unhe phir se boliye.", "जुड़ने से पहले बोली %d एंट्री नहीं लिखी गई, उन्हें फिर से बोलिए।", "The %d entries you said before joining were not written. Please say them again."}
 	lNoSuchHelper   = line{"%s wala koi helper nahi mila. Aapke helper: %s.", "%s वाला कोई हेल्पर नहीं मिला। आपके हेल्पर: %s।", "No helper matches %s. Your helpers: %s."}
+	lNewShopName    = line{"Nayi dukaan ka naam boliye.", "नई दुकान का नाम बोलिए।", "Tell me the new shop's name."}
+	lSetupPending   = line{"Ek nayi dukaan ka setup baaki hai. Uska naam boliye.", "एक नई दुकान का सेटअप बाकी है। उसका नाम बोलिए।", "A new shop is still being set up. Tell me its name."}
+	lTooManyShops   = line{"Ek number par %d dukaan tak ho sakti hain.", "एक नंबर पर %d दुकानें तक हो सकती हैं।", "One number can have up to %d shops."}
+	lSwitched       = line{"Ab %s ka khata khula hai.", "अब %s का खाता खुला है।", "%s's khata is open now."}
+	lAlreadyIn      = line{"Aap abhi %s mein hi hain.", "आप अभी %s में ही हैं।", "You're already in %s."}
+	lOnlyOneShop    = line{"Aapki ek hi dukaan hai. Nayi jodne ke liye boliye: nayi dukaan jodo.", "आपकी एक ही दुकान है। नई जोड़ने के लिए बोलिए: नई दुकान जोड़ो।", "You have just one shop. To add another, say: add a new shop."}
+	lWhichShop      = line{"Kaun si dukaan? %s. Naam ya number boliye.", "कौन सी दुकान? %s। नाम या नंबर बोलिए।", "Which shop? %s. Say its name or number."}
+	lAskNewShop     = line{"Nayi dukaan jodun? Haan boliye to jod dungi.", "नई दुकान जोड़ूँ? हाँ बोलिए तो जोड़ दूँगी।", "Add a new shop? Say yes and I'll add it."}
+	lNoNewShop      = line{"Theek hai, nayi dukaan nahi jodi.", "ठीक है, नई दुकान नहीं जोड़ी।", "OK, no new shop added."}
+	lNewShopDropped = line{"Nayi dukaan nahi jodi. Ab %s ka khata khula hai.", "नई दुकान नहीं जोड़ी। अब %s का खाता खुला है।", "The new shop was not added. %s's khata is open now."}
+	lHeldNotKept    = line{"(Setup ke beech kahi %d entry nahi likhi. Unhe yahan dobara boliye.)", "(सेटअप के बीच कही %d एंट्री नहीं लिखी। उन्हें यहाँ दोबारा बोलिए।)", "(%d entries said during setup were not written. Please say them again here.)"}
+	lShopNameTaken  = line{"%s naam ki dukaan pehle se hai. Ise alag naam dijiye, jaise ilaake ka naam jodkar.", "%s नाम की दुकान पहले से है। इसे अलग नाम दीजिए, जैसे इलाके का नाम जोड़कर।", "You already have a shop called %s. Give this one another name, such as with its area."}
+	lOtherShopOff   = line{"%s ki service abhi band hai, isliye wahan kuch nahi likha. Aap abhi %s mein hain.", "%s की सर्विस अभी बंद है, इसलिए वहाँ कुछ नहीं लिखा। आप अभी %s में हैं।", "%s is switched off right now, so nothing was written there. You're still in %s."}
+	lRemovedGoTo    = line{"Aapko %s se hata diya gaya hai. Ab aapke message %s mein jayenge.", "आपको %s से हटा दिया गया है। अब आपके मैसेज %s में जाएँगे।", "You were removed from %s. Your messages now go to %s."}
+	lShopsList      = line{"Aapki dukaanein: %s. Abhi %s khuli hai.", "आपकी दुकानें: %s। अभी %s खुली है।", "Your shops: %s. %s is open now."}
+	lOtherShop      = line{"Ye %s ke liye hai? Pehle boliye: %s pe chalo, phir dobara boliye.", "ये %s के लिए है? पहले बोलिए: %s पे चलो, फिर दोबारा बोलिए।", "Is this for %s? First say: switch to %s, then say it again."}
+	lShopsOnPhone   = line{"Dukaan badalne ya nayi jodne ke liye WhatsApp par boliye: dukaan badlo, ya nayi dukaan jodo.", "दुकान बदलने या नई जोड़ने के लिए व्हाट्सऐप पर बोलिए: दुकान बदलो, या नई दुकान जोड़ो।", "To switch shops or add one, say it on WhatsApp: switch shop, or add a new shop."}
+	lUnnamedShop    = line{"nayi dukaan", "नई दुकान", "new shop"}
 )
 
 // speakable drops what a voice cannot say from a chat reply (emojis, circled numbers, card and
