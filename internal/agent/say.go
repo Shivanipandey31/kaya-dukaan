@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/dhananjay6561/kaya-dukaan/internal/limits"
 )
 
 // line is one reply in Hinglish (shown), Hindi in Devanagari (spoken) and English.
@@ -69,8 +71,14 @@ var (
 	lStockAdded     = line{"%s ki %s jod di. Ab %s hai.", "%s की %s जोड़ दी। अब %s है।", "Added %[2]s of %[1]s. Now %[3]s."}
 	lStockRemoved   = line{"%s ki %s ghata di. Ab %s stock mein hai.", "%s की %s घटा दी। अब %s स्टॉक में है।", "Took %[2]s of %[1]s off. %[3]s left."}
 	lStockNowLow    = line{"Ab kam hai. %s ko %s ka order bhejun?", "अब कम है। %s को %s का ऑर्डर भेजूँ?", "That's low now. Send %s an order for %s?"}
+	lAmountTooBig   = line{"Ek baar mein %s se zyada nahi likhti, isliye kuch nahi likha.", "एक बार में %s रुपये से ज़्यादा नहीं लिखती, इसलिए कुछ नहीं लिखा।", "I write at most %s at a time, so I saved nothing."}
+	lQtyTooBig      = line{"Ek baar mein %d se zyada nahi le sakti, isliye kuch nahi likha.", "एक बार में %d से ज़्यादा नहीं ले सकती, इसलिए कुछ नहीं लिखा।", "I take at most %d at a time, so I saved nothing."}
 	lAskQty         = line{"%s kitni %s?", "%s कितनी %s?", "How many %[2]s of %[1]s?"}
 	lTooLong        = line{"Message bahut lamba hai. Chhota karke boliye, jaise: 'Ramesh ne 200 udhaar liya'.", "मैसेज बहुत लंबा है। छोटा करके बोलिए।", "That message is too long. Please keep it short, like 'Ramesh took 200 on credit'."}
+	lVoiceTooLong   = line{"Voice note bahut lamba hai. Chhota karke bhejiye, ya likh kar.", "वॉइस नोट बहुत लंबा है। छोटा करके भेजिए, या लिखकर।", "That voice note is too long. Please send a shorter one, or type it."}
+	lVoiceUsedUp    = line{"Aaj ke voice notes ki seema poori ho gayi. Abhi likh kar bhejiye, kuch der baad voice note phir chalega.", "आज के वॉइस नोट की सीमा पूरी हो गई। अभी लिखकर भेजिए, कुछ देर बाद वॉइस नोट फिर चलेगा।", "Voice notes for today are used up. Please type for now; voice notes work again in a while."}
+	lFailedNothing  = line{"Abhi kuch dikkat aa gayi, isliye ye message likha nahi gaya. Thodi der baad phir bhejiye.", "अभी कुछ दिक्कत आ गई, इसलिए ये मैसेज लिखा नहीं गया। थोड़ी देर बाद फिर भेजिए।", "Something went wrong, so this message was not saved. Please send it again in a little while."}
+	lFailedMaybe    = line{"Abhi kuch dikkat aa gayi. Dobara bhejne se pehle 'status batao' bolkar dekh lijiye ki kya likha gaya.", "अभी कुछ दिक्कत आ गई। दोबारा भेजने से पहले स्टेटस बताओ बोलकर देख लीजिए कि क्या लिखा गया।", "Something went wrong. Before sending it again, say 'status' to see what was saved."}
 	lSlowDown       = line{"Thoda ruk kar boliye, main ek-ek karke likh rahi hoon.", "थोड़ा रुककर बोलिए, मैं एक-एक करके लिख रही हूँ।", "Please slow down a little, I'm writing them one by one."}
 	lOrderAskShort  = line{"%s ko %s ka order bhejun?", "%s को %s का ऑर्डर भेजूँ?", "Send %s an order for %s?"}
 	lStockOut       = line{"%s ka stock khatam ho gaya hai.", "%s का स्टॉक खत्म हो गया है।", "%s is out of stock."}
@@ -117,27 +125,24 @@ var (
 	lHelp           = line{"Aap bol sakte hain: udhaar likhna, paise jama karna, kisi ka baaki poochhna, stock ka order, aaj ka hisaab, ya 'galat hai, hata do'.", "आप बोल सकते हैं: उधार लिखना, पैसे जमा करना, किसी का बाकी पूछना, स्टॉक का ऑर्डर, आज का हिसाब, या 'गलत है, हटा दो'।", "You can say: add credit, record a payment, ask someone's balance, order stock, today's summary, or 'that's wrong, remove it'."}
 	lUnknown        = line{"Maaf kijiye, samajh nahi aaya. Aise boliye: 'Sharma ji ne 500 diye'.", "माफ़ कीजिए, समझ नहीं आया। ऐसे बोलिए: शर्मा जी ने पाँच सौ दिए।", "Sorry, I didn't get that. Try: 'Sharma paid 500'."}
 	lCancelled      = line{"Theek hai, cancel kar diya.", "ठीक है, कैंसल कर दिया।", "Okay, cancelled."}
-	lWhatFor        = line{"Kis baat ke liye? Boliye kya likhna hai.", "किस बात के लिए? बोलिए क्या लिखना है।", "For what? Tell me what to write."}
 	lHello          = line{"Namaste %s!", "नमस्ते %s!", "Hello %s!"}
 	lSuspended      = line{"Service abhi band hai. Dobara chalu karne ke liye admin se sampark karein.", "सर्विस अभी बंद है। दोबारा चालू करने के लिए एडमिन से संपर्क करें।", "Service is off right now. Please contact the admin to turn it back on."}
 	lPlanDue        = line{"Aapka plan khatam ho gaya hai, %s mein service ruk jayegi.", "आपका प्लान खत्म हो गया है, %s में सर्विस रुक जाएगी।", "Your plan has ended. Service stops in %s."}
 	lOwnerOnly      = line{"Ye sirf malik kar sakte hain.", "ये सिर्फ़ मालिक कर सकते हैं।", "Only the owner can do that."}
+	lUndoOthers     = line{"Aapki likhi koi entry hatane ko nahi bachi. Pichhli entry helper ki hai: %s. Wo hatani ho to boliye: 'helper wali entry hata do'.", "आपकी लिखी कोई एंट्री हटाने को नहीं बची। पिछली एंट्री हेल्पर की है: %s। वो हटानी हो तो बोलिए, हेल्पर वाली एंट्री हटा दो।", "Nothing you wrote is left to undo. The last entry is a helper's: %s. To remove it, say 'undo the helper's entry'."}
 	lUndoNotYours   = line{"Pichhli entry kisi aur ne likhi thi. Use sirf malik hata sakte hain.", "पिछली एंट्री किसी और ने लिखी थी। उसे सिर्फ़ मालिक हटा सकते हैं।", "Someone else wrote the last entry. Only the owner can remove it."}
 	lHelperCode     = line{"Helper ke phone se mujhe ye code bhejiye: %s. Ye 10 minute chalega.", "हेल्पर के फ़ोन से मुझे ये कोड भेजिए: %s। ये दस मिनट चलेगा।", "From your helper's phone, send me this code: %s. It works for 10 minutes."}
 	lJoinWelcome    = line{"Namaste! Ab aap %s mein helper hain. Udhaar aur jama likhwa sakte hain, aur baaki ya stock pooch sakte hain.", "नमस्ते! अब आप %s में हेल्पर हैं। उधार और जमा लिखवा सकते हैं, और बाकी या स्टॉक पूछ सकते हैं।", "Namaste! You are now a helper at %s. You can write credit and payments, and ask about balances or stock."}
 	lBadCode        = line{"Ye code sahi nahi hai ya purana ho gaya. Malik se naya code mangiye.", "ये कोड सही नहीं है या पुराना हो गया। मालिक से नया कोड माँगिए।", "That code is wrong or has expired. Please ask the owner for a new one."}
 	lCodeTaken      = line{"Ye number pehle se ek dukaan se juda hai, isliye helper nahi ban sakta.", "ये नंबर पहले से एक दुकान से जुड़ा है, इसलिए हेल्पर नहीं बन सकता।", "This number already belongs to a shop, so it can't join as a helper."}
 	lCodeWait       = line{"Bahut galat code aaye. Thodi der baad koshish kijiye.", "बहुत गलत कोड आए। थोड़ी देर बाद कोशिश कीजिए।", "Too many wrong codes. Please try again later."}
-	lSignupStale    = line{"Ye code nahi chala: galat hai, purana ho gaya ya pehle hi use ho chuka. App mein naya code lekar phir bhejiye.", "ये कोड नहीं चला: गलत है, पुराना हो गया या पहले ही इस्तेमाल हो चुका। ऐप में नया कोड लेकर फिर भेजिए।", "That code didn't work: it's wrong, expired or already used. Get a new code in the app and send it again."}
-	lSignedIn       = line{"Number verify ho gaya, aap app ya website mein login ho gaye. Ye code sirf aapke apne phone ya computer ke liye tha. Agar kisi aur ke kehne par bheja hai, to Kaya mein ⋯ → Signed-in devices kholkar us device ko turant sign out kijiye.", "नंबर वेरिफ़ाई हो गया, आप ऐप या वेबसाइट में लॉगिन हो गए। ये कोड सिर्फ़ आपके अपने फ़ोन या कंप्यूटर के लिए था। अगर किसी और के कहने पर भेजा है, तो काया में ⋯ → Signed-in devices खोलकर उस डिवाइस को तुरंत साइन आउट कीजिए।", "Your number is verified and you're signed in on the app or the website. This code was only for your own phone or computer. If someone else asked you to send it, open ⋯ → Signed-in devices in Kaya and sign that device out right away."}
-	lNotSignedUp    = line{"Namaste! Kaya Dukaan sirf registered dukaanon ke liye hai. Judne ke liye Kaya app se sign up kijiye.", "नमस्ते! काया दुकान सिर्फ़ रजिस्टर्ड दुकानों के लिए है। जुड़ने के लिए काया ऐप से साइन अप कीजिए।", "Namaste! Kaya Dukaan is only for registered shops. To join, please sign up in the Kaya app."}
-	lSignupAt       = line{"Yahan se: %s", "यहाँ से: %s", "Here: %s"}
 	lNoHelpers      = line{"Abhi koi helper nahi hai. Jodne ke liye 'Helper add karo' boliye.", "अभी कोई हेल्पर नहीं है। जोड़ने के लिए 'हेल्पर ऐड करो' बोलिए।", "You have no helpers yet. Say 'add a helper' to add one."}
 	lHelpers        = line{"Aapke helper: %s.", "आपके हेल्पर: %s।", "Your helpers: %s."}
 	lHelperJoined   = line{"%s ab aapki dukaan mein helper hai.", "%s अब आपकी दुकान में हेल्पर है।", "%s is now a helper in your shop."}
 	lHelperRemoved  = line{"%s ko hata diya. Ye number ab is dukaan mein kuch nahi likh payega.", "%s को हटा दिया। ये नंबर अब इस दुकान में कुछ नहीं लिख पाएगा।", "Removed %s. That number can no longer write in this shop."}
 	lConfirmHelper  = line{"%s ko hata dun?", "%s को हटा दूँ?", "Remove %s?"}
 	lWhichHelper    = line{"Kise hataun? %s", "किसे हटाऊँ? %s", "Which helper should I remove? %s"}
+	lJoinAskHeld    = line{"Setup ke dauraan boli %d entry abhi likhi nahi gayi. Helper banne par wo hat jayengi. Phir bhi judna hai to code ek baar aur bhejiye.", "सेटअप के दौरान बोली %d एंट्री अभी लिखी नहीं गई। हेल्पर बनने पर वो हट जाएँगी। फिर भी जुड़ना है तो कोड एक बार और भेजिए।", "The %d entries you said during setup are not written yet. Joining as a helper drops them. To join anyway, send the code once more."}
 	lJoinDropped    = line{"Judne se pehle boli %d entry nahi likhi gayi, unhe phir se boliye.", "जुड़ने से पहले बोली %d एंट्री नहीं लिखी गई, उन्हें फिर से बोलिए।", "The %d entries you said before joining were not written. Please say them again."}
 	lNoSuchHelper   = line{"%s wala koi helper nahi mila. Aapke helper: %s.", "%s वाला कोई हेल्पर नहीं मिला। आपके हेल्पर: %s।", "No helper matches %s. Your helpers: %s."}
 )
@@ -191,6 +196,23 @@ func sayRich(r rich, lang string) *Reply {
 }
 
 var (
+	// What Kaya says in WhatsApp sign-up and sign-in.
+	rSignupStale = rich{
+		line{"Ye code nahi chala ❌\nGalat hai, purana ho gaya ya pehle hi use ho chuka.\n👉 App mein naya code lekar phir bhejiye.", "ये कोड नहीं चला ❌\nगलत है, पुराना हो गया या पहले ही इस्तेमाल हो चुका।\n👉 ऐप में नया कोड लेकर फिर भेजिए।", "That code didn't work ❌\nIt's wrong, expired or already used.\n👉 Get a new code in the app and send it again."},
+		line{"Ye code nahi chala. Galat hai, purana ho gaya ya pehle hi use ho chuka. App mein naya code lekar phir bhejiye.", "ये कोड नहीं चला। गलत है, पुराना हो गया या पहले ही इस्तेमाल हो चुका। ऐप में नया कोड लेकर फिर भेजिए।", "That code didn't work. It's wrong, expired or already used. Get a new code in the app and send it again."},
+	}
+	rSignedIn = rich{
+		line{"Number verify ho gaya ✅\nAap app ya website mein login ho gaye 📱\n⚠️ Ye code sirf aapke apne phone ya computer ke liye tha.\nKisi aur ke kehne par bheja hai? Kaya app ki Settings ya website ke ⋯ menu mein login wale devices kholkar us device ko turant sign out kijiye.", "नंबर वेरिफ़ाई हो गया ✅\nआप ऐप या वेबसाइट में लॉगिन हो गए 📱\n⚠️ ये कोड सिर्फ़ आपके अपने फ़ोन या कंप्यूटर के लिए था।\nकिसी और के कहने पर भेजा है? काया ऐप की सेटिंग्स या वेबसाइट के ⋯ मेन्यू में लॉगिन वाले डिवाइस खोलकर उस डिवाइस को तुरंत साइन आउट कीजिए।", "Your number is verified ✅\nYou're signed in on the app or the website 📱\n⚠️ This code was only for your own phone or computer.\nDid someone else ask you to send it? Open the signed-in devices in the Kaya app's Settings or the website's ⋯ menu, and sign that device out right away."},
+		line{"Number verify ho gaya, aap app ya website mein login ho gaye. Ye code sirf aapke apne phone ya computer ke liye tha. Agar kisi aur ke kehne par bheja hai, to Kaya app ki Settings ya website ke menu mein login wale devices kholkar us device ko turant sign out kijiye.", "नंबर वेरिफ़ाई हो गया, आप ऐप या वेबसाइट में लॉगिन हो गए। ये कोड सिर्फ़ आपके अपने फ़ोन या कंप्यूटर के लिए था। अगर किसी और के कहने पर भेजा है, तो काया ऐप की सेटिंग्स या वेबसाइट के मेन्यू में लॉगिन वाले डिवाइस खोलकर उस डिवाइस को तुरंत साइन आउट कीजिए।", "Your number is verified and you're signed in on the app or the website. This code was only for your own phone or computer. If someone else asked you to send it, open the signed-in devices in the Kaya app's Settings or the website's menu, and sign that device out right away."},
+	}
+	rNotSignedUp = rich{
+		line{"Namaste 🙏\nKaya Dukaan sirf registered dukaanon ke liye hai.\n👉 Judne ke liye Kaya app se sign up kijiye.", "नमस्ते 🙏\nकाया दुकान सिर्फ़ रजिस्टर्ड दुकानों के लिए है।\n👉 जुड़ने के लिए काया ऐप से साइन अप कीजिए।", "Namaste 🙏\nKaya Dukaan is only for registered shops.\n👉 To join, please sign up in the Kaya app."},
+		line{"Namaste! Kaya Dukaan sirf registered dukaanon ke liye hai. Judne ke liye Kaya app se sign up kijiye.", "नमस्ते! काया दुकान सिर्फ़ रजिस्टर्ड दुकानों के लिए है। जुड़ने के लिए काया ऐप से साइन अप कीजिए।", "Namaste! Kaya Dukaan is only for registered shops. To join, please sign up in the Kaya app."},
+	}
+	rSignupAt = rich{
+		line{"🔗 Yahan se: %s", "🔗 यहाँ से: %s", "🔗 Here: %s"},
+		line{"Link chat mein hai.", "लिंक चैट में है।", "The link is in the chat."},
+	}
 	rSignedUp = rich{
 		line{"Number verify ho gaya ✅", "नंबर वेरिफ़ाई हो गया ✅", "Your number is verified ✅"},
 		line{"Number verify ho gaya.", "नंबर वेरिफ़ाई हो गया।", "Your number is verified."},
@@ -253,6 +275,18 @@ var (
 	rSwitched = rich{
 		line{"Theek hai 🙂", "ठीक है 🙂", "Sure 🙂"},
 		line{"Theek hai.", "ठीक है।", "Sure."},
+	}
+	rOkay = rich{
+		line{"👍 Theek hai!", "👍 ठीक है!", "👍 Okay!"},
+		line{"Theek hai!", "ठीक है!", "Okay!"},
+	}
+	rOrderAgain = rich{
+		line{"Order bhejun? Bhejna ho to 'Haan' boliye.", "ऑर्डर भेजूँ? भेजना हो तो 'हाँ' बोलिए।", "Send the order? Say 'yes' to send it."},
+		line{"Order bhejun? Bhejna ho to haan boliye.", "ऑर्डर भेजूँ? भेजना हो तो हाँ बोलिए।", "Send the order? Say yes to send it."},
+	}
+	rRemindAgain = rich{
+		line{"Yaad dilaun? Bhejna ho to 'Haan' boliye.", "याद दिलाऊँ? भेजना हो तो 'हाँ' बोलिए।", "Send reminders? Say 'yes' to send them."},
+		line{"Yaad dilaun? Bhejna ho to haan boliye.", "याद दिलाऊँ? भेजना हो तो हाँ बोलिए।", "Send reminders? Say yes to send them."},
 	}
 	rSaved      = rich{line{"✅ Likh diya!", "✅ लिख दिया!", "✅ Saved!"}, line{}}
 	rFirstKhata = rich{
@@ -333,6 +367,10 @@ func localOptions(opts []string, lang string) []string {
 	}
 	return out
 }
+
+func amountTooBig() line { return lAmountTooBig.f(rupees(limits.Amount)) }
+
+func qtyTooBig() line { return lQtyTooBig.f(limits.Qty) }
 
 // rupees formats with Indian digit grouping: 125000 -> ₹1,25,000.
 func rupees(n int64) string {

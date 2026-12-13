@@ -95,7 +95,7 @@ func TestADecimalPointStaysInOneToken(t *testing.T) {
 		"2.25kg":       {"2.25", "kg"},
 		"bas. 5 kilo":  {"bas", "5", "kilo"},
 		"5. kilo":      {"5", "kilo"},
-		"1.2.3":        {"1.2", "3"},
+		"1.2.3":        {"1.2.3"},
 		"₹260.50 diye": {"₹", "260.50", "diye"},
 	} {
 		got := Tokens(text)

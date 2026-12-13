@@ -278,7 +278,8 @@ func TestAnAmountInTwoParts(t *testing.T) {
 
 func TestAnImpossibleAmountWritesNothing(t *testing.T) {
 	r := newRig(t)
-	r.expect("aata ki 1500000000 bori aa gayi", "पक्का समझ नहीं आया")
+	r.expect("aata ki 1500000000 bori aa gayi", "10000 से ज़्यादा नहीं")
+	r.expect("aata ki 300 bori aa gayi", "10000 से ज़्यादा नहीं")
 	if got, _ := r.stockOf("Aata"); got != 100 {
 		t.Fatalf("stock %v, want 100", got)
 	}

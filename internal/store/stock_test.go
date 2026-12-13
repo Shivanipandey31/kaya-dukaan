@@ -82,14 +82,14 @@ func TestUndoPutsBackThePackSizesAChangeReplaced(t *testing.T) {
 	if err := st.RecordAction(ctx, sh.ID, "stock", "Pack: 1 bori = 30 kilo Cheeni", "pack_changes", change, nil); err != nil {
 		t.Fatal(err)
 	}
-	if a, err := st.UndoLast(ctx, sh.ID, time.Minute, nil); err != nil || a.RefTable != "pack_changes" {
+	if a, err := st.UndoLast(ctx, sh.ID, time.Minute, UndoScope{}); err != nil || a.RefTable != "pack_changes" {
 		t.Fatalf("undo: %+v %v", a, err)
 	}
 	ps, _ := st.Products(ctx, sh.ID)
 	if ps[0].Packs["bori"] != 50 {
 		t.Fatalf("packs after undo %v, want the 50 kilo bori back", ps[0].Packs)
 	}
-	if _, err := st.UndoLast(ctx, sh.ID, time.Minute, nil); !errors.Is(err, ErrNothingToUndo) {
+	if _, err := st.UndoLast(ctx, sh.ID, time.Minute, UndoScope{}); !errors.Is(err, ErrNothingToUndo) {
 		t.Fatalf("a second undo: %v, want nothing left", err)
 	}
 }
