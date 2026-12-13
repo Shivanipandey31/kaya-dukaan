@@ -146,6 +146,7 @@ type Order struct {
 	Unit            string    `json:"unit"`
 	Message         string    `json:"message"`
 	Status          string    `json:"status"`
+	Goods           string    `json:"goods"`
 	CreatedAt       time.Time `json:"created_at"`
 }
 
@@ -479,8 +480,8 @@ func (s *Store) CreateOrder(ctx context.Context, shopID, distributorID int64, pr
 	}
 	var id int64
 	err := s.shop(shopID).row(ctx, `
-INSERT INTO orders (shop_id, distributor_id, product_id, qty, unit, message)
-SELECT $1, d.id, p.id, $4::numeric, $5, $6
+INSERT INTO orders (shop_id, distributor_id, product_id, qty, unit, message, goods)
+SELECT $1, d.id, p.id, $4::numeric, $5, $6, CASE WHEN p.id IS NULL THEN 'none' ELSE 'awaited' END
 FROM distributors d LEFT JOIN products p ON p.id = $3 AND p.shop_id = $1
 WHERE d.id = $2 AND d.shop_id = $1 AND ($3::bigint IS NULL OR p.id IS NOT NULL)
 RETURNING id`, shopID, distributorID, productID, qty, unit, message).Scan(&id)
@@ -495,12 +496,12 @@ WHERE id = $2 AND shop_id = $1`, shopID, id, status))
 func (s *Store) Orders(ctx context.Context, shopID int64, limit int) ([]Order, error) {
 	return query(ctx, s.shop(shopID), `
 SELECT o.id, d.name, COALESCE(p.name, ''), o.qty, o.unit, o.message,
-       CASE WHEN o.undone_at IS NOT NULL THEN 'cancelled' ELSE o.status END, o.created_at
+       CASE WHEN o.undone_at IS NOT NULL THEN 'cancelled' ELSE o.status END, o.goods, o.created_at
 FROM orders o JOIN distributors d ON d.id = o.distributor_id AND d.shop_id = o.shop_id
 LEFT JOIN products p ON p.id = o.product_id AND p.shop_id = o.shop_id
 WHERE o.shop_id = $1 ORDER BY o.created_at DESC LIMIT $2`, []any{shopID, limit}, func(r pgx.CollectableRow) (Order, error) {
 		var o Order
-		err := r.Scan(&o.ID, &o.DistributorName, &o.ProductName, &o.Qty, &o.Unit, &o.Message, &o.Status, &o.CreatedAt)
+		err := r.Scan(&o.ID, &o.DistributorName, &o.ProductName, &o.Qty, &o.Unit, &o.Message, &o.Status, &o.Goods, &o.CreatedAt)
 		return o, err
 	})
 }
@@ -686,6 +687,10 @@ FROM stock_moves m WHERE m.id = $1 AND m.shop_id = $2 AND p.id = m.product_id AN
 			if err == nil {
 				err = changed(tx.Exec(ctx, `UPDATE stock_moves SET undone_at = now() WHERE id = $1 AND shop_id = $2`, a.RefID, shopID))
 			}
+			if err == nil {
+				_, err = tx.Exec(ctx, `UPDATE orders SET goods = 'awaited', goods_move_id = NULL, goods_at = NULL
+WHERE goods_move_id = $1 AND shop_id = $2 AND goods = 'received'`, a.RefID, shopID)
+			}
 		case "pack_changes":
 			// A change puts back the whole map from before it, so it is undone only while it is
 			// the product's newest: undoing an older one would wipe the sizes told since.
@@ -730,6 +735,8 @@ type DaySummary struct {
 	Outstanding      int64      `json:"outstanding"`
 	CustomersOwing   int        `json:"customers_owing"`
 	Overdue          []Customer `json:"overdue"`
+	// GoodsAwaited counts orders whose goods have not come yet.
+	GoodsAwaited int `json:"goods_awaited"`
 }
 
 // OverdueAfter is how long a customer can owe without paying before Kaya offers a reminder.
@@ -747,6 +754,10 @@ SELECT `+sum("amount", "kind = 'credit'")+`,
 FROM entries WHERE shop_id = $1 AND undone_at IS NULL AND created_at >= $2`, shopID, since).
 		Scan(&d.CreditGiven, &d.CreditCount, &d.PaymentsReceived, &d.PaymentCount)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.shop(shopID).row(ctx, `SELECT count(*) FROM orders o JOIN products p ON p.id = o.product_id AND p.shop_id = o.shop_id
+WHERE o.shop_id = $1 AND o.goods = 'awaited' AND o.undone_at IS NULL`, shopID).Scan(&d.GoodsAwaited); err != nil {
 		return nil, err
 	}
 	customers, err := s.Customers(ctx, shopID)
