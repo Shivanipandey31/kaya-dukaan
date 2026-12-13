@@ -85,6 +85,10 @@ func levenshtein(a, b string) int {
 // FindNames scores every candidate against the tokens. A candidate scores by how many words of
 // one of its names appear in order; honorifics ("ji", "bhaiya") count half and never match alone.
 func FindNames(toks []string, cands []Candidate) []Match {
+	return findNames(toks, cands, nil)
+}
+
+func findNames(toks []string, cands []Candidate, keep func(c Candidate, words []string, start int) bool) []Match {
 	canon := make([]string, len(toks))
 	bare := make([][]string, len(toks))
 	for i, t := range toks {
@@ -100,7 +104,7 @@ func FindNames(toks []string, cands []Candidate) []Match {
 		for _, p := range phrases {
 			words := strings.Fields(Translit(strings.ToLower(p)))
 			score, start, end := matchPhrase(canon, bare, words)
-			if score > best.Score {
+			if score > best.Score && (keep == nil || keep(c, words, start)) {
 				best.Score, best.Start, best.End, best.Phrase = score, start, end, p
 			}
 		}
@@ -173,6 +177,61 @@ func SaidName(toks []string, m Match, first bool) string {
 	}
 	return strings.TrimSpace(strings.Join(words, " "))
 }
+
+// FindItems is FindNames for the shop's goods. A one-word name such as "dal" or "tel" does not
+// count when another word comes just before it that the goods are not called by: "moong dal" is not
+// Toor dal, while "dal", "arhar dal" and "toor dal" are. Goods called by that one word themselves
+// keep it, so "basmati chawal" is still Chawal. A word of skip (the distributor or customer named) or
+// of other goods named is never such a word. The second list is the goods left out, each spanning
+// the word before it, so the caller can use "Moong dal" as a new name.
+func FindItems(toks []string, cands []Candidate, skip ...Match) (items, other []Match) {
+	all := FindNames(toks, cands)
+	canon := make([]string, len(toks))
+	for i, t := range toks {
+		canon[i] = Canon(t)
+	}
+	within := func(i int, ms []Match, not int) bool {
+		return slices.ContainsFunc(ms, func(m Match) bool { return i >= m.Start && i < m.End && !(not >= m.Start && not < m.End) })
+	}
+	called := func(c Candidate, w string) bool {
+		for _, p := range append([]string{c.Name}, c.Aliases...) {
+			for _, pw := range strings.Fields(Translit(strings.ToLower(p))) {
+				if similar(w, Canon(pw)) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	qualified := func(c Candidate, words []string, start int) bool {
+		if len(words) != 1 || start < 1 {
+			return false
+		}
+		if name := strings.Fields(Translit(strings.ToLower(c.Name))); len(name) == 1 && similar(Canon(name[0]), Canon(words[0])) {
+			return false
+		}
+		i := start - 1
+		return !within(i, skip, -1) && !within(i, all, start) && kindWord(toks[i], canon[i]) && !called(c, canon[i])
+	}
+	items = findNames(toks, cands, func(c Candidate, words []string, start int) bool { return !qualified(c, words, start) })
+	for _, m := range all {
+		if !slices.ContainsFunc(items, func(i Match) bool { return i.ID == m.ID && i.Name == m.Name }) && m.Start > 0 {
+			m.Start--
+			other = append(other, m)
+		}
+	}
+	return items, other
+}
+
+// kindWord reports a word that may say which kind of goods: "moong" in "moong dal", not "2", "kilo",
+// "ka" or "bhejo".
+func kindWord(tok, canon string) bool {
+	return !isNumStr(tok) && numberWords[canon] == 0 && !isUnit(tok) && !notProduct[canon] && !fillerWords[canon] && !orderVerbs[canon] &&
+		!orderOnly[canon] && !notSupplier[canon] && !goodsWords[canon] && !honorifics[canon] && !moneyMarks[canon] && !onlyWords[canon] &&
+		!yesWords[canon] && !noWords[canon] && !whoseWords[canon] && !allWords[canon] && !notKind[canon] && !southWord(canon)
+}
+
+var notKind = set("wo woh vo vah ye yeh yah wahi vahi yahi vohi yehi isi usi koi kuch thoda thodi thode zyada jyada bhi naya nayi naye purana purani wala wali wale aur or bas sirf my your this that some more")
 
 // Resolve picks a single match, or returns several when the top ones tie.
 func Resolve(matches []Match) (one *Match, ties []Match) {

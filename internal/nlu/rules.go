@@ -205,7 +205,9 @@ func (Rules) parse(ctx context.Context, text, langHint string, c Context) Intent
 
 	in2, out := stockMoved(canon)
 	moved := (in2 || out) && unitQty(toks)
-	if r, ok := receiveSaid(toks, canon, c, FindNames(toks, c.Products)); ok {
+	products, others := FindItems(toks, c.Products, append(FindNames(toks, c.distributorCands()), matches...)...)
+	products = notKeywords(products, canon)
+	if r, ok := receiveSaid(toks, canon, c, products); ok {
 		r.Engine, r.Lang = in.Engine, in.Lang
 		return r
 	}
@@ -241,7 +243,6 @@ func (Rules) parse(ctx context.Context, text, langHint string, c Context) Intent
 		return in
 	}
 
-	products := notKeywords(FindNames(toks, c.Products), canon)
 	if f, ok := followUp(toks, canon, c, products, named); ok {
 		in.Type, in.Confidence = f.Type, 0.85
 		in.Product, in.Customer = f.Product, f.Customer
@@ -274,10 +275,13 @@ func (Rules) parse(ctx context.Context, text, langHint string, c Context) Intent
 		}
 	}
 	stockWords := anyOf(canon, "kitna", "kitni", "kitne", "bacha", "bachi", "bache", "left", "how much", "how many", "stock") || countIn(canon, southHow) > 0 || southLeft.in(canon)
-	if !orderWords && stockWords && named == nil && (len(products) > 0 || has(canon, "stock")) {
+	if !orderWords && stockWords && named == nil && (len(products) > 0 || len(others) > 0 || has(canon, "stock")) {
 		in.Type, in.Confidence = Stock, 0.9
-		if len(products) > 0 {
+		switch {
+		case len(products) > 0:
 			in.Product = products[0].Name
+		case len(others) > 0:
+			in.Product, _ = productName(toks, others[0].Start, others[0].End)
 		}
 		return in
 	}
@@ -491,7 +495,7 @@ func askedStockOf(toks, canon []string) string {
 func orderChange(toks, canon []string, products []Candidate, in Intent) (Intent, bool) {
 	in.Type, in.Confidence = Reorder, 0.85
 	var product Match
-	if m := FindNames(toks, products); len(m) > 0 {
+	if m, _ := FindItems(toks, products); len(m) > 0 {
 		product = m[0]
 		in.Product = m[0].Name
 	}
