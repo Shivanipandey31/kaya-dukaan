@@ -8,6 +8,7 @@ import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.Multipart
 import retrofit2.http.POST
+import retrofit2.http.PUT
 import retrofit2.http.Part
 import retrofit2.http.Path
 
@@ -47,6 +48,22 @@ interface KayaApi {
         @Part("lang") lang: RequestBody,
     ): SayResponse
 
+    @POST("api/push/token")
+    suspend fun registerPush(@Body body: PushTokenRequest): Response<Unit>
+
+    @DELETE("api/push/token")
+    suspend fun unregisterPush(): Response<Unit>
+
     @POST("api/shops/{id}/lang")
     suspend fun setLang(@Path("id") shopId: Long, @Body body: LangRequest): Response<Unit>
+
+    @PUT("api/shops/{id}/customers/{customerId}/phone")
+    suspend fun setCustomerPhone(
+        @Path("id") shopId: Long,
+        @Path("customerId") customerId: Long,
+        @Body body: PhoneRequest,
+    ): PhoneResponse
+
+    @GET("api/shops/{id}/customers/no-phone")
+    suspend fun customersWithoutPhone(@Path("id") shopId: Long): NoPhoneList
 }

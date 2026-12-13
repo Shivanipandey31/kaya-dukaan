@@ -74,7 +74,10 @@ type Agent struct {
 	OnChange   func(shopID int64)
 	// OnHelperEntry is told when a helper writes an entry, so the owner can hear of it. It must not block.
 	OnHelperEntry func(shopID int64)
-	Log           *slog.Logger
+	// OnNewKhata is told of a khata opened without a number, so the owner's app can look it up in
+	// the phone's contacts. It must not block.
+	OnNewKhata func(shopID, customerID int64)
+	Log        *slog.Logger
 }
 
 type Input struct {
@@ -489,6 +492,7 @@ const (
 	pendConfirmHelper  pendingKind = "confirm_helper"
 	pendSendOrder      pendingKind = "send_order"
 	pendSendReminders  pendingKind = "send_reminders"
+	pendAskPhone       pendingKind = "ask_phone"
 	pendAskPack        pendingKind = "ask_pack"
 	pendOnboard        pendingKind = "onboard"
 )
@@ -507,13 +511,15 @@ func (k pendingKind) asking() (q string, known bool) {
 		return "credit or payment", true
 	case pendSendOrder:
 		return nlu.AskOrder, true
+	case pendAskPhone:
+		return "phone number", true
 	case pendCreateCustomer, pendConfirmHelper, pendSendReminders:
 		return "confirm", true
 	case pendAskPack:
 		return "pack size (a number)", true
 	case pendAskSupplier:
 		return "who supplies the item (a distributor's name)", true
-	case pendAskPhone:
+	case pendSupplierPhone:
 		return "the distributor's mobile number", true
 	case pendGoods:
 		return "add the ordered goods to stock now, or keep them pending until they arrive", true
@@ -612,8 +618,19 @@ func (a *Agent) respond(ctx context.Context, shop *store.Shop, in Input) (*Reply
 		intent.Lang = hint
 	}
 	lang = intent.Lang
+	if in.Source == "whatsapp" {
+		lang, _ = whatsappLang(lang, text, shop.Lang)
+	}
 	t := turn{a: a, shop: shop, data: data, in: in, intent: &intent, lang: lang, text: text, member: in.Member}
+	r, err := t.respond(ctx, pending, setup)
+	if err == nil {
+		err = a.tellSoon(ctx, &t, r)
+	}
+	return r, err
+}
 
+func (t *turn) respond(ctx context.Context, pending *store.Pending, setup setupState) (*Reply, error) {
+	shop, intent, lang := t.shop, t.intent, t.lang
 	if !shop.Onboarded {
 		r, err := t.onboard(ctx, setup)
 		return t.tag(r), err
@@ -659,6 +676,8 @@ type turn struct {
 	member *store.Member
 	// target is the order whose goods a stock line is for, when one was picked.
 	target *int64
+	// soonSaid is set once the reply already says which languages are coming.
+	soonSaid bool
 }
 
 func (t *turn) tag(r *Reply) *Reply {
@@ -993,6 +1012,9 @@ func (t *turn) openKhata(ctx context.Context, name string) (int64, error) {
 		return 0, err
 	}
 	t.data.customers = append(t.data.customers, store.Customer{ID: id, Name: name, Aliases: aliases})
+	if t.a.OnNewKhata != nil {
+		t.a.OnNewKhata(t.shop.ID, id)
+	}
 	return id, nil
 }
 
@@ -1664,7 +1686,7 @@ func (t *turn) summary(ctx context.Context) (*Reply, error) {
 		var ids []int64
 		for _, c := range s.Overdue {
 			names = append(names, fmt.Sprintf("%s (%s)", c.Name, rupees(c.Balance)))
-			withDigits = append(withDigits, fmt.Sprintf("%s (%s%s)", c.Name, rupees(c.Balance), lastFour(c.Phone)))
+			withDigits = append(withDigits, fmt.Sprintf("%s (%s%s)", c.Name, rupees(c.Balance), shownNumber(c)))
 			ids = append(ids, c.ID)
 		}
 		shown = l.join(lOverdue.f(len(s.Overdue), strings.Join(withDigits, ", ")))
@@ -1731,8 +1753,14 @@ func (t *turn) askRemind(ctx context.Context, cust *store.Customer, call string)
 	if cust.RemindersOff {
 		return t.say(lRemindOff.f(call)).with("reminders", nil), nil
 	}
+	if cust.Phone == "" {
+		return t.askPhone(ctx, cust, call, line{})
+	}
 	if err := t.setPending(ctx, pendSendReminders, pendingEntry{Customers: []int64{cust.ID}, Said: t.text}); err != nil {
 		return nil, err
+	}
+	if cust.PhoneCheck {
+		return sayRich(rRemindNewNumber.f(call, rupees(cust.Balance), store.MaskPhone(cust.Phone)), t.lang).with("confirm", nil, "Haan", "Nahi"), nil
 	}
 	r := t.say(lRemindAsk.f(call, rupees(cust.Balance)))
 	r.Text += endsIn(cust.Phone)
@@ -1742,6 +1770,8 @@ func (t *turn) askRemind(ctx context.Context, cust *store.Customer, call string)
 func (t *turn) sendReminders(ctx context.Context, ids []int64) (*Reply, error) {
 	sent, queued := 0, 0
 	var noPhone, off []string
+	var seen []int64
+	var ask *store.Customer
 	var out []map[string]any
 	from := newSentFor(t.shop)
 	for _, id := range ids {
@@ -1776,8 +1806,14 @@ func (t *turn) sendReminders(ctx context.Context, ids []int64) (*Reply, error) {
 			sent++
 		case "no_phone":
 			noPhone = append(noPhone, c.Name)
+			if ask == nil {
+				ask = c
+			}
 		default:
 			queued++
+		}
+		if c.PhoneCheck && status != "no_phone" {
+			seen = append(seen, c.ID)
 		}
 		out = append(out, map[string]any{"customer": c.Name, "amount": c.Balance, "status": status, "message": msg})
 	}
@@ -1793,6 +1829,19 @@ func (t *turn) sendReminders(ctx context.Context, ids []int64) (*Reply, error) {
 	}
 	if len(off) > 0 {
 		l = l.join(lRemindOff.f(strings.Join(off, ", ")))
+	}
+	if len(seen) > 0 {
+		if err := t.a.Store.PhoneSeen(ctx, t.shop.ID, seen); err != nil {
+			return nil, err
+		}
+	}
+	if ask != nil {
+		r, err := t.askPhone(ctx, ask, ask.Name, l)
+		if err != nil {
+			return nil, err
+		}
+		r.Saved = true
+		return r.with("reminders", out), nil
 	}
 	r := t.say(l)
 	r.Saved = true
@@ -1914,10 +1963,12 @@ func (t *turn) status(ctx context.Context) (*Reply, error) {
 // setupState is where a new shop is in setup. The step comes from the shop row: no name yet, or a
 // name and no owner answer. Entries said before setup is done wait in the pending question.
 type setupState struct {
-	Held    []heldEntry `json:"held,omitempty"`
-	expired []heldEntry
-	greeted bool
-	away    bool
+	Held []heldEntry `json:"held,omitempty"`
+	// LangAsked is set while the WhatsApp welcome's language question waits for an answer.
+	LangAsked bool `json:"lang_asked,omitempty"`
+	expired   []heldEntry
+	greeted   bool
+	away      bool
 }
 
 // heldEntry is an entry said before setup was done. Kaya reads it back ("phir Ramesh ke ₹200 likh
@@ -2027,6 +2078,11 @@ func (t *turn) onboard(ctx context.Context, s setupState) (*Reply, error) {
 
 func (t *turn) setupStep(ctx context.Context, s setupState) (*Reply, error) {
 	q := s.question(t.shop)
+	if s.LangAsked && q != nlu.SetupOwner {
+		if r, done, err := t.langAnswer(ctx, &s); done {
+			return r, err
+		}
+	}
 	switched, err := t.setupLang(ctx, q == nlu.SetupStart)
 	if err != nil {
 		return nil, err
@@ -2074,6 +2130,8 @@ func (t *turn) askedShop(ctx context.Context, s setupState, q string, switched b
 		}
 		return sayRich(rDropHeld.then(rAskShop), t.lang).with("cancelled", nil), nil
 	case in.Type == nlu.Onboard && name != "":
+	case q == nlu.SetupStart && t.whatsapp():
+		return t.askLang(ctx, s)
 	case q == nlu.SetupStart:
 		return sayRich(rIntro.then(rPitch).then(rAskShop), t.lang).with("welcome", nil), nil
 	default:
@@ -2215,6 +2273,11 @@ func (t *turn) setupLang(ctx context.Context, first bool) (bool, error) {
 	case nlu.EnglishSentence(t.text):
 		lang = "en"
 	}
+	// On WhatsApp a language not spoken yet changes nothing: the reply stays Hindi or English and the
+	// shop keeps the language picked in the app, unless the owner picks Hindi or English.
+	if t.whatsapp() && (!spoken(lang) || !spoken(t.shop.Lang) && nlu.AskedLang(t.text) == "") {
+		return false, nil
+	}
 	t.lang = lang
 	if lang == t.shop.Lang {
 		return false, nil
@@ -2242,7 +2305,12 @@ func (t *turn) askAgain(hint, question rich, switched bool, s setupState, restar
 }
 
 func (t *turn) finishSetup(ctx context.Context, owner string) error {
-	if err := t.a.Store.FinishOnboarding(ctx, t.shop.ID, t.shop.Name, owner, t.lang); err != nil {
+	lang := t.lang
+	if t.whatsapp() && !spoken(t.shop.Lang) {
+		// Kannada or Tamil, picked in the app, stays the shop's language while WhatsApp speaks Hindi.
+		lang = t.shop.Lang
+	}
+	if err := t.a.Store.FinishOnboarding(ctx, t.shop.ID, t.shop.Name, owner, lang); err != nil {
 		return err
 	}
 	if err := t.a.Store.StartTrial(ctx, t.shop.ID); err != nil {
@@ -2297,6 +2365,13 @@ func (t *turn) resolvePending(ctx context.Context, p *store.Pending) (*Reply, er
 	}
 
 	switch pendingKind(p.Kind) {
+	case pendAskPhone:
+		if t.member.IsHelper() || len(pe.Customers) != 1 {
+			break
+		}
+		if phone, ok := phoneIn(t.text); ok {
+			return t.savePhone(ctx, pe.Customers[0], phone, clear)
+		}
 	case pendAskAmount:
 		amount, tooBig, unclear := in.Amount, in.AmountTooBig, false
 		if amount == 0 {
@@ -2478,7 +2553,7 @@ func (t *turn) resolvePending(ctx context.Context, p *store.Pending) (*Reply, er
 		if r, err := t.supplierGiven(ctx, pe); r != nil || err != nil {
 			return r, err
 		}
-	case pendAskPhone:
+	case pendSupplierPhone:
 		if r, err := t.phoneGiven(ctx, pe); r != nil || err != nil {
 			return r, err
 		}

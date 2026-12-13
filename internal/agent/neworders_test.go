@@ -87,12 +87,12 @@ func TestANewShopOrdersNewGoodsFromANewDistributor(t *testing.T) {
 	if p == nil || p.Stock != 0 || p.Unit != "kilo" || p.ReorderQty != 10 || p.DistributorName != "Dhanajay" {
 		t.Fatalf("the new item: %+v", p)
 	}
-	if r.pending() != string(pendAskPhone) || len(r.sender.messages()) != 0 || len(r.orders()) != 0 {
+	if r.pending() != string(pendSupplierPhone) || len(r.sender.messages()) != 0 || len(r.orders()) != 0 {
 		t.Fatalf("pending %q, sent %v, orders %v", r.pending(), r.sender.messages(), r.orders())
 	}
 
 	r.expect("12345", "ये नंबर सही नहीं लगा")
-	if r.pending() != string(pendAskPhone) {
+	if r.pending() != string(pendSupplierPhone) {
 		t.Fatalf("a wrong number dropped the question: %q", r.pending())
 	}
 	rep = r.expect("98000 00311", "✅ Dhanajay का नंबर सेव कर लिया।")
@@ -329,7 +329,7 @@ func TestOnlyNamelessOrdersAskWhichItem(t *testing.T) {
 }
 
 func TestOrderRepliesSpeakWithoutSymbols(t *testing.T) {
-	for i, l := range []rich{rNewItem, rNewSupplier, rSupplierSet, rOtherSupplier, rAskSupplier, rAskPhone, rBadPhone, rPhoneSaved, rAskOrderQty,
+	for i, l := range []rich{rNewItem, rNewSupplier, rSupplierSet, rOtherSupplier, rAskSupplier, rAskPhone, rBadPhone, rAskOrderQty,
 		rOrderHow, rLowNoSupplier, rNotKept, rNameItem, rGoodsAsk, rGoodsKept, rGoodsOf, rGoodsDiff, rNoAwaited, rAwaitedList, rGoodsWaiting, rGoodsDropped} {
 		if text, _ := l.show.in("hi"); !hasDevanagari(text) {
 			t.Errorf("line %d has no Devanagari for Hindi: %q", i, text)
@@ -341,7 +341,7 @@ func TestOrderRepliesSpeakWithoutSymbols(t *testing.T) {
 }
 
 func TestPendingKindsForOrdersKeepTheirNames(t *testing.T) {
-	for k, want := range map[pendingKind]string{pendAskSupplier: "ask_supplier", pendAskPhone: "ask_phone", pendGoods: "goods_came"} {
+	for k, want := range map[pendingKind]string{pendAskSupplier: "ask_supplier", pendSupplierPhone: "supplier_phone", pendGoods: "goods_came"} {
 		if q, known := k.asking(); string(k) != want || !known || q == "" {
 			t.Errorf("%q: stored as %q, asks %q (known %v)", want, k, q, known)
 		}

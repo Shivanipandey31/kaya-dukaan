@@ -27,8 +27,8 @@ var (
 	weakPay       = set("diye die diya de mile mila mil gave given")
 	weakCredit    = set("likh likho likhdo liya li le gaye gaya gayi lekar le gaya")
 	timeWords     = set("tarikh tareekh date din dino baje ghante ghanta minute mahine mahina hafte hafta saal days months weeks years")
-	moneyAfter    = set("rupaye rupay rupees rupee rs ₹ ka ki ke udhar udhaar likh likho jama diye de mile total ruppe rupye")
-	particles     = set("ne ko ka ke ki se took paid gave has owes owe gives")
+	moneyAfter    = set("rupaye rupay rupees rupee rs ₹ ka ki ke udhar udhaar likh likho jama diye de mile total ruppe rupye rupaayi ರೂಪಾಯಿ ரூபாய் rubai")
+	particles     = set("ne ko ka ke ki se took paid gave has owes owe gives ge ige ku kku")
 	langNames     = map[string]string{"hindi": "hi", "english": "en", "angrezi": "en", "inglish": "en", "kannada": "kn", "kannad": "kn", "tamil": "ta", "telugu": "te", "marathi": "mr", "bangla": "bn", "bengali": "bn", "gujarati": "gu", "punjabi": "pa", "malayalam": "ml"}
 	greetingWords = set("hi hello hey namaste namaskar namaskara vanakkam helo")
 	onlyWords     = set("sirf sirif bas only just hi keval kewal")
@@ -186,14 +186,14 @@ func (Rules) parse(ctx context.Context, text, langHint string, c Context) Intent
 		return in
 	}
 
-	matches := FindNames(toks, c.Customers)
+	matches := notKeywords(FindNames(toks, c.Customers), canon)
 	var named *Match
 	people := 0
 	if len(matches) > 0 {
 		named = &matches[0]
-		in.Customer = strings.TrimSpace(strings.Join(toks[named.Start:named.End], " "))
+		in.Customer = SaidName(toks, *named, false)
 		if one, ties := Resolve(matches); one == nil && len(ties) > 1 {
-			in.Customer = toks[named.Start]
+			in.Customer = SaidName(toks, *named, true)
 		}
 		// Different people named in different places ("Ramesh ... Sharma ji") is never one entry.
 		spans := map[int]bool{}
@@ -211,7 +211,7 @@ func (Rules) parse(ctx context.Context, text, langHint string, c Context) Intent
 	}
 
 	switch {
-	case anyOf(canon, "galat", "galti", "hata", "hatao", "hata do", "undo", "mita", "mitao", "wrong", "remove last") ||
+	case anyOf(canon, "galat", "galti", "hata", "hatao", "hata do", "undo", "mita", "mitao", "wrong", "remove last") || southUndoes(canon) ||
 		(c.Asking == "" && has(canon, "cancel")):
 		in.Type, in.Confidence = Undo, 0.9
 		if in.Customer == "" {
@@ -241,13 +241,14 @@ func (Rules) parse(ctx context.Context, text, langHint string, c Context) Intent
 		return in
 	}
 
-	products := FindNames(toks, c.Products)
+	products := notKeywords(FindNames(toks, c.Products), canon)
 	if f, ok := followUp(toks, canon, c, products, named); ok {
 		in.Type, in.Confidence = f.Type, 0.85
 		in.Product, in.Customer = f.Product, f.Customer
 		return in
 	}
-	orderWords := anyOf(canon, "order", "ordar", "mangva", "mangwa", "manga", "mangao", "reorder", "bhej", "bhejo")
+	southOrders := countIn(canon, southOrder) > 0
+	orderWords := anyOf(canon, "order", "ordar", "mangva", "mangwa", "manga", "mangao", "reorder", "bhej", "bhejo") || southOrders
 	if len(products) == 0 && named == nil && moved && !orderWords && countIn(canon, moneyMarks) == 0 {
 		if name, span := unknownProduct(toks, canon); name != "" {
 			in.Type, in.Confidence, in.Product = StockIn, 0.85, name
@@ -259,7 +260,7 @@ func (Rules) parse(ctx context.Context, text, langHint string, c Context) Intent
 		}
 	}
 	if len(products) > 0 && named == nil {
-		if (in2 || out) && !anyOf(canon, "order", "mangva", "mangwa", "bhej", "bhejo") {
+		if (in2 || out) && !anyOf(canon, "order", "mangva", "mangwa", "bhej", "bhejo") && !southOrders {
 			in.Type, in.Confidence, in.Product = StockIn, 0.9, products[0].Name
 			if out {
 				in.Type = StockOut
@@ -272,7 +273,7 @@ func (Rules) parse(ctx context.Context, text, langHint string, c Context) Intent
 			return pack
 		}
 	}
-	stockWords := anyOf(canon, "kitna", "kitni", "kitne", "bacha", "bachi", "bache", "left", "how much", "how many", "stock")
+	stockWords := anyOf(canon, "kitna", "kitni", "kitne", "bacha", "bachi", "bache", "left", "how much", "how many", "stock") || countIn(canon, southHow) > 0 || southLeft.in(canon)
 	if !orderWords && stockWords && named == nil && (len(products) > 0 || has(canon, "stock")) {
 		in.Type, in.Confidence = Stock, 0.9
 		if len(products) > 0 {
@@ -286,7 +287,7 @@ func (Rules) parse(ctx context.Context, text, langHint string, c Context) Intent
 			return in
 		}
 	}
-	if anyOf(canon, "order", "ordar", "mangva", "mangwa", "manga", "mangao", "khatam", "khatm", "reorder", "stock", "kam ho", "kam hai", "khatam hone", "khatm hone", "khatm ho") ||
+	if anyOf(canon, "order", "ordar", "mangva", "mangwa", "manga", "mangao", "khatam", "khatm", "reorder", "stock", "kam ho", "kam hai", "khatam hone", "khatm hone", "khatm ho") || southOrders ||
 		(len(products) > 0 && anyOf(canon, "bhej", "bhejo", "bhij")) ||
 		(len(products) > 0 && named == nil && anyOf(canon, "chahiye", "chaiye", "chahie", "want", "need")) {
 		in.Type, in.Confidence = Reorder, 0.9
@@ -312,10 +313,14 @@ func (Rules) parse(ctx context.Context, text, langHint string, c Context) Intent
 	amount, said := pickAmount(toks, products)
 	in.Amount, in.AmountSaid = amount, said
 
-	if anyOf(canon, "kitna baki", "kitne baki", "baki kitna", "baki kitne", "balance", "hisab", "kitna dena", "owe", "owes", "kitna hua", "kitna hai", "kitne hai", "kitna bacha", "khata dikhao", "khata batao", "how much") && amount == 0 {
+	if (anyOf(canon, "kitna baki", "kitne baki", "baki kitna", "baki kitne", "balance", "hisab", "kitna dena", "owe", "owes", "kitna hua", "kitna hai", "kitne hai", "kitna bacha", "khata dikhao", "khata batao", "how much") ||
+		countIn(canon, southHow) > 0 && (countIn(canon, southDue) > 0 || southCredit.in(canon))) && amount == 0 {
 		in.Type, in.Confidence = Balance, 0.9
 		if named == nil {
 			in.Customer = guessName(toks, canon)
+			if in.Customer == "" && countIn(canon, southHow) > 0 {
+				in.Customer = leadName(toks, canon)
+			}
 			if in.Customer == "" {
 				in.Type = Dues
 			}
@@ -328,15 +333,15 @@ func (Rules) parse(ctx context.Context, text, langHint string, c Context) Intent
 	switch {
 	case countIn(canon, strongPay) > 0:
 		kind = Payment
-	case countIn(canon, strongCredit) > 0:
+	case countIn(canon, strongCredit) > 0 || southCredit.in(canon):
 		kind = AddCredit
-	case countIn(canon, weakPay) > 0:
+	case countIn(canon, weakPay) > 0 || southPay.in(canon):
 		kind = Payment
-		if personKo(canon) && !has(canon, "se") {
+		if personKo(canon) && !has(canon, "se") || countIn(canon, dativeWords) > 0 || named != nil && dativeName(toks[named.End-1]) || named == nil && dativeName(toks[0]) {
 			kind = AddCredit
 		}
 		conf = 0.8
-	case countIn(canon, weakCredit) > 0:
+	case countIn(canon, weakCredit) > 0 || southWrite.in(canon):
 		kind = AddCredit
 		conf = 0.8
 	}
@@ -347,6 +352,9 @@ func (Rules) parse(ctx context.Context, text, langHint string, c Context) Intent
 		in.Type, in.Confidence = kind, conf
 		if named == nil {
 			in.Customer = guessName(toks, canon)
+			if in.Customer == "" && slices.ContainsFunc(canon, southEntry) {
+				in.Customer = leadName(toks, canon)
+			}
 		}
 		if in.Customer == "" {
 			in.Confidence = 0.5
@@ -399,7 +407,7 @@ func personKo(canon []string) bool {
 func stockMoved(canon []string) (in2, out bool) {
 	in2 = anyOf(canon, "aa gaya", "aa gayi", "aa gaye", "aa gai", "aa gae", "aa gyi", "aa gya", "aa gye", "aaya", "aayi", "aaye", "aai", "mil gaya", "mil gayi", "mil gai", "received", "arrived", "delivered", "aa chuka", "aa chuki", "jod do", "add karo", "came", "we got", "i got", "got delivered")
 	out = anyOf(canon, "bik gaya", "bik gayi", "bik gaye", "bik gai", "bik gae", "bik gyi", "bik gya", "bik gye", "bika", "biki", "beche", "becha", "bech diya", "sold", "kharab", "tut gaya", "toot gaya", "waste", "use ho gaya", "nikal gaya")
-	return in2, out
+	return in2 || southIn.in(canon), out || southOut.in(canon)
 }
 
 // unitQty reports a number said with a unit, "5 bori" or "10 bags".
@@ -781,9 +789,9 @@ func guessName(toks, canon []string) string {
 				start = 0
 			}
 			var name []string
-			for _, t := range toks[start:i] {
+			for j, t := range toks[start:i] {
 				ct := Canon(t)
-				if isNumStr(t) || numberWords[ct] != 0 || fillerWords[ct] || yesWords[ct] || ackWords[ct] || hindiMarkers[ct] && !honorifics[ct] || ct == "aur" || ct == "and" || ct == "how" || ct == "much" || ct == "does" {
+				if isNumStr(t) || numberWords[ct] != 0 && numberContext(toks, start+j, false) || fillerWords[ct] || yesWords[ct] || ackWords[ct] || hindiMarkers[ct] && !honorifics[ct] || ct == "aur" || ct == "and" || ct == "how" || ct == "much" || ct == "does" {
 					name = nil
 					continue
 				}

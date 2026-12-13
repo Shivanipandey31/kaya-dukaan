@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -13,9 +14,9 @@ import (
 
 // Questions about an order or its goods, as kept in the pending row.
 const (
-	pendAskSupplier pendingKind = "ask_supplier"
-	pendAskPhone    pendingKind = "ask_phone"
-	pendGoods       pendingKind = "goods_came"
+	pendAskSupplier   pendingKind = "ask_supplier"
+	pendSupplierPhone pendingKind = "supplier_phone"
+	pendGoods         pendingKind = "goods_came"
 )
 
 // newUnit is the unit a new item is counted in when none was said.
@@ -167,10 +168,10 @@ func (t *turn) orderItem(ctx context.Context, said, from string, qty float64, un
 func (t *turn) askOrder(ctx context.Context, n notes, orders []pendingOrder, fresh bool) (*Reply, error) {
 	if d := t.noNumber(orders); d != nil {
 		pe := pendingEntry{Kind: "confirm", Orders: orders, Options: []pendingOpt{{ID: d.ID, Call: d.Name}}, Said: t.text}
-		if err := t.setPending(ctx, pendAskPhone, pe); err != nil {
+		if err := t.setPending(ctx, pendSupplierPhone, pe); err != nil {
 			return nil, err
 		}
-		return n.before(t, sayRich(rAskPhone.f(d.Name), t.lang).with("ask", nil)), nil
+		return n.before(t, sayRich(rAskPhone.f(d.Name), t.lang).with("ask_phone", nil)), nil
 	}
 	if err := t.setPending(ctx, pendSendOrder, pendingEntry{Orders: orders, Said: t.text}); err != nil {
 		return nil, err
@@ -304,22 +305,28 @@ func (t *turn) phoneGiven(ctx context.Context, pe pendingEntry) (*Reply, error) 
 	if !strings.ContainsFunc(nlu.Translit(t.text), func(r rune) bool { return r >= '0' && r <= '9' }) || len(pe.Options) == 0 {
 		return nil, nil
 	}
-	phone, ok := SignupPhone(t.text)
+	phone, ok := phoneIn(nlu.Translit(t.text))
 	if !ok {
-		return sayRich(rBadPhone.then(rAskPhone.f(pe.Options[0].Call)), t.lang).with("ask", nil), nil
+		return sayRich(rBadPhone.then(rAskPhone.f(pe.Options[0].Call)), t.lang).with("ask_phone", nil), nil
 	}
 	d := t.data.distributor(&pe.Options[0].ID)
 	if d == nil {
 		return nil, t.a.Store.ClearPending(ctx, t.shop.ID)
 	}
-	if err := t.a.Store.SetPhone(ctx, t.shop.ID, d.ID, phone); err != nil {
+	err := t.a.Store.SetPhone(ctx, t.shop.ID, d.ID, phone)
+	switch {
+	case errors.Is(err, store.ErrMemberPhone):
+		return t.say(lPhoneIsMember.f(d.Name)).with("ask_phone", nil), nil
+	case errors.Is(err, store.ErrNotFound):
+		return nil, t.a.Store.ClearPending(ctx, t.shop.ID)
+	case err != nil:
 		return nil, err
 	}
 	d.Phone = phone
 	if err := t.a.Store.ClearPending(ctx, t.shop.ID); err != nil {
 		return nil, err
 	}
-	saved := notes{rPhoneSaved.f(d.Name)}
+	saved := notes{plain(lPhoneSaved.f(d.Name))}
 	if pe.Kind == "send" {
 		return t.sendOrders(ctx, saved, pe.Orders)
 	}
@@ -330,10 +337,10 @@ func (t *turn) phoneGiven(ctx context.Context, pe pendingEntry) (*Reply, error) 
 func (t *turn) sendOrders(ctx context.Context, n notes, orders []pendingOrder) (*Reply, error) {
 	if d := t.noNumber(orders); d != nil {
 		pe := pendingEntry{Kind: "send", Orders: orders, Options: []pendingOpt{{ID: d.ID, Call: d.Name}}, Said: t.text}
-		if err := t.setPending(ctx, pendAskPhone, pe); err != nil {
+		if err := t.setPending(ctx, pendSupplierPhone, pe); err != nil {
 			return nil, err
 		}
-		return n.before(t, sayRich(rAskPhone.f(d.Name), t.lang).with("ask", nil)), nil
+		return n.before(t, sayRich(rAskPhone.f(d.Name), t.lang).with("ask_phone", nil)), nil
 	}
 	r, err := t.placeOrders(ctx, orders)
 	if err != nil {

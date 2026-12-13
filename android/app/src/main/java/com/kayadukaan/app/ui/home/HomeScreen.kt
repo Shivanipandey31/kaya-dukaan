@@ -114,6 +114,10 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kayadukaan.app.R
+import com.kayadukaan.app.data.contacts.ContactsAccess
+import com.kayadukaan.app.data.session.SettingsStore
+import com.kayadukaan.app.ui.contacts.rememberAllowContacts
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.kayadukaan.app.data.api.DaySummary
 import com.kayadukaan.app.data.api.Reply
 import com.kayadukaan.app.ui.brand.ShopMark
@@ -129,9 +133,21 @@ private enum class Tab { Khata, Ledger, Chat }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
-fun HomeScreen(vm: HomeViewModel, onSettings: () -> Unit) {
+fun HomeScreen(vm: HomeViewModel, settings: SettingsStore, onSettings: () -> Unit, onContacts: () -> Unit) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    var contactsOn by remember { mutableStateOf(ContactsAccess.granted(context)) }
+    // Back from the phone's Settings with contacts newly allowed: match every khata without a number.
+    LifecycleResumeEffect(ui.owner, ui.missingNumbers) {
+        val now = ContactsAccess.granted(context)
+        if (now && !contactsOn && ui.owner && ui.missingNumbers > 0) onContacts()
+        contactsOn = now
+        onPauseOrDispose { }
+    }
+    val allowContacts = rememberAllowContacts(settings) { ok ->
+        contactsOn = ok
+        if (ok) onContacts()
+    }
     val resources = LocalResources.current
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -278,6 +294,9 @@ fun HomeScreen(vm: HomeViewModel, onSettings: () -> Unit) {
                 when (tab) {
                     Tab.Khata -> {
                         item(key = "overdue") { OverdueNote(data.today.overdue.size) }
+                        if (ui.owner && !contactsOn && ui.missingNumbers > 0) {
+                            item(key = "numbers") { NumbersNote(ui.missingNumbers, onAllow = allowContacts) }
+                        }
                         if (data.customers.isEmpty()) item(key = "empty") { EmptyNote(stringResource(R.string.empty_customers)) }
                         val n = data.customers.size
                         itemsIndexed(data.customers, key = { _, c -> "c" + c.id }) { i, c ->

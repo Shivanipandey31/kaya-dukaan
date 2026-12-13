@@ -10,6 +10,11 @@ import com.kayadukaan.app.data.api.baseClient
 import com.kayadukaan.app.data.api.kayaApi
 import com.kayadukaan.app.data.auth.AuthRepository
 import com.kayadukaan.app.data.auth.HttpAuthRepository
+import com.kayadukaan.app.data.contacts.ContactsAccess
+import com.kayadukaan.app.data.contacts.ContactsSource
+import com.kayadukaan.app.data.contacts.DeviceContacts
+import com.kayadukaan.app.data.contacts.NumberFill
+import com.kayadukaan.app.data.contacts.Saved
 import com.kayadukaan.app.data.session.DataStoreSessionStore
 import com.kayadukaan.app.data.session.HttpSessionRepository
 import com.kayadukaan.app.data.session.KeystoreCipher
@@ -18,11 +23,18 @@ import com.kayadukaan.app.data.session.Session
 import com.kayadukaan.app.data.session.SessionRepository
 import com.kayadukaan.app.data.session.SettingsStore
 import com.kayadukaan.app.data.shop.ShopRepository
+import com.kayadukaan.app.push.NumberNotifications
+import com.kayadukaan.app.push.PushRegistrar
+import com.kayadukaan.app.push.PushTarget
+import com.kayadukaan.app.push.fcmToken
+import com.kayadukaan.app.push.pushAvailable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -66,18 +78,80 @@ class AppContainer(context: Context) {
 
     val auth: AuthRepository = HttpAuthRepository(::api, device)
 
+    /** True in a build made with google-services.json; without it the app never asks to notify. */
+    val pushOn: Boolean = pushAvailable(context.applicationContext)
+
+    val push = PushRegistrar(::api, sessionStore.session) { fcmToken(context.applicationContext) }
+
     val sessions: SessionRepository = if (BuildConfig.SESSIONS_API) {
-        HttpSessionRepository(::api, sessionStore, device)
+        HttpSessionRepository(::api, sessionStore, device, beforeLogout = { push.unregister() })
     } else {
         MockSessionRepository(sessionStore, device)
     }
 
     val shop = ShopRepository(::api)
 
+    val contacts: ContactsSource = DeviceContacts(context.applicationContext.contentResolver)
+
+    private val appContext = context.applicationContext
+
+    /** Fills khatas' numbers from the phone's contacts, only while the owner allows it. */
+    val numbers = NumberFill(shop, contacts) { ContactsAccess.granted(appContext) }
+
+    /** Set when a number notification was tapped before the app was ready to open the list. */
+    @Volatile
+    var numbersAsked: Boolean = false
+
+    /**
+     * A silent push said a khata of [shopId] has no number. Only the owner's phone signed in to
+     * that very shop looks it up: one fitting contact is saved with nothing shown, several make a
+     * notification to choose from, none does nothing.
+     */
+    suspend fun onNeedPhone(shopId: Long, customerId: Long) {
+        if (!ownerOf(shopId)) return
+        val choice = numbers.one(shopId, customerId) ?: return
+        NumberNotifications.show(appContext, shopId, choice)
+    }
+
+    /** The owner tapped one contact's number in a notification. */
+    suspend fun chooseNumber(shopId: Long, customerId: Long, phone: String): Saved? {
+        if (!ownerOf(shopId)) return null
+        return numbers.save(shopId, customerId, phone)
+    }
+
+    private suspend fun ownerOf(shopId: Long): Boolean {
+        ready()
+        val s = sessionStore.session.first()
+        return s != null && !s.mock && s.shopId == shopId && s.role == "owner"
+    }
+
     val events = EventsClient(http, baseUrl = { serverUrl })
 
+    private val _openScreen = MutableStateFlow<String?>(null)
+
+    /** The screen a tapped notification asked for, until the app has opened it. */
+    val openScreen: StateFlow<String?> = _openScreen
+
+    fun openFromNotification(screen: String?) {
+        PushTarget.screen(screen)?.let { _openScreen.value = it }
+    }
+
+    fun screenOpened() {
+        _openScreen.value = null
+    }
+
+    fun onNewPushToken(token: String) {
+        scope.launch { push.register(token) }
+    }
+
     init {
-        scope.launch { sessionStore.session.collect { token = it.bearer() } }
+        // The token is set before registering, so the registration carries this very session.
+        scope.launch {
+            sessionStore.session.collect {
+                token = it.bearer()
+                if (token != null) launch { push.register() }
+            }
+        }
         if (BuildConfig.DEBUG) scope.launch { settings.serverUrl.collect { serverUrl = it } }
     }
 

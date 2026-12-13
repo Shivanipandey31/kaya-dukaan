@@ -225,7 +225,7 @@ async function poll() {
         $("#openShop").hidden = false;
         return;
       }
-      setTimeout(() => location.replace("/"), 700);
+      setTimeout(() => location.replace("/app"), 700);
       return;
     }
     if (r.ok && r.data.status === "expired") {
@@ -250,14 +250,14 @@ function deviceName() {
 }
 
 $("#phoneForm").addEventListener("submit", start);
-$("#openShop").addEventListener("click", () => location.replace("/"));
+$("#openShop").addEventListener("click", () => location.replace("/app"));
 $("#againBtn").addEventListener("click", () => { stop(); show("stepPhone"); $("#phone").focus(); });
 $("#langs").addEventListener("click", (e) => { const b = e.target.closest("[data-lang]"); if (b) setLang(b.dataset.lang); });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && token) poll(); });
 
 // Already signed in: straight to the shop.
 if ((() => { try { return localStorage.getItem("kd.signedIn"); } catch { return null; } })()) {
-  fetch("/api/me").then((r) => { if (r.ok) location.replace("/"); }).catch(() => {});
+  fetch("/api/me").then((r) => { if (r.ok) location.replace("/app"); }).catch(() => {});
 }
 setLang(lang);
 $("#phone").focus();

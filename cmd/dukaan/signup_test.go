@@ -286,7 +286,8 @@ func TestANewShopStartsInTheAppsLanguage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.expect(ownerA, "KAYA "+st.Code, "Your number is verified", "I'm Kaya")
+	h.expect(ownerA, "KAYA "+st.Code, "Your number is verified", "I'm Kaya", "Which language shall we talk in?")
+	h.expect(ownerA, "2", "① What's your shop called?")
 	if shop, _ := h.whoIs(ownerA); shop == nil || shop.Lang != "en" {
 		t.Fatalf("the new shop: %+v, want English", shop)
 	}
@@ -304,9 +305,17 @@ func TestANewShopCanStartInKannadaOrTamil(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		// No translator in tests, so the welcome falls back to Hindi, as every other reply does.
-		h.expect(phone, "KAYA "+st.Code, "नंबर वेरिफ़ाई हो गया")
-		if shop, _ := h.whoIs(phone); shop == nil || shop.Lang != lang {
+		// WhatsApp speaks Hindi and English only: the welcome is Hindi, asks which of the two, and
+		// says once that Kannada and Tamil are coming. The shop keeps the app's language.
+		got := h.expect(phone, "KAYA "+st.Code, "नंबर वेरिफ़ाई हो गया", "किस भाषा में बात करें?", "1️⃣ हिंदी")
+		if strings.Count(got, "जल्दी आ रही") != 1 {
+			t.Fatalf("the welcome: %q", got)
+		}
+		h.expect(phone, "Shree Ganesh Kirana", "② आपको क्या बुलाऊँ?")
+		if got := h.expect(phone, "Sharma ji", "③"); strings.Contains(got, "जल्दी आ रही") {
+			t.Fatalf("told again after the welcome: %q", got)
+		}
+		if shop, _ := h.whoIs(phone); shop == nil || shop.Lang != lang || !shop.Onboarded {
 			t.Fatalf("the new shop: %+v, want %s", shop, lang)
 		}
 	}

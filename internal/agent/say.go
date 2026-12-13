@@ -106,6 +106,10 @@ var (
 	lReminded       = line{"%d logon ko yaad dila diya.", "%d लोगों को याद दिला दिया।", "Reminded %d customers."}
 	lRemindQueued   = line{"%d reminder taiyaar hain, WhatsApp judte hi chale jayenge.", "%d रिमाइंडर तैयार हैं, व्हाट्सऐप जुड़ते ही चले जाएँगे।", "%d reminders are ready and go out once WhatsApp is connected."}
 	lRemindNoPhone  = line{"%s ka number khata mein nahi hai, isliye unhe reminder nahi gaya.", "%s का नंबर खाते में नहीं है, इसलिए उन्हें रिमाइंडर नहीं गया।", "No phone number saved for %s, so no reminder went to them."}
+	lAskPhone       = line{"%s ka number bhej do, ya unka contact share kar do.", "%s का नंबर भेज दो, या उनका कॉन्टैक्ट शेयर कर दो।", "Send %s's number, or share their contact."}
+	lPhoneSaved     = line{"✅ %s ka number save kar liya.", "✅ %s का नंबर सेव कर लिया।", "✅ Saved %s's number."}
+	lPhoneTaken     = line{"Ye number pehle se %s ke khate mein hai, isliye %s ke liye save nahi kiya. Doosra number bhejiye.", "ये नंबर पहले से %s के खाते में है, इसलिए %s के लिए सेव नहीं किया। दूसरा नंबर भेजिए।", "That number is already on %s's khata, so I didn't save it for %s. Please send another one."}
+	lPhoneIsMember  = line{"Ye aapka ya kisi helper ka apna number hai, isliye %s ke liye save nahi kiya. Doosra number bhejiye.", "ये आपका या किसी हेल्पर का अपना नंबर है, इसलिए %s के लिए सेव नहीं किया। दूसरा नंबर भेजिए।", "That is your own or a helper's number, so I didn't save it for %s. Please send another one."}
 	lRemindOff      = line{"%s ne reminders band kar diye hain, isliye unhe reminder nahi bheja.", "%s ने रिमाइंडर बंद कर दिए हैं, इसलिए उन्हें रिमाइंडर नहीं भेजा।", "%s turned reminders off, so no reminder went to them."}
 	lContactSaid    = line{"%s (%s) ne Kaya ke number par jawab diya:\n%s\nKhata mein kuch nahi badla. Unhe jawab dena ho to seedha %s par likhiye.", "%s (%s) ने काया के नंबर पर जवाब दिया:\n%s\nखाते में कुछ नहीं बदला। उन्हें जवाब देना हो तो सीधे %s पर लिखिए।", "%s (%s) replied on Kaya's number:\n%s\nNothing in the khata changed. To answer them, write to %s directly."}
 	lContactWrong   = line{"%s kehte hain ye galat number hai. Khate mein unka number theek kar lijiye.", "%s कहते हैं ये गलत नंबर है। खाते में उनका नंबर ठीक कर लीजिए।", "%s says this is the wrong number. Please fix their number in the khata."}
@@ -304,6 +308,12 @@ var (
 		line{"Order bhejun? Bhejna ho to 'Haan' boliye.", "ऑर्डर भेजूँ? भेजना हो तो 'हाँ' बोलिए।", "Send the order? Say 'yes' to send it."},
 		line{"Order bhejun? Bhejna ho to haan boliye.", "ऑर्डर भेजूँ? भेजना हो तो हाँ बोलिए।", "Send the order? Say yes to send it."},
 	}
+	// rRemindNewNumber is asked once, before the first reminder to a number from the phone's
+	// contacts: the number is shown (98xxxx12) so the owner can tell it is the right person's.
+	rRemindNewNumber = rich{
+		line{"%[1]s (%[3]s) ko %[2]s ka reminder bhejun?\n📱 Ye number aapke contacts se aaya hai.", "%[1]s (%[3]s) को %[2]s रुपये का रिमाइंडर भेजूँ?\n📱 ये नंबर आपके कॉन्टैक्ट से आया है।", "Send %[1]s (%[3]s) a reminder about %[2]s?\n📱 This number came from your contacts."},
+		line{"%[1]s ko %[2]s ka reminder bhejun? Ye number aapke contacts se aaya hai.", "%[1]s को %[2]s रुपये का रिमाइंडर भेजूँ? ये नंबर आपके कॉन्टैक्ट से आया है।", "Send %[1]s a reminder about %[2]s? This number came from your contacts."},
+	}
 	rRemindAgain = rich{
 		line{"Yaad dilaun? Bhejna ho to 'Haan' boliye.", "याद दिलाऊँ? भेजना हो तो 'हाँ' बोलिए।", "Send reminders? Say 'yes' to send them."},
 		line{"Yaad dilaun? Bhejna ho to haan boliye.", "याद दिलाऊँ? भेजना हो तो हाँ बोलिए।", "Send reminders? Say yes to send them."},
@@ -494,16 +504,12 @@ var (
 		line{"%s kisse mangwate hain? Unka naam bataiye.", "%s किससे मंगवाते हैं? उनका नाम बताइए।", "Who do you order %s from? Tell me their name."},
 	}
 	rAskPhone = rich{
-		line{"📱 %s ka number bhejiye, order unhe WhatsApp par jayega.", "📱 %s का नंबर भेजिए, ऑर्डर उन्हें व्हाट्सऐप पर जाएगा।", "📱 Send %s's number; the order goes to them on WhatsApp."},
-		line{"%s ka number bhejiye, order unhe WhatsApp par jayega.", "%s का नंबर भेजिए, ऑर्डर उन्हें व्हाट्सऐप पर जाएगा।", "Send %s's number; the order goes to them on WhatsApp."},
+		line{"📱 %s ka number bhejiye ya unka contact share kijiye. Order unhe WhatsApp par jayega.", "📱 %s का नंबर भेजिए या उनका कॉन्टैक्ट शेयर कीजिए। ऑर्डर उन्हें व्हाट्सऐप पर जाएगा।", "📱 Send %s's number or share their contact. The order goes to them on WhatsApp."},
+		line{"%s ka number bhejiye ya unka contact share kijiye. Order unhe WhatsApp par jayega.", "%s का नंबर भेजिए या उनका कॉन्टैक्ट शेयर कीजिए। ऑर्डर उन्हें व्हाट्सऐप पर जाएगा।", "Send %s's number or share their contact. The order goes to them on WhatsApp."},
 	}
 	rBadPhone = rich{
 		line{"❌ Ye number sahi nahi laga. 10 ank ka mobile number bhejiye.", "❌ ये नंबर सही नहीं लगा। दस अंक का मोबाइल नंबर भेजिए।", "❌ That number doesn't look right. Send a 10-digit mobile number."},
 		line{"Ye number sahi nahi laga. 10 ank ka mobile number bhejiye.", "ये नंबर सही नहीं लगा। दस अंक का मोबाइल नंबर भेजिए।", "That number doesn't look right. Send a 10-digit mobile number."},
-	}
-	rPhoneSaved = rich{
-		line{"✅ %s ka number save kar liya.", "✅ %s का नंबर सेव कर लिया।", "✅ Saved %s's number."},
-		line{"%s ka number save kar liya.", "%s का नंबर सेव कर लिया।", "Saved %s's number."},
 	}
 	rAskOrderQty = rich{
 		line{"🔢 %s ko kitna %s mangwana hai? Jaise: 10 kilo", "🔢 %s को कितना %s मंगवाना है? जैसे: 10 किलो", "🔢 How much %[2]s should I order from %[1]s? Like: 10 kilo"},

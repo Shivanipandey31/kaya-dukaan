@@ -84,6 +84,17 @@ type Customer struct {
 	Overdue      bool       `json:"overdue"`
 	RemindersOff bool       `json:"reminders_off"`
 	Replied      bool       `json:"replied"`
+	// PhoneCheck is a number from the phone's contacts that Kaya asks about before its first reminder.
+	PhoneCheck bool `json:"-"`
+}
+
+// MarshalJSON shows only the last four digits of the customer's number: pages need to know there
+// is one and which, never the whole number.
+func (c Customer) MarshalJSON() ([]byte, error) {
+	type plain Customer
+	v := plain(c)
+	v.Phone = LastFour(c.Phone)
+	return json.Marshal(v)
 }
 
 type Entry struct {
@@ -338,7 +349,15 @@ func (s *Store) SetShopName(ctx context.Context, shopID int64, name string) erro
 }
 
 func (s *Store) SetLang(ctx context.Context, shopID int64, lang string) error {
-	return changed(s.shop(shopID).exec(ctx, `UPDATE shops SET lang = $2 WHERE id = $1`, shopID, lang))
+	return changed(s.shop(shopID).exec(ctx, `UPDATE shops SET lang = $2,
+  lang_soon_at = CASE WHEN lang = $2 THEN lang_soon_at END WHERE id = $1`, shopID, lang))
+}
+
+// LangSoonOnce reports whether this is the first time WhatsApp tells the shop that its language,
+// picked in the app, is coming soon, and records that it has. A new language is told again.
+func (s *Store) LangSoonOnce(ctx context.Context, shopID int64) (bool, error) {
+	tag, err := s.shop(shopID).exec(ctx, `UPDATE shops SET lang_soon_at = now() WHERE id = $1 AND lang_soon_at IS NULL`, shopID)
+	return err == nil && tag.RowsAffected() == 1, err
 }
 
 func (s *Store) SetPaused(ctx context.Context, shopID int64, paused bool) error {
@@ -352,7 +371,7 @@ SELECT c.id, c.name, c.aliases, COALESCE(c.phone, ''),
        MAX(e.created_at) FILTER (WHERE e.kind = 'payment' AND e.undone_at IS NULL),
        MAX(e.created_at) FILTER (WHERE e.undone_at IS NULL),
        MIN(e.created_at) FILTER (WHERE e.kind = 'credit' AND e.undone_at IS NULL),
-       c.reminders_off_at IS NOT NULL, c.replied_at IS NOT NULL
+       c.reminders_off_at IS NOT NULL, c.replied_at IS NOT NULL, c.phone_check
 FROM customers c
 LEFT JOIN entries e ON e.customer_id = c.id AND e.shop_id = c.shop_id
 WHERE c.shop_id = $1 %s
@@ -361,7 +380,7 @@ ORDER BY 5 DESC, c.name`
 
 func scanCustomer(r pgx.CollectableRow) (Customer, error) {
 	var c Customer
-	err := r.Scan(&c.ID, &c.Name, &c.Aliases, &c.Phone, &c.Balance, &c.LastPayment, &c.LastEntry, &c.FirstEntry, &c.RemindersOff, &c.Replied)
+	err := r.Scan(&c.ID, &c.Name, &c.Aliases, &c.Phone, &c.Balance, &c.LastPayment, &c.LastEntry, &c.FirstEntry, &c.RemindersOff, &c.Replied, &c.PhoneCheck)
 	cutoff := time.Now().Add(-OverdueAfter)
 	c.Overdue = c.Balance > 0 && c.FirstEntry != nil && c.FirstEntry.Before(cutoff) && (c.LastPayment == nil || c.LastPayment.Before(cutoff))
 	return c, err

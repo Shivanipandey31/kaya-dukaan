@@ -4,139 +4,558 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Kaya Dukaan</title>
-<meta name="description" content="Khata aur reorder, bas bolke. A voice-first khata assistant for kirana shops.">
+<meta name="description" content="Kaya Dukaan is a voice khata and reorder assistant for kirana shops. Say the sale in Hindi, English or Hinglish and Kaya writes it.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2317633d'/%3E%3Cpath d='M7 9h18v3.5a3 3 0 0 1-4.5 2.6 3 3 0 0 1-4.5 0 3 3 0 0 1-4.5 0A3 3 0 0 1 7 12.5Z' fill='%23fff'/%3E%3Cpath d='M9 17.5V24h14v-6.5' fill='none' stroke='%23fff' stroke-width='2'/%3E%3Cpath d='M14 24v-4h4v4' fill='%23fff'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#7ea6d6">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Anek+Latin:wght@400;500;600&family=Anek+Devanagari:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&family=Noto+Sans+Devanagari:wght@400;500;600&display=swap">
+<style>
+:root {
+  --page: #f5f6f8;
+  --surface: #ffffff;
+  --raised: #f3f5f7;
+  --line: #e3e7ec;
+  --ink: #0e1a2b;
+  --ink-2: #2d3a4b;
+  --muted: #5b6878;
+  --sky-1: #7ea6d6;
+  --sky-2: #a9c2df;
+  --sky-3: #dcd8d4;
+  --sky-4: #efc6a2;
+  --sky-5: #f1b282;
+  --glass: rgba(255, 255, 255, .76);
+  --glass-line: rgba(255, 255, 255, .95);
+  --wa: #0f7a5c;
+  --wa-av: #2fb26c;
+  --wa-chat: #f1ede6;
+  --wa-out: #d9f6d2;
+  --udhaar: #b42318;
+  --jama: #17633d;
+  --jama-soft: #e3f1e7;
+  --low: #8a5300;
+  --low-soft: #fff1cc;
+  --shadow: 0 24px 48px -12px rgba(14, 26, 43, .22), 0 2px 6px rgba(14, 26, 43, .06);
+  --shadow-sm: 0 8px 20px -6px rgba(14, 26, 43, .16);
+  --sans: "Geist", "Noto Sans Devanagari", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --hindi: "Noto Sans Devanagari", "Geist", system-ui, sans-serif;
+  --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --r-lg: 28px;
+  --r-md: 16px;
+  --gutter: clamp(16px, 4vw, 56px);
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+img { max-width: 100%; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--page); color: var(--ink); font-family: var(--sans); font-size: 16px; line-height: 1.55; -webkit-font-smoothing: antialiased; }
+a { color: inherit; }
+.hi { font-family: var(--hindi); }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; border-radius: 8px; }
+.skip { position: absolute; left: 16px; top: -60px; background: var(--ink); color: #fff; padding: 10px 14px; border-radius: 8px; z-index: 10; text-decoration: none; }
+.skip:focus { top: 16px; }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 20px; border-radius: 999px; border: 1px solid transparent; font: 500 15px/1 var(--sans); text-decoration: none; cursor: pointer; transition: transform .16s ease, box-shadow .16s ease; }
+.btn:hover { transform: translateY(-1px); box-shadow: var(--shadow-sm); }
+.btn:active { transform: translateY(0) scale(.98); box-shadow: none; }
+.btn-solid { background: var(--ink); color: #fff; }
+.btn-ghost { background: var(--surface); color: var(--ink); border-color: var(--line); }
+.link { text-decoration: none; background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat; transition: background-size .2s ease; }
+.link:hover { background-size: 100% 1px; }
+
+/* ---------- hero ---------- */
+.shell { padding: 12px 12px 0; }
+.hero {
+  position: relative; overflow: hidden; border-radius: var(--r-lg);
+  height: calc(100svh - 12px); min-height: 720px;
+  background: linear-gradient(180deg, var(--sky-1) 0%, var(--sky-2) 26%, var(--sky-3) 56%, var(--sky-4) 80%, var(--sky-5) 100%);
+  display: flex; flex-direction: column; padding: 18px var(--gutter) 0;
+}
+.nav { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; }
+.brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 600; font-size: 18px; letter-spacing: -.01em; text-decoration: none; }
+.mark { width: 32px; height: 32px; border-radius: 50%; background: var(--ink); display: grid; place-items: center; }
+.nav-links { display: flex; gap: 30px; font-size: 14.5px; color: var(--ink-2); }
+.nav-end { display: flex; justify-content: flex-end; align-items: center; gap: 22px; font-size: 14.5px; }
+.hero-copy { display: grid; justify-items: center; text-align: center; gap: 14px; padding-top: clamp(18px, 4vh, 44px); }
+.pill { display: inline-flex; align-items: center; gap: 10px; padding: 4px 14px 4px 4px; border-radius: 999px; background: var(--glass); border: 1px solid var(--glass-line); font-size: 13.5px; color: var(--ink-2); }
+.pill b { background: var(--ink); color: #fff; font-weight: 500; font-size: 12px; padding: 3px 10px; border-radius: 999px; }
+h1 { margin: 0; font-weight: 600; font-size: clamp(40px, 5.4vw, 74px); line-height: 1; letter-spacing: -.045em; text-wrap: balance; }
+h1 span { display: block; }
+.lede { margin: 0; max-width: 70ch; font-size: clamp(15.5px, 1.25vw, 17.5px); color: var(--ink-2); text-wrap: pretty; }
+
+.stage { position: relative; flex: 1; min-height: 0; margin-top: clamp(14px, 2.5vh, 28px); display: flex; justify-content: center; }
+.phone { position: relative; width: 320px; height: 600px; border-radius: 40px 40px 0 0; padding: 10px 10px 0; background: var(--surface); box-shadow: var(--shadow); }
+.screen { --w-bg: #0b141a; --w-in: #1f2c34; --w-out: #005c4b; --w-text: #e9edef; --w-meta: #8696a0; --w-blue: #53bdeb; --w-green: #21c063;
+  height: 100%; border-radius: 31px 31px 0 0; overflow: hidden; display: flex; flex-direction: column; background: var(--w-bg); color: var(--w-text);
+  font-family: Roboto, "Segoe UI", system-ui, -apple-system, "Noto Sans Devanagari", sans-serif; }
+.wa-status { display: flex; justify-content: space-between; align-items: center; padding: 9px 20px 3px; font-size: 12.5px; font-weight: 600; }
+.wa-status span:last-child { display: inline-flex; gap: 6px; align-items: center; }
+.wa-head { display: flex; align-items: center; gap: 10px; padding: 8px 12px 10px; }
+.wa-av { width: 36px; height: 36px; border-radius: 50%; background: #1d6b3a; display: grid; place-items: center; flex: none; }
+.wa-head strong { font-weight: 500; font-size: 16px; }
+.wa-icons { margin-left: auto; display: flex; align-items: center; gap: 16px; }
+.chat { flex: 1; display: flex; flex-direction: column; gap: 5px; padding: 8px 9px; overflow: hidden;
+  background-color: var(--w-bg); background-image: radial-gradient(rgba(233, 237, 239, .045) 1px, transparent 1.4px); background-size: 13px 13px; }
+.msg { max-width: 86%; padding: 6px 8px 5px; border-radius: 8px; font-size: 13px; line-height: 1.38; color: var(--w-text); flex: none; }
+.msg.out { align-self: flex-end; background: var(--w-out); border-top-right-radius: 2px; }
+.msg.in { align-self: flex-start; background: var(--w-in); border-top-left-radius: 2px; }
+.meta { float: right; display: inline-flex; align-items: center; gap: 3px; margin: 7px 0 -3px 10px; font-size: 10.5px; color: rgba(233, 237, 239, .62); }
+.meta svg { color: var(--w-blue); }
+.vn { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 4px 10px; width: 214px; padding-top: 2px; }
+.vn .tri { width: 0; height: 0; border-left: 12px solid var(--w-meta); border-top: 8px solid transparent; border-bottom: 8px solid transparent; margin-left: 4px; }
+.vn .bar { position: relative; height: 2px; background: #3b4a54; border-radius: 2px; }
+.vn .bar::before { content: ""; position: absolute; left: -2px; top: -5px; width: 12px; height: 12px; border-radius: 50%; background: var(--w-blue); }
+.vn .vav { position: relative; width: 40px; height: 40px; border-radius: 50%; background: #1d6b3a; display: grid; place-items: center; grid-row: span 2; }
+.vn .vav b { position: absolute; left: -4px; bottom: -2px; }
+.vn time { grid-column: 2; font-size: 10.5px; color: var(--w-meta); font-variant-numeric: tabular-nums; }
+.heard { display: block; margin-top: 7px; color: #d1d7db; }
+.kc-title { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: #25d366; margin-bottom: 6px; }
+.kc-rows { display: grid; grid-template-columns: 1fr auto; gap: 2px 14px; padding: 7px 9px; background: rgba(233, 237, 239, .06); border-radius: 6px; font-size: 12.5px; margin: 0; }
+.kc-rows dt { color: var(--w-meta); }
+.kc-rows dd { margin: 0; text-align: right; font-weight: 500; font-variant-numeric: tabular-nums; }
+.kc-rows .dr { color: #f28b82; } .kc-rows .cr { color: #7ee2a8; }
+.kc-say { margin-top: 6px; font-family: var(--hindi); font-size: 13px; }
+.kc-ask { display: flex; gap: 6px; margin-top: 7px; }
+.kc-ask span { flex: 1; text-align: center; padding: 6px; border-radius: 6px; border: 1px solid rgba(233, 237, 239, .16); color: #25d366; font-size: 12px; font-weight: 500; }
+.wa-input { display: flex; align-items: center; gap: 8px; padding: 6px 8px 12px; background: var(--w-bg); }
+.wa-field { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; background: var(--w-in); border-radius: 22px; padding: 9px 12px; color: var(--w-meta); font-size: 14px; }
+.wa-field span { margin-right: auto; }
+.wa-mic { width: 40px; height: 40px; border-radius: 50%; background: var(--w-green); display: grid; place-items: center; flex: none; }
+.typing { display: inline-flex; gap: 3px; padding: 4px 2px; }
+.typing i { width: 6px; height: 6px; border-radius: 50%; background: #8696a0; animation: blink 1s infinite; }
+.typing i:nth-child(2) { animation-delay: .15s; } .typing i:nth-child(3) { animation-delay: .3s; }
+@keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+.msg.pop { animation: pop .28s ease both; }
+@keyframes pop { from { transform: translateY(6px); opacity: .3; } to { transform: none; opacity: 1; } }
+
+.chip { position: absolute; display: inline-flex; align-items: center; gap: 9px; white-space: nowrap; padding: 7px 14px 7px 7px; border-radius: 999px; background: var(--glass); border: 1px solid var(--glass-line); box-shadow: var(--shadow-sm); font-size: 13.5px; font-weight: 500; }
+.tick { width: 20px; height: 20px; border-radius: 50%; background: var(--ink); display: grid; place-items: center; flex: none; }
+.ch-1 { right: calc(50% + 190px); top: 34px; }
+.ch-2 { right: calc(50% + 205px); top: 118px; }
+.ch-3 { left: calc(50% + 190px); top: 60px; }
+.ch-4 { left: calc(50% + 200px); top: 144px; }
+
+.composer { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); width: min(560px, calc(100% - 8px)); padding: 14px; display: grid; gap: 12px; border-radius: 20px; background: rgba(255, 255, 255, .86); border: 1px solid var(--glass-line); box-shadow: var(--shadow); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+.composer input { width: 100%; border: 0; background: transparent; font: 400 15px var(--sans); color: var(--ink); outline: none; padding: 2px 4px; }
+.composer input::placeholder { color: var(--muted); }
+.sugg { display: flex; flex-wrap: wrap; gap: 8px; }
+.sugg button { border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); border-radius: 999px; padding: 7px 12px; font: 400 13px/1.2 var(--sans); cursor: pointer; transition: border-color .15s, color .15s, transform .15s; }
+.sugg button:hover { border-color: var(--ink); color: var(--ink); transform: translateY(-1px); }
+.sugg button:active { transform: scale(.97); }
+.sugg button[aria-pressed="true"] { border-color: var(--ink); color: var(--ink); background: var(--raised); }
+.c-foot { display: flex; align-items: center; gap: 8px; }
+.ibox { width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--line); display: grid; place-items: center; color: var(--muted); background: var(--surface); }
+.langs { margin-left: auto; font-size: 12.5px; color: var(--muted); }
+.send { width: 36px; height: 36px; border-radius: 10px; border: 0; background: var(--ink); display: grid; place-items: center; cursor: pointer; transition: transform .15s; }
+.send:hover { transform: translateY(-1px); } .send:active { transform: scale(.95); }
+
+[data-enter] > * { animation: enter .7s cubic-bezier(.2, .7, .2, 1) both; }
+[data-enter] > *:nth-child(2) { animation-delay: .06s; } [data-enter] > *:nth-child(3) { animation-delay: .12s; }
+.stage[data-enter-late] { animation: enter .8s .18s cubic-bezier(.2, .7, .2, 1) both; }
+@keyframes enter { from { transform: translateY(14px); } to { transform: none; } }
+
+/* ---------- sections ---------- */
+main > section { min-height: 100svh; padding: 120px var(--gutter) 96px; }
+.wrap { max-width: 1200px; margin: 0 auto; }
+h2 { margin: 0; font-weight: 600; font-size: clamp(32px, 3.8vw, 50px); line-height: 1.05; letter-spacing: -.035em; text-wrap: balance; max-width: 20ch; }
+.intro { margin: 18px 0 0; max-width: 58ch; color: var(--ink-2); font-size: 17px; }
+.split { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(32px, 5vw, 80px); align-items: start; }
+.facts { list-style: none; margin: 28px 0 0; padding: 0; border-top: 1px solid var(--line); }
+.facts li { padding: 16px 0; border-bottom: 1px solid var(--line); display: grid; gap: 2px; }
+.facts strong { font-weight: 600; font-size: 16px; }
+.facts span { color: var(--muted); font-size: 15px; }
+
+.frame { margin-top: 48px; border-radius: var(--r-md); background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow); overflow: hidden; }
+.frame-bar { display: flex; align-items: center; gap: 8px; padding: 11px 14px; border-bottom: 1px solid var(--line); background: var(--raised); }
+.frame-bar i { width: 10px; height: 10px; border-radius: 50%; background: #d5dae1; }
+.frame-bar span { margin-left: 12px; font: 400 12px var(--mono); color: var(--muted); }
+.app { display: grid; grid-template-columns: 200px minmax(0, 1fr) 320px; min-height: 520px; font-size: 13px; }
+.app-side { border-right: 1px solid var(--line); background: var(--raised); padding: 16px 12px; display: grid; align-content: start; gap: 4px; }
+.app-shop { border: 1px solid var(--line); background: var(--surface); border-radius: 8px; padding: 8px 10px; margin-bottom: 10px; font-size: 12.5px; }
+.app-nav { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; border-radius: 8px; font-family: var(--hindi); font-size: 13.5px; color: var(--ink-2); }
+.app-nav.on { background: #e6eaef; color: var(--ink); font-weight: 500; }
+.app-nav small { font-family: var(--sans); font-size: 11.5px; color: var(--muted); }
+.app-nav .warn { background: var(--low-soft); color: var(--low); padding: 1px 6px; border-radius: 5px; font-family: var(--hindi); font-size: 11.5px; }
+.app-main { min-width: 0; display: grid; grid-template-rows: auto 1fr; }
+.totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-bottom: 1px solid var(--line); margin: 0; }
+.totals div { padding: 16px 18px; border-right: 1px solid var(--line); }
+.totals div:last-child { border-right: 0; }
+.totals dt { font-family: var(--hindi); color: var(--muted); font-size: 12px; }
+.totals dd { margin: 2px 0 0; font-size: 24px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.totals .dr { color: var(--udhaar); } .totals .cr { color: var(--jama); }
+.totals small { font-family: var(--hindi); color: var(--muted); font-size: 11.5px; }
+.ledger { padding: 14px 18px; display: grid; align-content: start; }
+.ledger-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 6px; }
+.ledger-top b { font-family: var(--hindi); font-weight: 600; font-size: 14px; }
+.flag { font-family: var(--hindi); background: var(--low-soft); color: var(--low); padding: 2px 8px; border-radius: 6px; font-size: 11.5px; font-weight: 400; }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 9px 0; border-top: 1px solid var(--line); }
+.row b { font-weight: 500; } .row b .flag { margin-left: 6px; }
+.row .amt { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.row small { color: var(--muted); font-size: 12px; } .row small.t { text-align: right; }
+.app-talk { border-left: 1px solid var(--line); padding: 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.app-talk h3 { margin: 0; font-size: 16px; font-weight: 600; }
+.app-talk p { margin: 0; font-family: var(--hindi); color: var(--muted); font-size: 12px; }
+.bub-out { align-self: flex-end; background: var(--ink); color: #fff; padding: 8px 12px; border-radius: 12px; font-family: var(--hindi); font-size: 13px; }
+.bub-in { background: var(--raised); padding: 8px 12px; border-radius: 12px; font-family: var(--hindi); font-size: 13px; }
+.entry { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: end; }
+.entry small { font-family: var(--hindi); color: var(--muted); font-size: 11.5px; }
+.entry .tag { justify-self: end; font-family: var(--hindi); font-size: 11px; padding: 1px 7px; border-radius: 5px; background: var(--jama-soft); color: var(--jama); }
+.entry strong { font-size: 20px; font-weight: 600; color: var(--jama); font-variant-numeric: tabular-nums; }
+.entry .bal { font-family: var(--hindi); font-size: 12px; text-align: right; }
+.talk-mic { margin-top: auto; display: flex; align-items: center; gap: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.talk-mic span:first-child { width: 40px; height: 40px; border-radius: 50%; background: var(--jama); display: grid; place-items: center; }
+.talk-mic b { font-family: var(--hindi); font-weight: 600; font-size: 13.5px; }
+
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow-sm); overflow: hidden; }
+.card-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--line); font-weight: 600; font-size: 14.5px; }
+.card-head small { font-weight: 400; color: var(--muted); font-size: 12.5px; }
+.table-scroll { overflow-x: auto; }
+.stock { width: 100%; border-collapse: collapse; font-size: 14px; }
+.stock th { text-align: left; font-weight: 500; color: var(--muted); font-size: 12px; padding: 10px 18px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.stock td { padding: 12px 18px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.stock tr:last-child td { border-bottom: 0; }
+.st { font-size: 12px; padding: 2px 8px; border-radius: 6px; white-space: nowrap; }
+.st.lo { background: var(--low-soft); color: var(--low); }
+.st.ok { background: var(--raised); color: var(--muted); }
+.order { border-top: 1px solid var(--line); padding: 16px 18px; display: grid; gap: 10px; background: var(--raised); }
+.order-line { display: flex; }
+.o-in { font-family: var(--hindi); background: var(--surface); border: 1px solid var(--line); padding: 8px 12px; border-radius: 12px; font-size: 14px; }
+.o-out { margin-left: auto; background: var(--ink); color: #fff; padding: 8px 12px; border-radius: 12px; font-size: 14px; }
+.o-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.o-done { margin: 0; font-size: 14px; color: var(--jama); font-weight: 500; }
+.units { margin: 28px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 10px 20px; font-size: 15px; border-top: 1px solid var(--line); padding-top: 18px; }
+.units dt { font-weight: 600; } .units dd { margin: 0; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+
+.log { list-style: none; margin: 0; padding: 0; }
+.log li { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; gap: 12px; align-items: baseline; padding: 13px 18px; border-bottom: 1px solid var(--line); font-size: 14px; }
+.log li:last-child { border-bottom: 0; }
+.log time { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.log s { color: var(--muted); }
+.log .st { justify-self: end; }
+
+footer.closing { min-height: 100svh; padding: 12px; display: flex; }
+.close-in { flex: 1; border-radius: var(--r-lg); background: linear-gradient(180deg, var(--sky-3) 0%, var(--sky-4) 60%, var(--sky-5) 100%); padding: 120px var(--gutter) 28px; display: flex; flex-direction: column; }
+.close-in h2 { font-size: clamp(40px, 6vw, 80px); max-width: 16ch; letter-spacing: -.045em; line-height: 1; }
+.cmd { margin-top: 28px; display: inline-flex; align-items: center; gap: 12px; max-width: 100%; padding: 8px 8px 8px 18px; border-radius: 14px; background: var(--glass); border: 1px solid var(--glass-line); font: 400 15px var(--mono); overflow-x: auto; white-space: nowrap; }
+.cmd button { flex: none; border: 1px solid var(--line); background: var(--surface); border-radius: 8px; min-height: 36px; padding: 0 12px; font: 500 13px var(--sans); cursor: pointer; color: var(--ink); }
+.close-actions { margin-top: 24px; display: flex; flex-wrap: wrap; gap: 12px; }
+.legal { margin-top: auto; padding-top: 48px; display: flex; flex-wrap: wrap; gap: 4px 24px; align-items: center; font-size: 13.5px; color: var(--ink-2); }
+.legal nav { margin-left: auto; display: flex; flex-wrap: wrap; gap: 0 20px; }
+.legal a { display: inline-flex; align-items: center; min-height: 44px; }
+
+@media (max-width: 1180px) {
+  .chip { display: none; }
+  .app { grid-template-columns: 170px minmax(0, 1fr); }
+  .app-talk { display: none; }
+}
+@media (max-width: 900px) {
+  .split { grid-template-columns: 1fr; }
+  .nav { grid-template-columns: 1fr auto; }
+  .nav-links { display: none; }
+}
+@media (max-width: 640px) {
+  .hero { height: auto; min-height: 0; padding-bottom: 20px; }
+  .nav-end .link { display: none; }
+  .stage { flex-direction: column; align-items: center; }
+  .phone { height: 460px; border-radius: 36px; padding-bottom: 10px; width: min(320px, 100%); }
+  .screen { border-radius: 28px; }
+  .composer { position: relative; left: auto; bottom: auto; transform: none; width: 100%; margin-top: -48px; }
+  main > section { min-height: 0; padding: 96px var(--gutter) 64px; }
+  .app { grid-template-columns: 1fr; min-height: 0; }
+  .app-side { display: none; }
+  .totals dd { font-size: 18px; }
+  .totals div { padding: 12px; }
+  .frame { margin-top: 32px; }
+  .log li { grid-template-columns: 56px minmax(0, 1fr); }
+  .log .st { grid-column: 2; justify-self: start; }
+  footer.closing { min-height: 0; }
+  .close-in { padding-top: 80px; }
+  .close-actions .btn { width: 100%; }
+  .legal nav { margin-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  html { scroll-behavior: auto; }
+}
+</style>
 </head>
-<body class="booting">
-<header class="top">
-  <div class="brand">
-    <span class="wordmark"><svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#17633d"/><path d="M7 9h18v3.5a3 3 0 0 1-4.5 2.6 3 3 0 0 1-4.5 0 3 3 0 0 1-4.5 0A3 3 0 0 1 7 12.5Z" fill="#fff"/><path d="M9 17.5V24h14v-6.5" fill="none" stroke="#fff" stroke-width="2"/><path d="M14 24v-4h4v4" fill="#fff"/></svg><span class="wm">Kaya Dukaan</span></span>
-    <select id="shopSelect" aria-label="Shop" data-t-label="shop"></select>
-  </div>
-  <div class="top-right">
-    <div class="pop-wrap">
-      <button class="status-pill" id="statusBtn" aria-expanded="false" aria-controls="statusPop"></button>
-      <div class="pop" id="statusPop" hidden></div>
-    </div>
-    <div class="pop-wrap">
-      <button class="icon-round" id="menuBtn" aria-label="More" data-t-label="more" aria-expanded="false" aria-controls="menuPop">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
-      </button>
-      <div class="pop menu" id="menuPop" hidden>
-        <button data-act="summary" data-t="mSummary">Play today's summary</button>
-        <button data-act="new" id="newItem" data-t="mNew">New shop (try onboarding)</button>
-        <button data-act="reset" id="resetItem" data-t="mReset">Reset demo shop</button>
-        <button data-act="signin" id="signinItem" data-t="mSignin">Sign in with WhatsApp</button>
-        <button data-act="devices" id="devicesItem" data-t="mDevices" hidden>Signed-in devices</button>
-        <button data-act="logout" id="logoutItem" data-t="mLogout" hidden>Log out</button>
+<body>
+<a class="skip" href="#product">Skip to the product</a>
+<div class="shell">
+  <header class="hero" id="top">
+    <nav class="nav" aria-label="Main">
+      <a class="brand" href="#top">
+        <span class="mark" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 32 32"><path d="M7 9h18v3.5a3 3 0 0 1-4.5 2.6 3 3 0 0 1-4.5 0 3 3 0 0 1-4.5 0A3 3 0 0 1 7 12.5Z" fill="#fff"/><path d="M9 17.5V24h14v-6.5" fill="none" stroke="#fff" stroke-width="2.4"/></svg></span>
+        Kaya Dukaan
+      </a>
+      <div class="nav-links">
+        <a class="link" href="#product">Dashboard</a>
+        <a class="link" href="#stock">Stock</a>
+        <a class="link" href="#trust">Trust</a>
       </div>
-      <div class="pop devices" id="devicesPop" hidden></div>
-    </div>
-  </div>
-</header>
+      <div class="nav-end">
+        <a class="link" href="https://github.com/dhananjay6561/kaya-dukaan">GitHub</a>
+      </div>
+    </nav>
 
-<main class="layout">
-  <section class="talk" aria-label="Talk to Kaya" data-t-label="talk">
-    <div class="talk-head">
-      <div class="who">
-        <h1 id="shopName">Apna Kirana Store</h1>
-        <p class="sub" id="shopSub"></p>
-      </div>
-      <div class="lang-wrap">
-      <span class="lang-label" data-t="speakIn">Bolne ki bhasha</span>
-      <div class="langs" role="radiogroup" aria-label="Language you speak" data-t-label="langs" id="langs">
-        <button role="radio" data-lang="hi-IN" lang="hi" aria-checked="true">हिंदी</button>
-        <button role="radio" data-lang="en-IN" lang="en" aria-checked="false">English</button>
-        <button role="radio" data-lang="kn-IN" lang="kn" aria-checked="false">ಕನ್ನಡ</button>
-        <button role="radio" data-lang="ta-IN" lang="ta" aria-checked="false">தமிழ்</button>
-      </div>
-      </div>
+    <div class="hero-copy" data-enter>
+      <span class="pill"><b>New</b>Change an order by saying “sirf 2 bori”</span>
+      <h1><span>The voice khata</span><span>for kirana shops</span></h1>
+      <p class="lede">Say the sale at the counter in Hindi, English or Hinglish. Kaya writes the udhaar or the payment, reads the new balance back, and asks before an order goes to your distributor. It runs on the web and on WhatsApp voice notes.</p>
     </div>
 
-    <div class="chat" id="chat" aria-live="polite"></div>
+    <div class="stage" id="demo" data-enter-late>
+      <span class="chip ch-1"><span class="tick"><svg width="10" height="10" viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.5l4.5-5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Voice note heard</span>
+      <span class="chip ch-2"><span class="tick"><svg width="10" height="10" viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.5l4.5-5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>₹260 added to Ramesh Yadav</span>
+      <span class="chip ch-3"><span class="tick"><svg width="10" height="10" viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.5l4.5-5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Stock low: Cheeni</span>
+      <span class="chip ch-4"><span class="tick"><svg width="10" height="10" viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.5l4.5-5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Order waiting for your haan</span>
 
-    <div class="sheet" id="sheet" hidden></div>
-
-    <div class="live" id="live" hidden>
-      <canvas id="wave" width="600" height="48" aria-hidden="true"></canvas>
-      <p id="liveText" class="live-text"></p>
-    </div>
-
-    <div class="mic-zone">
-      <div class="mic-row">
-        <button class="mic" id="micBtn" aria-label="Hold to speak" data-t-label="hold">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-6a3.5 3.5 0 1 0-7 0v6A3.5 3.5 0 0 0 12 15Z"/><path d="M18.5 11.5a6.5 6.5 0 0 1-13 0M12 18v3.2" fill="none" stroke-width="1.8" stroke-linecap="round"/></svg>
-        </button>
-        <div class="mic-help">
-          <strong id="micLabel" data-t="hold">Hold to speak</strong>
-          <span id="micHint" data-t="hint">or hold the space bar</span>
-        </div>
-        <div class="mic-tools">
-          <button class="tool" id="ideasBtn" data-t-label="ideas" aria-expanded="false" aria-controls="sheet"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1 2V16h5.2v-.2c0-.8.4-1.5 1-2A6 6 0 0 0 12 3Z" fill="none" stroke-width="1.6" stroke-linejoin="round"/></svg><span data-t="ideas">What can I say?</span></button>
-          <button class="icon-round" id="typeBtn" aria-label="Type instead" title="Type instead" data-t-label="typeInstead">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2.5" fill="none" stroke-width="1.6"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg>
-          </button>
+      <div class="phone" role="img" aria-label="Kaya's WhatsApp chat: a new shop verifies its number, names itself and is asked to try a first entry">
+        <div class="screen">
+          <div class="wa-status" aria-hidden="true"><span>13:32</span><span>5G<svg width="15" height="11" viewBox="0 0 15 11"><path d="M1 10h2V7H1zm4 0h2V5H5zm4 0h2V3H9zm4 0h2V1h-2z" fill="currentColor"/></svg><svg width="22" height="11" viewBox="0 0 22 11"><rect x=".5" y=".5" width="18" height="10" rx="3" fill="none" stroke="currentColor"/><rect x="2" y="2" width="13" height="7" rx="1.5" fill="currentColor"/><rect x="19.5" y="3.5" width="2" height="4" rx="1" fill="currentColor"/></svg></span></div>
+          <div class="wa-head" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M11 6l-6 6 6 6"/></svg>
+            <span class="wa-av"><svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M7 9h18v3.5a3 3 0 0 1-4.5 2.6 3 3 0 0 1-4.5 0 3 3 0 0 1-4.5 0A3 3 0 0 1 7 12.5Z" fill="#fff"/><path d="M9 17.5V24h14v-6.5" fill="none" stroke="#fff" stroke-width="2.2"/><path d="M14 24v-4h4v4" fill="#fff"/></svg></span>
+            <strong>Kaya Dukaan</strong>
+            <span class="wa-icons"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg><svg width="4" height="16" viewBox="0 0 4 16"><circle cx="2" cy="2" r="1.8" fill="currentColor"/><circle cx="2" cy="8" r="1.8" fill="currentColor"/><circle cx="2" cy="14" r="1.8" fill="currentColor"/></svg></span>
+          </div>
+          <div class="chat" id="chat" aria-live="polite"></div>
+          <div class="wa-input" aria-hidden="true">
+            <span class="wa-field"><span>Message</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m21 11-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 7"/></svg><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M9 8h6M9 11h6M13 8c2 0 2 3 0 3h-4l5 5"/></svg><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></span>
+            <span class="wa-mic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#0b141a" stroke-width="2.2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span>
+          </div>
         </div>
       </div>
-      <form id="typeForm" hidden>
-        <input id="typeInput" autocomplete="off" placeholder="रमेश भैया ने 260 उधार लिया">
-        <button type="submit" data-t="send">Send</button>
+
+      <form class="composer" id="composer" autocomplete="off">
+        <input id="say" name="say" type="text" aria-label="Say or type a sentence" placeholder="Bolke ya likh kar: Ramesh ne 260 udhaar liya">
+        <div class="sugg" id="sugg" role="group" aria-label="Example sentences"></div>
+        <div class="c-foot">
+          <span class="ibox" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></span>
+          <span class="ibox" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span>
+          <span class="langs">English · <span class="hi">हिंदी</span> · Hinglish</span>
+          <button class="send" type="submit" aria-label="Send the sentence"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12 20 4l-6 16-3-7z"/></svg></button>
+        </div>
       </form>
+    </div>
+  </header>
+</div>
+
+<main>
+  <section id="product">
+    <div class="wrap">
+      <h2>Every khata, balance and order on one screen</h2>
+      <p class="intro">The dashboard updates while you talk. The total due sits on top, people who have not paid for 14 days are marked, and Kaya's replies stay on the right in the language you speak.</p>
+      <div class="frame">
+        <div class="frame-bar"><i></i><i></i><i></i><span>localhost:3000 · Apna Kirana Store</span></div>
+        <div class="app">
+          <aside class="app-side">
+            <div class="app-shop">Apna Kirana Store · demo</div>
+            <div class="app-nav on">खाता <small>10</small></div>
+            <div class="app-nav">लेजर</div>
+            <div class="app-nav">स्टॉक <span class="warn">3 कम</span></div>
+            <div class="app-nav">WhatsApp</div>
+          </aside>
+          <div class="app-main">
+            <dl class="totals">
+              <div><dt>कुल बाकी</dt><dd>₹5,270</dd><small>9 लोगों पर बाकी</small></div>
+              <div><dt>आज उधार</dt><dd class="dr">₹440</dd><small>2 एंट्री</small></div>
+              <div><dt>आज जमा</dt><dd class="cr">₹1,110</dd><small>2 भुगतान</small></div>
+            </dl>
+            <div class="ledger">
+              <div class="ledger-top"><b>खाता</b><span class="flag">2 लोगों ने 14+ दिन से नहीं चुकाया</span></div>
+              <div class="row"><b>Suresh Sharma</b><span class="amt">₹1,250</span><small>sharma ji</small><small class="t">just now</small></div>
+              <div class="row"><b>Ramesh Yadav</b><span class="amt">₹1,140</span><small>ramesh bhaiya</small><small class="t">just now</small></div>
+              <div class="row"><b>Joseph DSouza <span class="flag">14+ दिन</span></b><span class="amt">₹1,000</span><small>joseph uncle</small><small class="t">17 days ago</small></div>
+              <div class="row"><b>Pintu Singh <span class="flag">14+ दिन</span></b><span class="amt">₹640</span><small>pintu</small><small class="t">19 days ago</small></div>
+              <div class="row"><b>Lakshmi Gowda</b><span class="amt">₹600</span><small>lakshmi akka</small><small class="t">4 days ago</small></div>
+              <div class="row"><b>Meena Verma</b><span class="amt">₹220</span><small>meena aunty</small><small class="t">2 days ago</small></div>
+            </div>
+          </div>
+          <div class="app-talk">
+            <h3>Apna Kirana Store</h3>
+            <p>वैसे ही बोलिए जैसे काउंटर पर हेल्पर से बोलते हैं।</p>
+            <span class="bub-out">शर्मा जी ने 500 दे दिए</span>
+            <span class="bub-in">Sharma ji के ₹500 जमा कर लिए। अब बाकी ₹1,250 है।</span>
+            <div class="entry"><small>जमा हुआ · Suresh Sharma</small><span class="tag">जमा</span><strong>₹500</strong><span class="bal">बाकी ₹1,250</span></div>
+            <div class="talk-mic"><span aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span><b>बोलने के लिए दबाए रखें</b></div>
+          </div>
+        </div>
+      </div>
     </div>
   </section>
 
-  <aside class="board" aria-label="Khata" data-t-label="tabKhata">
-    <button class="wa-banner" id="waBanner" hidden>
-      <span class="wa-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3.2a8.8 8.8 0 0 0-7.6 13.2L3.2 20.8l4.5-1.2A8.8 8.8 0 1 0 12 3.2Z" stroke-linejoin="round"/></svg></span>
-      <span><b data-t="waLink">Link WhatsApp</b> <span class="muted" data-t="waLinkWhy">so owners can just send voice notes</span></span>
-      <span class="go" data-t="showQR">Show QR →</span>
-    </button>
-    <div class="stats" id="stats"></div>
-    <div class="tabs" role="tablist" id="tabs">
-      <button role="tab" id="tab-khata" data-tab="khata" aria-controls="panel-khata" aria-selected="true" tabindex="0"><span data-t="tabKhata">Khata</span> <span class="count" id="tabKhata"></span></button>
-      <button role="tab" id="tab-ledger" data-tab="ledger" aria-controls="panel-ledger" aria-selected="false" tabindex="-1"><span data-t="tabLedger">Ledger</span></button>
-      <button role="tab" id="tab-stock" data-tab="stock" aria-controls="panel-stock" aria-selected="false" tabindex="-1"><span data-t="tabStock">Stock</span> <span class="count warn" id="tabStock"></span></button>
-      <button role="tab" id="tab-whatsapp" data-tab="whatsapp" aria-controls="panel-whatsapp" aria-selected="false" tabindex="-1">WhatsApp <span class="led" id="tabWa"></span></button>
-    </div>
-    <div class="panel" id="panel-khata" role="tabpanel" aria-labelledby="tab-khata">
-      <h2 class="panel-title" data-t="tabKhata">Khata</h2>
-      <div class="panel-bar"><span id="overdueNote"></span><button class="small" data-say="आज का हिसाब सुनाओ"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.8v8.4L10 6z"/></svg><span data-t="summaryBtn">आज का हिसाब</span></button></div>
-      <ul class="customers" id="customers"></ul>
-      <div id="remindersWrap" hidden>
-        <h3 data-t="reminders">Reminders</h3>
-        <ul class="rows" id="reminders"></ul>
+  <section id="stock">
+    <div class="wrap split">
+      <div>
+        <h2>Stock counted in bori, kilo and paav</h2>
+        <p class="intro">Each product keeps its own unit and pack size. Say the amount the way the shop says it, and Kaya takes it off in the right unit and tells you what is left.</p>
+        <dl class="units">
+          <dt>dedh kilo</dt><dd>1.5 kilo</dd>
+          <dt>pau kilo</dt><dd>0.25 kilo</dd>
+          <dt>paune do</dt><dd>1.75</dd>
+          <dt>98 kilo</dt><dd>said back as 1 bori 48 kilo</dd>
+        </dl>
+      </div>
+      <div class="card">
+        <div class="card-head">स्टॉक <small>reorder at or below the level</small></div>
+        <div class="table-scroll">
+          <table class="stock">
+            <thead><tr><th>Product</th><th>In stock</th><th>Reorder at</th><th><span hidden>Status</span></th></tr></thead>
+            <tbody>
+              <tr><td>Cheeni</td><td>1 bori 48.5 kilo</td><td>3 bori</td><td><span class="st lo">Low</span></td></tr>
+              <tr><td>Aata</td><td>2 bori</td><td>5 bori</td><td><span class="st lo">Low</span></td></tr>
+              <tr><td>Toor dal</td><td>16.25 kilo</td><td>20 kilo</td><td><span class="st lo">Low</span></td></tr>
+              <tr><td>Sabun</td><td>8 dibba</td><td>4 dibba</td><td><span class="st ok">OK</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="order">
+          <div class="order-line"><span class="o-in">Shree Balaji Agencies को 5 bori का ऑर्डर भेजूँ?</span></div>
+          <div class="order-line"><span class="o-out">Nahi, sirf 2 bori</span></div>
+          <div class="order-line"><span class="o-in">Shree Balaji Agencies को 2 bori Cheeni का ऑर्डर भेजूँ?</span></div>
+          <div class="o-btns" id="o-btns">
+            <button class="btn btn-solid" type="button" id="o-yes">Send the order</button>
+            <button class="btn btn-ghost" type="button" id="o-no">Cancel the order</button>
+          </div>
+          <p class="o-done" id="o-done" hidden></p>
+        </div>
       </div>
     </div>
-    <div class="panel" id="panel-ledger" role="tabpanel" aria-labelledby="tab-ledger" hidden>
-      <h2 class="panel-title" data-t="tabLedger">Ledger</h2>
-      <div class="panel-note" data-t="ledgerNote">Every entry keeps the words and the voice note it came from. Tap ▶ to hear it.</div>
-      <ul class="ledger" id="ledger"></ul>
-    </div>
-    <div class="panel" id="panel-stock" role="tabpanel" aria-labelledby="tab-stock" hidden>
-      <h2 class="panel-title" data-t="tabStock">Stock</h2>
-      <div class="panel-note" data-t="stockNote">Say “aata khatam ho raha hai” and Kaya drafts the order. It goes out only after your “haan”.</div>
-      <ul class="rows stock" id="stock"></ul>
-      <div id="awaitedWrap" hidden>
-        <h3 data-t="awaitedTitle">Goods on the way</h3>
-        <ul class="rows" id="awaited"></ul>
+  </section>
+
+  <section id="trust">
+    <div class="wrap split">
+      <div>
+        <h2>Nothing leaves your shop until you say haan</h2>
+        <ul class="facts">
+          <li><strong>Orders and reminders wait for a clear yes</strong><span>A bare “ok” only gets the question again.</span></li>
+          <li><strong>A bad hearing writes nothing</strong><span>Traffic or a TV in the background gets “Awaaz saaf nahi aayi, ek baar phir boliye”.</span></li>
+          <li><strong>Any entry undoes within 10 minutes</strong><span>Say “galat hai, hata do”. The row is marked undone and kept in the history.</span></li>
+          <li><strong>Each shop sees only its own rows</strong><span>The database enforces it, so other shops never see your khata.</span></li>
+        </ul>
       </div>
-      <div id="ordersWrap" hidden>
-        <h3 data-t="orders">Orders</h3>
-        <ul class="rows" id="orders"></ul>
+      <div class="card">
+        <div class="card-head">Status batao <small>last five actions</small></div>
+        <ul class="log">
+          <li><time>5:36 pm</time><span>Order: 2 bori Cheeni → Shree Balaji Agencies</span><span class="st ok">Sent</span></li>
+          <li><time>5:35 pm</time><span>Stock: −1.5 kilo Cheeni</span><span class="st ok">Saved</span></li>
+          <li><time>5:31 pm</time><span>Jama ₹500 · Suresh Sharma</span><span class="st ok">Saved</span></li>
+          <li><time>5:30 pm</time><span><s>Udhaar ₹2,600 · Ramesh Yadav</s></span><span class="st lo">Undone</span></li>
+          <li><time>5:30 pm</time><span>Udhaar ₹260 · Ramesh Yadav</span><span class="st ok">Saved</span></li>
+        </ul>
       </div>
     </div>
-    <div class="panel" id="panel-whatsapp" role="tabpanel" aria-labelledby="tab-whatsapp" hidden>
-      <h2 class="panel-title">WhatsApp</h2>
-      <div id="waCard"></div>
-    </div>
-  </aside>
+  </section>
 </main>
 
-<div class="toast" id="toast" role="status" hidden></div>
-<script src="app.js"></script>
+<footer class="closing">
+  <div class="close-in">
+    <h2>Start with the demo shop</h2>
+    <p class="intro">It runs with no keys and no setup file. The demo shop has 10 customers, 3 distributors and stock that is running low, so you can talk to it straight away.</p>
+    <div><span class="cmd"><code>docker compose up --build</code><button type="button" id="copy">Copy</button></span></div>
+    <div class="close-actions">
+      <a class="btn btn-solid" href="https://github.com/dhananjay6561/kaya-dukaan">Get the code on GitHub</a>
+    </div>
+    <div class="legal">
+      <span>© 2026 Kaya Dukaan · MIT licence</span>
+      <nav aria-label="Footer">
+        <a class="link" href="#product">Dashboard</a>
+        <a class="link" href="#stock">Stock</a>
+        <a class="link" href="#trust">Trust</a>
+        <a class="link" href="https://github.com/dhananjay6561/kaya-dukaan">GitHub</a>
+      </nav>
+    </div>
+  </div>
+</footer>
+
+<script>
+(function () {
+  var tick = '<svg width="11" height="11" viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.5l4.5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  var demos = [
+    { label: "Ramesh ne 260 udhaar liya", heard: "Ramesh bhaiya ne 260 udhaar liya", secs: "0:03",
+      reply: '<div class="kc-title">' + tick + 'Khata mein likh diya</div><dl class="kc-rows"><dt>Ramesh Yadav</dt><dd class="dr">+ ₹260</dd><dt>Ab kul baaki</dt><dd>₹1,140</dd></dl><div class="kc-say">Ramesh bhaiya के खाते में ₹260 लिख दिए। अब कुल बाकी ₹1,140 है।</div>' },
+    { label: "Sharma ji ne 500 de diye", heard: "Sharma ji ne 500 de diye", secs: "0:02",
+      reply: '<div class="kc-title">' + tick + 'Jama kar liya</div><dl class="kc-rows"><dt>Suresh Sharma</dt><dd class="cr">− ₹500</dd><dt>Ab baaki</dt><dd>₹1,250</dd></dl><div class="kc-say">Sharma ji के ₹500 जमा कर लिए। अब बाकी ₹1,250 है।</div>' },
+    { label: "Dedh kilo cheeni bik gayi", heard: "Dedh kilo cheeni bik gayi", secs: "0:02",
+      reply: '<div class="kc-title">' + tick + 'Stock ghata diya</div><dl class="kc-rows"><dt>Cheeni</dt><dd class="dr">− 1.5 kilo</dd><dt>Ab stock</dt><dd>1 bori 48.5 kilo</dd></dl><div class="kc-say">अब कम है। Shree Balaji Agencies को 5 bori का ऑर्डर भेजूँ?</div><div class="kc-ask"><span>Haan, bhej do</span><span>Nahi</span></div>' },
+    { label: "Nahi, sirf 2 bori", heard: "Nahi, sirf 2 bori", secs: "0:01",
+      reply: '<div class="kc-say" style="margin-top:0">Shree Balaji Agencies को 2 bori Cheeni का ऑर्डर भेजूँ?</div><div class="kc-ask"><span>Haan, bhej do</span><span>Nahi</span></div>' },
+    { label: "Aaj ka hisaab sunao", heard: "Aaj ka hisaab sunao", secs: "0:02",
+      reply: '<div class="kc-title">' + tick + 'Aaj ka hisaab</div><dl class="kc-rows"><dt>Aaj udhaar</dt><dd class="dr">₹440</dd><dt>Aaj jama</dt><dd class="cr">₹1,110</dd><dt>Kul baaki</dt><dd>₹5,270</dd></dl><div class="kc-say">2 लोगों ने 14 दिन से नहीं चुकाया। इनको याद दिलाऊँ?</div>' }
+  ];
+  var chat = document.getElementById("chat"), sugg = document.getElementById("sugg"), form = document.getElementById("composer"), input = document.getElementById("say");
+  var still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var current = 0, busy = false;
+  var logo = '<svg width="20" height="20" viewBox="0 0 32 32" aria-hidden="true"><path d="M7 9h18v3.5a3 3 0 0 1-4.5 2.6 3 3 0 0 1-4.5 0 3 3 0 0 1-4.5 0A3 3 0 0 1 7 12.5Z" fill="#fff"/><path d="M9 17.5V24h14v-6.5" fill="none" stroke="#fff" stroke-width="2.2"/><path d="M14 24v-4h4v4" fill="#fff"/></svg>';
+  var ticks = '<svg width="16" height="10" viewBox="0 0 16 10"><path d="M1 5.5 3.6 8 9 2M6.5 8 12 2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  var mic = '<b><svg width="12" height="14" viewBox="0 0 24 28"><rect x="8" y="2" width="8" height="15" rx="4" fill="#53bdeb"/><path d="M4 13a8 8 0 0 0 16 0M12 21v5" fill="none" stroke="#53bdeb" stroke-width="2.6" stroke-linecap="round"/></svg></b>';
+  function meta(time, sent) { return '<span class="meta">' + time + (sent ? ticks : "") + '</span>'; }
+  function vnote(secs, heard, time) {
+    return '<div class="vn"><span class="tri"></span><span class="bar"></span><span class="vav">' + logo + mic + '</span><time>' + secs + '</time></div><span class="heard">"' + heard + '"</span>' + meta(time);
+  }
+  var intro = [
+    ["out", "KAYA 631557" + meta("11:44", true)],
+    ["in", "Your number is verified ✅<br>Namaste 🙏 I'm Kaya, your shop's munim.<br>Credit, payments, stock: just say it and I'll write it down.<br>Setup takes just 30 seconds ⏱️<br>① What's your shop called?" + meta("11:44")],
+    ["out", "Shivani Provision store" + meta("11:44", true)],
+    ["in", vnote("0:06", "Shivani provision store. What a lovely name. What should I call you? Like sharmaji.", "11:44")],
+    ["in", "Shivani Provision store ✨ what a lovely name!<br>② What should I call you? (like Sharma ji)" + meta("11:44")],
+    ["out", "Shivani" + meta("11:44", true)],
+    ["in", vnote("0:07", "Okay, Shivani now give it a try, send any credit by voice like Ramesh took 200 on credit.", "11:45")]
+  ];
+  function trim() { while (chat.scrollHeight > chat.clientHeight + 2 && chat.children.length > 2) chat.removeChild(chat.firstChild); }
+  function add(cls, html, anim) {
+    var el = document.createElement("div");
+    el.className = "msg " + cls + (anim && !still ? " pop" : "");
+    el.innerHTML = html;
+    chat.appendChild(el);
+    trim();
+    return el;
+  }
+  function mark(i) { Array.prototype.forEach.call(sugg.children, function (b, j) { b.setAttribute("aria-pressed", String(i === j)); }); }
+  function play(i, anim) {
+    if (busy) return;
+    current = i; mark(i);
+    var d = demos[i];
+    add("out", d.heard + meta("11:45", true), anim);
+    if (!anim || still) { add("in", d.reply + meta("11:45"), false); return; }
+    busy = true;
+    var el = add("in", '<span class="typing"><i></i><i></i><i></i></span>', true);
+    setTimeout(function () { el.innerHTML = d.reply + meta("11:45"); busy = false; trim(); }, 700);
+  }
+  demos.forEach(function (d, i) {
+    var b = document.createElement("button");
+    b.type = "button"; b.textContent = d.label; b.setAttribute("aria-pressed", "false");
+    b.addEventListener("click", function () { play(i, true); });
+    sugg.appendChild(b);
+  });
+  form.addEventListener("submit", function (e) {
+    e.preventDefault();
+    var t = input.value.trim().toLowerCase(), hit = -1;
+    if (t) demos.forEach(function (d, i) { if (hit < 0 && t.split(/\s+/).some(function (w) { return w.length > 3 && d.heard.toLowerCase().indexOf(w) >= 0; })) hit = i; });
+    input.value = "";
+    play(hit >= 0 ? hit : (current + 1) % demos.length, true);
+  });
+  intro.forEach(function (m) {
+    var el = document.createElement("div");
+    el.className = "msg " + m[0];
+    el.innerHTML = m[1];
+    chat.appendChild(el);
+  });
+
+  var btns = document.getElementById("o-btns"), done = document.getElementById("o-done");
+  function settle(text) { btns.hidden = true; done.hidden = false; done.textContent = text; }
+  document.getElementById("o-yes").addEventListener("click", function () { settle("Order sent to Shree Balaji Agencies on WhatsApp: 2 bori Cheeni."); });
+  document.getElementById("o-no").addEventListener("click", function () { settle("Order cancelled. Nothing was sent."); });
+
+  var copy = document.getElementById("copy");
+  function selectCmd() { var r = document.createRange(); r.selectNodeContents(copy.previousElementSibling); var s = getSelection(); s.removeAllRanges(); s.addRange(r); }
+  copy.addEventListener("click", function () {
+    function ok() { copy.textContent = "Copied"; setTimeout(function () { copy.textContent = "Copy"; }, 1600); }
+    try { navigator.clipboard.writeText("docker compose up --build").then(ok, selectCmd); } catch (e) { selectCmd(); }
+  });
+})();
+</script>
 </body>
 </html>

@@ -69,8 +69,14 @@ WHERE p.id = $2 AND p.shop_id = $1 AND p.distributor_id IS NULL AND d.id = $3 AN
 }
 
 // SetPhone saves the WhatsApp number of one of the shop's distributors.
+// A number of the shop's own owner or helper is refused with ErrMemberPhone, as for a customer.
 func (s *Store) SetPhone(ctx context.Context, shopID, distributorID int64, phone string) error {
-	return changed(s.shop(shopID).exec(ctx, `UPDATE distributors SET phone = $3 WHERE id = $2 AND shop_id = $1`, shopID, distributorID, phone))
+	return s.inShop(ctx, shopID, func(tx pgx.Tx) error {
+		if err := checkPhone(ctx, tx, shopID, phone); err != nil {
+			return err
+		}
+		return changed(tx.Exec(ctx, `UPDATE distributors SET phone = $3 WHERE id = $2 AND shop_id = $1`, shopID, distributorID, phone))
+	})
 }
 
 // Awaited is an order whose goods have not come yet.

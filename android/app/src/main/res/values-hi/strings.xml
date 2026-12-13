@@ -126,4 +126,44 @@
     <string name="settings_close">बंद करें</string>
     <string name="settings_licences_body">काया में Anek Project Authors के Anek फ़ॉन्ट हैं, SIL Open Font License 1.1 के तहत।</string>
     <string name="settings_licences">फ़ॉन्ट और लाइसेंस</string>
+
+
+    <string name="channel_summary">रोज़ का हिसाब</string>
+    <string name="channel_summary_desc">रात 9 बजे दिन का हिसाब तैयार होने पर</string>
+    <string name="channel_entries">हेल्पर की एंट्री</string>
+    <string name="channel_entries_desc">जब कोई हेल्पर खाते में लिखे</string>
+    <string name="notify_ask_title">काया की सूचनाएँ चालू करें?</string>
+    <string name="notify_ask_body">रात 9 बजे का हिसाब तैयार होने पर और हेल्पर के एंट्री लिखने पर काया आपको बताएगी। लॉक स्क्रीन पर नाम या रकम कभी नहीं दिखेंगे।</string>
+    <string name="notify_ask_yes">चालू करें</string>
+    <string name="notify_ask_no">अभी नहीं</string>
+    <string name="contacts_title">ग्राहकों के नंबर</string>
+    <string name="contacts_intro_title">ग्राहकों के नंबर, अपने आप</string>
+    <string name="contacts_intro_body">जब आप किसी का खाता बनाओगे, काया आपके कॉन्टैक्ट से उनका नंबर खुद भर देगी। सिर्फ़ उसी ग्राहक का नंबर सेव होता है, बाकी कॉन्टैक्ट फ़ोन से बाहर नहीं जाते।</string>
+    <string name="contacts_allow">Allow</string>
+    <string name="contacts_not_now">अभी नहीं</string>
+    <string name="contacts_setting">काया को कॉन्टैक्ट देखने दो</string>
+    <string name="contacts_setting_sub">नए खाते का नंबर फ़ोन पर ही भरती है</string>
+    <string name="contacts_on">चालू</string>
+    <string name="contacts_off">बंद</string>
+    <string name="contacts_settings_hint">Permissions → Contacts → Allow</string>
+    <string name="contacts_matching">आपके कॉन्टैक्ट में ढूँढ रहे हैं…</string>
+    <string name="contacts_pick">%1$s कौन से हैं?</string>
+    <string name="contacts_none_of_them">कोई नहीं</string>
+    <string name="contacts_all_done">चुनने को कुछ नहीं बचा।</string>
+    <string name="contacts_taken">ये नंबर पहले से %1$s के खाते में है।</string>
+    <string name="contacts_failed">सेव नहीं हुआ। इंटरनेट देखकर फिर कोशिश करें।</string>
+    <string name="contacts_off_note">कॉन्टैक्ट बंद हैं। Allow करो, काया खुद नंबर भर देगी।</string>
+    <string name="contacts_done">हो गया</string>
+    <string name="channel_numbers">ग्राहकों के नंबर</string>
+    <string name="channel_numbers_desc">जब नए खाते से एक से ज़्यादा कॉन्टैक्ट मिलते हैं</string>
+    <string name="notify_pick_title">कौन से %1$s?</string>
+    <string name="notify_pick_body">एक से ज़्यादा कॉन्टैक्ट मिले। सही वाला चुनें।</string>
+    <plurals name="contacts_banner">
+        <item quantity="one">%d खाते का नंबर नहीं है। कॉन्टैक्ट Allow करो, काया खुद भर देगी।</item>
+        <item quantity="other">%d खातों के नंबर नहीं हैं। कॉन्टैक्ट Allow करो, काया खुद भर देगी।</item>
+    </plurals>
+    <plurals name="contacts_filled">
+        <item quantity="one">कॉन्टैक्ट से %d नंबर भर दिया।</item>
+        <item quantity="other">कॉन्टैक्ट से %d नंबर भर दिए।</item>
+    </plurals>
 </resources>
