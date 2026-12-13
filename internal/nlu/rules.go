@@ -248,7 +248,7 @@ func (Rules) parse(ctx context.Context, text, langHint string, c Context) Intent
 		return in
 	}
 	southOrders := countIn(canon, southOrder) > 0
-	orderWords := anyOf(canon, "order", "ordar", "mangva", "mangwa", "manga", "mangao", "reorder", "bhej", "bhejo") || southOrders
+	orderWords := anyOf(canon, "order", "ordar", "odar", "mangva", "mangwa", "manga", "mangao", "reorder", "bhej", "bhejo") || southOrders
 	if len(products) == 0 && named == nil && moved && !orderWords && countIn(canon, moneyMarks) == 0 {
 		if name, span := unknownProduct(toks, canon); name != "" {
 			in.Type, in.Confidence, in.Product = StockIn, 0.85, name
@@ -287,7 +287,7 @@ func (Rules) parse(ctx context.Context, text, langHint string, c Context) Intent
 			return in
 		}
 	}
-	if anyOf(canon, "order", "ordar", "mangva", "mangwa", "manga", "mangao", "khatam", "khatm", "reorder", "stock", "kam ho", "kam hai", "khatam hone", "khatm hone", "khatm ho") || southOrders ||
+	if anyOf(canon, "order", "ordar", "odar", "mangva", "mangwa", "manga", "mangao", "khatam", "khatm", "reorder", "stock", "kam ho", "kam hai", "khatam hone", "khatm hone", "khatm ho") || southOrders ||
 		(len(products) > 0 && anyOf(canon, "bhej", "bhejo", "bhij")) ||
 		(len(products) > 0 && named == nil && anyOf(canon, "chahiye", "chaiye", "chahie", "want", "need")) {
 		in.Type, in.Confidence = Reorder, 0.9
