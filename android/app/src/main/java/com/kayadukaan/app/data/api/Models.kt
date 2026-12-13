@@ -215,7 +215,22 @@ data class Reply(
     val card: Card? = null,
     val options: List<String> = emptyList(),
     val saved: Boolean = false,
+    /** Who Kaya could not message for want of a number; the app offers one from the phone's contacts. */
+    @SerialName("need_phone") val needPhone: List<NeedPhone> = emptyList(),
 )
+
+@Serializable
+data class NeedPhone(val kind: String, val id: Long, val name: String = "") {
+    val path get() = if (kind == DISTRIBUTOR) "distributors" else "customers"
+
+    companion object {
+        const val CUSTOMER = "customer"
+        const val DISTRIBUTOR = "distributor"
+    }
+}
+
+@Serializable
+data class ProposeRequest(val phone: String, val contact: String, val lang: String)
 
 @Serializable
 data class Card(val type: String, val data: JsonElement? = null)

@@ -60,4 +60,12 @@ interface KayaApi {
 
     @DELETE("api/shops/{id}/customers/{customerId}/phone")
     suspend fun clearCustomerPhone(@Path("id") shopId: Long, @Path("customerId") customerId: Long): PhoneResponse
+
+    @POST("api/shops/{id}/{kind}/{targetId}/phone/propose")
+    suspend fun proposePhone(
+        @Path("id") shopId: Long,
+        @Path("kind") kind: String,
+        @Path("targetId") targetId: Long,
+        @Body body: ProposeRequest,
+    ): SayResponse
 }

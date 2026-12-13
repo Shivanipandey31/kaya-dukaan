@@ -2,8 +2,10 @@ package com.kayadukaan.app.data.shop
 
 import com.kayadukaan.app.data.api.KayaApi
 import com.kayadukaan.app.data.api.LangRequest
+import com.kayadukaan.app.data.api.NeedPhone
 import com.kayadukaan.app.data.api.Outcome
 import com.kayadukaan.app.data.api.PhoneRequest
+import com.kayadukaan.app.data.api.ProposeRequest
 import com.kayadukaan.app.data.api.SayRequest
 import com.kayadukaan.app.data.api.SayResponse
 import com.kayadukaan.app.data.api.ServerConfig
@@ -45,4 +47,11 @@ class ShopRepository(private val api: () -> KayaApi) {
             api().clearCustomerPhone(shopId, customerId)
             Unit
         }
+
+    /**
+     * Hands Kaya the number picked for someone she could not message. She asks the owner in the
+     * chat, with [contact] (the name on the phone) and the last four digits, and saves it only on haan.
+     */
+    suspend fun proposePhone(shopId: Long, need: NeedPhone, phone: String, contact: String, lang: String): Outcome<SayResponse> =
+        apiCall { api().proposePhone(shopId, need.path, need.id, ProposeRequest(phone, contact, lang)) }
 }
