@@ -23,4 +23,10 @@ class PushTargetTest {
         assertEquals(PushTarget.NUMBERS, PushTarget.screen("numbers"))
         assertNull(PushTarget.screen("settings"))
     }
+
+    @Test
+    fun aTappedNotificationNamesItsShop() {
+        assertEquals(7L, PushTarget.shop("7"))
+        for (bad in listOf(null, "", "0", "-3", "seven")) assertNull(PushTarget.shop(bad))
+    }
 }
