@@ -1,7 +1,8 @@
 "use strict";
 
-// Sign in with a code Kaya sends on WhatsApp: the number, then the 6-digit code. A new shop then
-// links the WhatsApp it will chat with Kaya from, with a link code it sends to Kaya.
+// Sign in with a code Kaya sends on WhatsApp: the number, then the 6-digit code. An owner whose shop
+// has no WhatsApp yet (never chatted, nothing linked) then links the WhatsApp it will chat with Kaya
+// from, with a link code it sends to Kaya. Everyone else goes straight to the khata.
 
 const T = {
   hi: {
@@ -277,7 +278,7 @@ async function verify(e) {
     }
     try { localStorage.setItem("kd.signedIn", "1"); } catch {}
     clearInterval(tickTimer);
-    if (r.data.new) return showLink();
+    if (r.data.link_whatsapp) return showLink();
     show("stepDone");
     setTimeout(() => location.replace("/"), 700);
   } catch {
@@ -287,7 +288,7 @@ async function verify(e) {
   }
 }
 
-// showLink is the step after a new shop is made: open Kaya's chat on WhatsApp with a link code.
+// showLink is the step for a shop with no WhatsApp yet: open Kaya's chat on WhatsApp with a link code.
 async function showLink() {
   show("stepLink");
   clearErr($("#linkErr"));

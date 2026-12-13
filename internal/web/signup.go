@@ -213,11 +213,37 @@ func (s *Server) otpVerify(w http.ResponseWriter, r *http.Request) {
 		s.broke(w, "signup", err)
 		return
 	}
-	out := map[string]any{"signed_in": true, "shop_id": in.ShopID, "member_id": in.MemberID, "role": in.Role, "new": in.New}
+	link, err := s.needsWhatsAppLink(r.Context(), in.ShopID, in.MemberID, in.Role)
+	if err != nil {
+		s.broke(w, "db", err)
+		return
+	}
+	out := map[string]any{
+		"signed_in": true, "shop_id": in.ShopID, "member_id": in.MemberID, "role": in.Role, "new": in.New,
+		"link_whatsapp": link,
+	}
 	if token != "" {
 		out["session"] = token
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// needsWhatsAppLink says if signing in goes on to the step that links the owner's WhatsApp: only
+// for an owner whose shop has no WhatsApp yet, neither chatted from the sign-in number nor linked.
+// Anyone else goes straight to the khata; the owner can still link from Settings.
+func (s *Server) needsWhatsAppLink(ctx context.Context, shopID, memberID int64, role string) (bool, error) {
+	if role != store.RoleOwner {
+		return false, nil
+	}
+	chatted, err := s.Store.ChattedOnWhatsApp(ctx, shopID)
+	if err != nil || chatted {
+		return false, err
+	}
+	m, err := s.Store.Member(ctx, shopID, memberID)
+	if err != nil {
+		return false, err
+	}
+	return m == nil || m.WAPhone == "", nil
 }
 
 // linkCode is the step after signing in: a code the owner sends to Kaya from the WhatsApp they
