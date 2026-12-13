@@ -48,6 +48,12 @@ interface KayaApi {
         @Part("lang") lang: RequestBody,
     ): SayResponse
 
+    @POST("api/push/token")
+    suspend fun registerPush(@Body body: PushTokenRequest): Response<Unit>
+
+    @DELETE("api/push/token")
+    suspend fun unregisterPush(): Response<Unit>
+
     @POST("api/shops/{id}/lang")
     suspend fun setLang(@Path("id") shopId: Long, @Body body: LangRequest): Response<Unit>
 

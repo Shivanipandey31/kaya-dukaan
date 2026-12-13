@@ -40,6 +40,7 @@ class HttpSessionRepository(
     private val store: SessionStore,
     private val device: String,
     private val now: () -> Long = System::currentTimeMillis,
+    private val beforeLogout: suspend () -> Unit = {},
 ) : SessionRepository {
     /** A session made up by a mock build is not one the server knows, so it means signed out here. */
     override val session: Flow<Session?> = store.session.map { s -> s?.takeUnless { it.mock } }
@@ -61,6 +62,7 @@ class HttpSessionRepository(
     override suspend fun removeDevice(id: String) = apiCallNoContent { api().removeSession(id) }
 
     override suspend fun logout(): Outcome<Unit> {
+        beforeLogout()
         val r = apiCallNoContent { api().logout() }
         store.clear()
         return if (r is Outcome.Fail && r.error.isLoggedOut) Outcome.Ok(Unit) else r

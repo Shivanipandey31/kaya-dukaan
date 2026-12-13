@@ -27,6 +27,7 @@ import com.kayadukaan.app.AppContainer
 import com.kayadukaan.app.R
 import com.kayadukaan.app.ui.contacts.ContactsScreen
 import com.kayadukaan.app.ui.contacts.ContactsViewModel
+import com.kayadukaan.app.push.NotificationPrompt
 import com.kayadukaan.app.ui.home.HomeScreen
 import com.kayadukaan.app.ui.home.HomeViewModel
 import com.kayadukaan.app.ui.language.LanguageScreen
@@ -65,6 +66,18 @@ fun KayaNavHost(container: AppContainer) {
             container.sessions.forget()
             Toast.makeText(context, R.string.error_logged_out, Toast.LENGTH_LONG).show()
             nav.startOver(Routes.LOGIN)
+        }
+    }
+
+    // A tapped notification opens its screen when signed in; the splash already goes there.
+    LaunchedEffect(container) {
+        container.openScreen.collect { screen ->
+            if (screen == null) return@collect
+            container.screenOpened()
+            val at = nav.currentDestination?.route
+            if (at != null && at != Routes.SPLASH && at != Routes.HOME && container.sessions.session.first() != null) {
+                nav.startOver(Routes.HOME)
+            }
         }
     }
 
@@ -123,6 +136,7 @@ fun KayaNavHost(container: AppContainer) {
                 onSettings = { nav.navigate(Routes.SETTINGS) { launchSingleTop = true } },
                 onContacts = { nav.navigate(Routes.CONTACTS) { launchSingleTop = true } },
             )
+            if (container.pushOn) NotificationPrompt(container.sessions, container.settings)
         }
         composable(Routes.SETTINGS) {
             val vm: SettingsViewModel = viewModel(factory = viewModelFactory {

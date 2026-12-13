@@ -20,11 +20,17 @@ import com.kayadukaan.app.data.session.Session
 import com.kayadukaan.app.data.session.SessionRepository
 import com.kayadukaan.app.data.session.SettingsStore
 import com.kayadukaan.app.data.shop.ShopRepository
+import com.kayadukaan.app.push.PushRegistrar
+import com.kayadukaan.app.push.PushTarget
+import com.kayadukaan.app.push.fcmToken
+import com.kayadukaan.app.push.pushAvailable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -68,8 +74,13 @@ class AppContainer(context: Context) {
 
     val auth: AuthRepository = HttpAuthRepository(::api, device)
 
+    /** True in a build made with google-services.json; without it the app never asks to notify. */
+    val pushOn: Boolean = pushAvailable(context.applicationContext)
+
+    val push = PushRegistrar(::api, sessionStore.session) { fcmToken(context.applicationContext) }
+
     val sessions: SessionRepository = if (BuildConfig.SESSIONS_API) {
-        HttpSessionRepository(::api, sessionStore, device)
+        HttpSessionRepository(::api, sessionStore, device, beforeLogout = { push.unregister() })
     } else {
         MockSessionRepository(sessionStore, device)
     }
@@ -80,8 +91,31 @@ class AppContainer(context: Context) {
 
     val events = EventsClient(http, baseUrl = { serverUrl })
 
+    private val _openScreen = MutableStateFlow<String?>(null)
+
+    /** The screen a tapped notification asked for, until the app has opened it. */
+    val openScreen: StateFlow<String?> = _openScreen
+
+    fun openFromNotification(screen: String?) {
+        PushTarget.screen(screen)?.let { _openScreen.value = it }
+    }
+
+    fun screenOpened() {
+        _openScreen.value = null
+    }
+
+    fun onNewPushToken(token: String) {
+        scope.launch { push.register(token) }
+    }
+
     init {
-        scope.launch { sessionStore.session.collect { token = it.bearer() } }
+        // The token is set before registering, so the registration carries this very session.
+        scope.launch {
+            sessionStore.session.collect {
+                token = it.bearer()
+                if (token != null) launch { push.register() }
+            }
+        }
         if (BuildConfig.DEBUG) scope.launch { settings.serverUrl.collect { serverUrl = it } }
     }
 

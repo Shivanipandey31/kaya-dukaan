@@ -930,13 +930,24 @@ The next time a screen opens, `DebugSessionProvider` (in `app/src/debug`, so not
 
 With `-Pkaya.sessionsApi=false` the app uses `MockSessionRepository` instead, for tests and for an older server without the sessions API: the sign-up still runs for real, the session is made up on the phone and never sent to the server, **Logged-in devices** shows only this phone, and **Logout** only forgets it here.
 
+### Push notifications
+
+The app gets notifications through Firebase Cloud Messaging, used for push only (no Firebase login, no Firebase database). It needs the Firebase project's `android/app/google-services.json`, which is a secret: it is in `.gitignore` and never committed. Without it the build applies no Google services plugin, Firebase stays off, and the app works as before with no notifications and no permission question, so CI and fresh clones build as they are.
+
+- **Registering.** While signed in with a real session (`-Pkaya.sessionsApi=true`), the app sends the phone's token to `POST /api/push/token` when the session starts or the app opens, and again whenever Firebase hands out a new one. **Logout** first calls `DELETE /api/push/token`; the server also drops the token whenever the session ends, so a phone that was signed out elsewhere stops getting notifications too.
+- **Channels.** "Daily summary" and "Helpers' entries", named in the app's language and renamed when it changes.
+- **Permission.** On Android 13 and later, the owner is asked once, a couple of seconds after Home first opens, with a short note on what Kaya will send and that names and amounts never show on the lock screen. "Not now" is remembered. Helpers get no notifications and are never asked.
+- **Tapping** a notification opens the khata (Home), from any screen. The server names the screen in the notification's `screen` data; an unknown one opens nothing.
+
+To turn it on: in the Firebase console, add an Android app with the package `com.kayadukaan.app`, download its `google-services.json` into `android/app/`, and build. The server needs the project's service account key (see the server's `FCM_CREDENTIALS_FILE`).
+
 ### Tests
 
 ```bash
 cd android && ./gradlew test
 ```
 
-JVM tests for phone numbers, the sign-up state machine (waiting, verified, expired, every error, resend, change number, the countdown running out, two checks at once), parsing of every response the app reads, the sign-up requests, the real session repository (Bearer, 401, devices, logout) and the live stream (Bearer, reconnects, refusals) against a fake server, the mock session repository, the four languages, money formatting, Home reloading when the screen comes back, matching customers to contacts (Hinglish and Devanagari, honorifics, similar names all offered), the customer number calls, and that a number is sent only after the owner's tap, with a second one for a number another customer has; and, when Kaya could not message someone, one fitting contact proposed at once, several all offered and nothing sent until one is tapped, and search or typing with no match or no permission.
+JVM tests for phone numbers, the sign-up state machine (waiting, verified, expired, every error, resend, change number, the countdown running out, two checks at once), parsing of every response the app reads, the sign-up requests, the real session repository (Bearer, 401, devices, logout) and the live stream (Bearer, reconnects, refusals) against a fake server, the mock session repository, registering and unregistering the push token (Bearer, the shop, nothing sent when signed out, with a mock session or with push off, logout dropping it first) against a fake server, the four languages, and money formatting, Home reloading when the screen comes back, matching customers to contacts (Hinglish and Devanagari, honorifics, similar names all offered), the customer number calls, and that a number is sent only after the owner's tap, with a second one for a number another customer has; and, when Kaya could not message someone, one fitting contact proposed at once, several all offered and nothing sent until one is tapped, and search or typing with no match or no permission.
 
 ## 🗂️ Project layout
 

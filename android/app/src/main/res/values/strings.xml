@@ -180,4 +180,13 @@
     </plurals>
     <string name="contacts_bulk_body">Kaya could not message %1$s. Add their numbers from your contacts, then ask Kaya again.</string>
     <string name="contacts_add_numbers">Add numbers</string>
+
+    <string name="channel_summary">Daily summary</string>
+    <string name="channel_summary_desc">When the day\'s khata summary is ready at 9 pm</string>
+    <string name="channel_entries">Helpers\' entries</string>
+    <string name="channel_entries_desc">When a helper writes in the khata</string>
+    <string name="notify_ask_title">Get Kaya\'s alerts?</string>
+    <string name="notify_ask_body">Kaya tells you when the 9 pm summary is ready and when a helper writes an entry. Names and amounts never show on the lock screen.</string>
+    <string name="notify_ask_yes">Turn on</string>
+    <string name="notify_ask_no">Not now</string>
 </resources>

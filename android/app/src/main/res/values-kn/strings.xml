@@ -174,4 +174,13 @@
     </plurals>
     <string name="contacts_bulk_body">ಕಾಯಾ ಇವರಿಗೆ ಮೆಸೇಜ್ ಕಳುಹಿಸಲಾಗಲಿಲ್ಲ: %1$s. ಕಾಂಟ್ಯಾಕ್ಟ್‌ನಿಂದ ಅವರ ನಂಬರ್ ಸೇರಿಸಿ, ನಂತರ ಕಾಯಾಗೆ ಮತ್ತೆ ಹೇಳಿ.</string>
     <string name="contacts_add_numbers">ನಂಬರ್ ಸೇರಿಸಿ</string>
+
+    <string name="channel_summary">ದಿನದ ಲೆಕ್ಕ</string>
+    <string name="channel_summary_desc">ರಾತ್ರಿ 9ಕ್ಕೆ ದಿನದ ಲೆಕ್ಕ ಸಿದ್ಧವಾದಾಗ</string>
+    <string name="channel_entries">ಸಹಾಯಕರ ನಮೂದುಗಳು</string>
+    <string name="channel_entries_desc">ಸಹಾಯಕರು ಖಾತೆಯಲ್ಲಿ ಬರೆದಾಗ</string>
+    <string name="notify_ask_title">ಕಾಯಾ ಸೂಚನೆಗಳನ್ನು ಪಡೆಯಬೇಕೇ?</string>
+    <string name="notify_ask_body">ರಾತ್ರಿ 9ರ ಲೆಕ್ಕ ಸಿದ್ಧವಾದಾಗ ಮತ್ತು ಸಹಾಯಕರು ನಮೂದು ಬರೆದಾಗ ಕಾಯಾ ತಿಳಿಸುತ್ತಾಳೆ. ಲಾಕ್ ಸ್ಕ್ರೀನ್‌ನಲ್ಲಿ ಹೆಸರು ಅಥವಾ ಮೊತ್ತ ಎಂದಿಗೂ ಕಾಣುವುದಿಲ್ಲ.</string>
+    <string name="notify_ask_yes">ಆನ್ ಮಾಡಿ</string>
+    <string name="notify_ask_no">ಈಗ ಬೇಡ</string>
 </resources>
