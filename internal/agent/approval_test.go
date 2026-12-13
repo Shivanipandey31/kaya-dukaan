@@ -45,13 +45,14 @@ func TestContactRepliesCarryOnlyTheShopName(t *testing.T) {
 // has to be added here on purpose.
 func TestEverySendToAContactWaitsForTheOwner(t *testing.T) {
 	allowed := map[string]string{
-		"placeOrders":    "after the owner's haan to the order",
-		"sendReminders":  "after the owner's haan to the reminders",
-		"undo":           "the owner's own undo of a sent order",
-		"FlushReminders": "reminders the owner already approved",
-		"tellOwner":      "to the shop's owner",
-		"helperJoined":   "to the shop's owner",
-		"sendSummary":    "the owner's 9 pm summary",
+		"placeOrders":      "after the owner's haan to the order",
+		"sendReminders":    "after the owner's haan to the reminders",
+		"undo":             "the owner's own undo of a sent order",
+		"FlushReminders":   "reminders the owner already approved",
+		"tellOwner":        "to the shop's owner",
+		"helperJoined":     "to the shop's owner",
+		"sendSummary":      "the owner's 9 pm summary",
+		"sendUnsentOrders": "after the owner's haan to a distributor's number, orders they already confirmed",
 	}
 	files, err := filepath.Glob("*.go")
 	if err != nil {
@@ -93,7 +94,7 @@ func TestEverySendToAContactWaitsForTheOwner(t *testing.T) {
 		}
 	}
 	slices.Sort(senders)
-	if want := []string{"FlushReminders", "helperJoined", "placeOrders", "sendReminders", "sendSummary", "tellOwner", "undo"}; !slices.Equal(slices.Compact(senders), want) {
+	if want := []string{"FlushReminders", "helperJoined", "placeOrders", "sendReminders", "sendSummary", "sendUnsentOrders", "tellOwner", "undo"}; !slices.Equal(slices.Compact(senders), want) {
 		t.Fatalf("senders %v, want %v", slices.Compact(senders), want)
 	}
 }

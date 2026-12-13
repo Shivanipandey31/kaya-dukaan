@@ -83,6 +83,14 @@ type Input struct {
 	Admitted bool
 }
 
+// NeedPhone is a customer or distributor with no saved number. Kind is store.KindCustomer or
+// store.KindDistributor.
+type NeedPhone struct {
+	Kind string `json:"kind"`
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
 type Card struct {
 	Type string `json:"type"`
 	Data any    `json:"data,omitempty"`
@@ -96,10 +104,13 @@ type Reply struct {
 	Options []string    `json:"options,omitempty"`
 	Intent  *nlu.Intent `json:"intent,omitempty"`
 	Saved   bool        `json:"saved"`
-	Free    bool        `json:"-"`
-	Ledger  string      `json:"-"` // a small khata card for chat apps, kept out of the dashboard text
-	secret  string      // shown once, never kept in the chat: a helper's join code
-	cardAt  int         // the line of Text the card goes under
+	// NeedPhone lists who Kaya could not message for want of a number, so the app can offer one
+	// from the phone's contacts.
+	NeedPhone []NeedPhone `json:"need_phone,omitempty"`
+	Free      bool        `json:"-"`
+	Ledger    string      `json:"-"` // a small khata card for chat apps, kept out of the dashboard text
+	secret    string      // shown once, never kept in the chat: a helper's join code
+	cardAt    int         // the line of Text the card goes under
 }
 
 // WhatsAppText is the reply as sent on WhatsApp, with the khata card in a monospace block under the
@@ -414,6 +425,7 @@ func (r *Reply) and(next *Reply) *Reply {
 	r.Text += "\n" + next.Text
 	r.Speak += " " + next.Speak
 	r.Saved = r.Saved || next.Saved
+	r.NeedPhone = append(r.NeedPhone, next.NeedPhone...)
 	return r
 }
 
@@ -481,6 +493,7 @@ const (
 	pendConfirmHelper  pendingKind = "confirm_helper"
 	pendSendOrder      pendingKind = "send_order"
 	pendSendReminders  pendingKind = "send_reminders"
+	pendConfirmPhone   pendingKind = "confirm_phone"
 	pendOnboard        pendingKind = "onboard"
 )
 
@@ -496,7 +509,7 @@ func (k pendingKind) asking() (q string, known bool) {
 		return "customer name", true
 	case pendChooseKind:
 		return "credit or payment", true
-	case pendCreateCustomer, pendConfirmHelper, pendSendOrder, pendSendReminders:
+	case pendCreateCustomer, pendConfirmHelper, pendSendOrder, pendSendReminders, pendConfirmPhone:
 		return "confirm", true
 	case pendOnboard:
 		return "", true
@@ -742,6 +755,11 @@ type pendingEntry struct {
 	Options    []pendingOpt   `json:"options,omitempty"`
 	Orders     []pendingOrder `json:"orders,omitempty"`
 	Customers  []int64        `json:"customers,omitempty"`
+	// A number picked in the app for a customer or distributor, saved on haan.
+	Distributor int64  `json:"distributor_id,omitempty"`
+	Phone       string `json:"phone,omitempty"`
+	Contact     string `json:"contact,omitempty"`
+	Shared      string `json:"shared,omitempty"`
 }
 
 type pendingOpt struct {
@@ -1329,7 +1347,8 @@ func (t *turn) placeOrders(ctx context.Context, orders []pendingOrder) (*Reply, 
 	if err != nil {
 		return nil, err
 	}
-	var sentTo, savedFor []string
+	var sentTo, savedFor, noPhone []string
+	var need []NeedPhone
 	var placed []map[string]any
 	for _, did := range distOrder {
 		dist := t.data.distributor(&did)
@@ -1355,6 +1374,10 @@ func (t *turn) placeOrders(ctx context.Context, orders []pendingOrder) (*Reply, 
 		} else {
 			savedFor = append(savedFor, dist.Name)
 		}
+		if dist.Phone == "" {
+			noPhone = append(noPhone, dist.Name)
+			need = append(need, NeedPhone{Kind: store.KindDistributor, ID: dist.ID, Name: dist.Name})
+		}
 	}
 	var r line
 	if len(sentTo) > 0 {
@@ -1363,8 +1386,11 @@ func (t *turn) placeOrders(ctx context.Context, orders []pendingOrder) (*Reply, 
 	if len(savedFor) > 0 {
 		r = r.join(lOrderSaved.f(strings.Join(savedFor, ", ")))
 	}
+	if len(noPhone) > 0 {
+		r = r.join(lOrderNoPhone.f(strings.Join(noPhone, ", ")))
+	}
 	rep := t.say(r)
-	rep.Saved = true
+	rep.Saved, rep.NeedPhone = true, need
 	return rep.with("order_placed", placed, "Galat hai, hata do"), nil
 }
 
@@ -1460,6 +1486,7 @@ func (t *turn) askRemind(ctx context.Context, cust *store.Customer, call string)
 func (t *turn) sendReminders(ctx context.Context, ids []int64) (*Reply, error) {
 	sent, queued := 0, 0
 	var noPhone, off []string
+	var need []NeedPhone
 	var out []map[string]any
 	from := newSentFor(t.shop)
 	for _, id := range ids {
@@ -1494,6 +1521,7 @@ func (t *turn) sendReminders(ctx context.Context, ids []int64) (*Reply, error) {
 			sent++
 		case "no_phone":
 			noPhone = append(noPhone, c.Name)
+			need = append(need, NeedPhone{Kind: store.KindCustomer, ID: c.ID, Name: c.Name})
 		default:
 			queued++
 		}
@@ -1513,7 +1541,7 @@ func (t *turn) sendReminders(ctx context.Context, ids []int64) (*Reply, error) {
 		l = l.join(lRemindOff.f(strings.Join(off, ", ")))
 	}
 	r := t.say(l)
-	r.Saved = true
+	r.Saved, r.NeedPhone = true, need
 	return r.with("reminders", out), nil
 }
 
@@ -2140,6 +2168,19 @@ func (t *turn) resolvePending(ctx context.Context, p *store.Pending) (*Reply, er
 		}
 		if in.Type == nlu.Ack {
 			return sayRich(rOrderAgain, t.lang).with("order_confirm", pe.Orders, "Haan, bhej do", "Nahi"), nil
+		}
+	case pendConfirmPhone:
+		if t.member.IsHelper() {
+			break
+		}
+		if in.Type == nlu.Yes {
+			if err := clear(); err != nil {
+				return nil, err
+			}
+			return t.savePhone(ctx, pe)
+		}
+		if in.Type == nlu.Ack {
+			return t.askPhone(pe), nil
 		}
 	case pendSendReminders:
 		if t.member.IsHelper() {
