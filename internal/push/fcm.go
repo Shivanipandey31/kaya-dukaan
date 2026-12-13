@@ -78,9 +78,9 @@ type fcmNotification struct {
 }
 
 type fcmAndroid struct {
-	Priority     string                 `json:"priority"`
-	CollapseKey  string                 `json:"collapse_key,omitempty"`
-	Notification fcmAndroidNotification `json:"notification"`
+	Priority     string                  `json:"priority"`
+	CollapseKey  string                  `json:"collapse_key,omitempty"`
+	Notification *fcmAndroidNotification `json:"notification,omitempty"`
 }
 
 type fcmAndroidNotification struct {
@@ -90,7 +90,7 @@ type fcmAndroidNotification struct {
 
 type fcmMessage struct {
 	Token        string            `json:"token"`
-	Notification fcmNotification   `json:"notification"`
+	Notification *fcmNotification  `json:"notification,omitempty"`
 	Data         map[string]string `json:"data,omitempty"`
 	Android      fcmAndroid        `json:"android"`
 }
@@ -107,16 +107,13 @@ type fcmError struct {
 
 // Send delivers m. ErrGone when Firebase says the token is unregistered or not found.
 func (f *FCM) Send(ctx context.Context, m Message) error {
-	body, err := json.Marshal(map[string]fcmMessage{"message": {
-		Token:        m.Token,
-		Notification: fcmNotification{Title: m.Title, Body: m.Body},
-		Data:         m.Data,
-		Android: fcmAndroid{
-			Priority:     "high",
-			CollapseKey:  m.Tag,
-			Notification: fcmAndroidNotification{ChannelID: m.Channel, Tag: m.Tag},
-		},
-	}})
+	msg := fcmMessage{Token: m.Token, Data: m.Data, Android: fcmAndroid{Priority: "high", CollapseKey: m.Tag}}
+	// A message with no words is a data message: the app gets it in the background and nothing shows.
+	if m.Title != "" || m.Body != "" {
+		msg.Notification = &fcmNotification{Title: m.Title, Body: m.Body}
+		msg.Android.Notification = &fcmAndroidNotification{ChannelID: m.Channel, Tag: m.Tag}
+	}
+	body, err := json.Marshal(map[string]fcmMessage{"message": msg})
 	if err != nil {
 		return err
 	}

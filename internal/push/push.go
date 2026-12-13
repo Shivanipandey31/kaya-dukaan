@@ -33,8 +33,9 @@ const (
 )
 
 type job struct {
-	shopID int64
-	kind   Kind
+	shopID   int64
+	kind     Kind
+	customer int64 // the khata of a NeedPhone
 }
 
 // Pusher queues notifications and sends them in the background, so a slow Firebase never holds up
@@ -91,11 +92,25 @@ func (p *Pusher) Notify(shopID int64, kind Kind) bool {
 		p.lastEntry[shopID] = now
 		p.mu.Unlock()
 	}
+	return p.queue(job{shopID: shopID, kind: kind})
+}
+
+// NeedPhone asks the owner's app, silently, to look up the shop's new khata in the phone's contacts.
+// Lost when the queue is full, the app is gone or the phone is off: WhatsApp asks for the number at
+// the khata's first reminder instead.
+func (p *Pusher) NeedPhone(shopID, customerID int64) bool {
+	if p == nil {
+		return false
+	}
+	return p.queue(job{shopID: shopID, kind: NeedPhone, customer: customerID})
+}
+
+func (p *Pusher) queue(j job) bool {
 	select {
-	case p.jobs <- job{shopID, kind}:
+	case p.jobs <- j:
 		return true
 	default:
-		p.log.Warn("push queue full, notification dropped", "shop", shopID)
+		p.log.Warn("push queue full, notification dropped", "shop", j.shopID)
 		return false
 	}
 }
@@ -107,7 +122,7 @@ func (p *Pusher) NotifyWait(ctx context.Context, shopID int64, kind Kind) bool {
 		return false
 	}
 	select {
-	case p.jobs <- job{shopID, kind}:
+	case p.jobs <- job{shopID: shopID, kind: kind}:
 		return true
 	case <-ctx.Done():
 		p.log.Warn("push queue full, summary dropped", "shop", shopID)
@@ -143,7 +158,7 @@ func (p *Pusher) deliver(ctx context.Context, j job) {
 	}
 	for _, t := range list {
 		sctx, scancel := context.WithTimeout(ctx, sendTimeout)
-		err := p.sender.Send(sctx, message(j.kind, j.shopID, shop.Lang, t.Token))
+		err := p.sender.Send(sctx, message(j, shop.Lang, t.Token))
 		scancel()
 		switch {
 		case errors.Is(err, ErrGone):
