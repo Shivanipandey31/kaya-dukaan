@@ -58,6 +58,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -83,6 +84,12 @@ import com.kayadukaan.app.ui.theme.Kaya
 import com.kayadukaan.app.ui.theme.Space
 import com.kayadukaan.app.ui.theme.SystemBarIcons
 import com.kayadukaan.app.ui.theme.inScript
+import com.kayadukaan.app.ui.brand.WhatsAppGlyph
+import com.kayadukaan.app.ui.login.linkErrorText
+import com.kayadukaan.app.ui.theme.KayaBrush
+import com.kayadukaan.app.ui.whatsapp.LinkState
+import com.kayadukaan.app.ui.whatsapp.WhatsAppPicker
+import com.kayadukaan.app.ui.whatsapp.rememberWhatsAppOpener
 import com.kayadukaan.app.util.Lang
 import com.kayadukaan.app.util.ago
 
@@ -106,6 +113,10 @@ fun SettingsScreen(vm: SettingsViewModel, settings: SettingsStore, onBack: () ->
     val resources = LocalResources.current
     val snackbar = remember { SnackbarHostState() }
     var confirmLogout by remember { mutableStateOf(false) }
+    var confirmUnlink by remember { mutableStateOf(false) }
+    val link by vm.link.state.collectAsStateWithLifecycle()
+    val opener = rememberWhatsAppOpener()
+    LaunchedEffect(vm) { vm.link.opens.collect(opener::open) }
     var licences by remember { mutableStateOf(false) }
     SystemBarIcons(dark = true)
 
@@ -115,6 +126,10 @@ fun SettingsScreen(vm: SettingsViewModel, settings: SettingsStore, onBack: () ->
                 SettingsEvent.LoggedOut -> onLoggedOut()
                 SettingsEvent.ServerSaved -> snackbar.showSnackbar(resources.getString(R.string.settings_server_saved))
                 SettingsEvent.ServerInvalid -> snackbar.showSnackbar(resources.getString(R.string.settings_server_invalid))
+                SettingsEvent.WhatsAppUnlinked -> snackbar.showSnackbar(resources.getString(R.string.settings_wa_unlinked))
+                is SettingsEvent.Failed -> snackbar.showSnackbar(
+                    resources.getString(if (e.error.isNetwork) R.string.error_network else R.string.error_server),
+                )
             }
         }
     }
@@ -145,6 +160,18 @@ fun SettingsScreen(vm: SettingsViewModel, settings: SettingsStore, onBack: () ->
             if (ui.role != "helper") {
                 Label(stringResource(R.string.contacts_title))
                 ContactsRow(contactsOn, onAllow = allowContacts, onOpen = onContacts)
+            }
+
+            if (ui.role == "owner" && !ui.mocked) {
+                Label(stringResource(R.string.settings_whatsapp))
+                WhatsAppCard(
+                    linked = ui.whatsappLinked,
+                    link = link,
+                    noApp = opener.failed,
+                    unlinking = ui.unlinking,
+                    onChat = vm.link::load,
+                    onUnlink = { confirmUnlink = true },
+                )
             }
 
             Label(stringResource(R.string.settings_language))
@@ -220,6 +247,16 @@ fun SettingsScreen(vm: SettingsViewModel, settings: SettingsStore, onBack: () ->
             onDismiss = { confirmLogout = false },
         )
     }
+    if (confirmUnlink) {
+        UnlinkDialog(
+            onConfirm = {
+                confirmUnlink = false
+                vm.unlinkWhatsApp()
+            },
+            onDismiss = { confirmUnlink = false },
+        )
+    }
+    WhatsAppPicker(opener)
     if (licences) LicencesDialog(onDismiss = { licences = false })
 }
 
@@ -433,18 +470,25 @@ private fun LogoutDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
                 Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, tint = Kaya.Udhaar)
             }
         },
-        text = {
+        title = {
             Text(
                 stringResource(R.string.settings_logout_confirm),
                 style = MaterialTheme.typography.titleLarge,
                 color = Kaya.Text,
             )
         },
+        text = {
+            Text(
+                stringResource(R.string.settings_logout_body),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Kaya.Muted,
+            )
+        },
         confirmButton = {
             KayaButton(
                 stringResource(R.string.settings_logout),
                 onClick = onConfirm,
-                brush = androidx.compose.ui.graphics.SolidColor(Kaya.Udhaar),
+                brush = SolidColor(Kaya.Udhaar),
                 glow = Kaya.Udhaar,
                 modifier = Modifier.widthIn(min = 120.dp),
             )
@@ -500,4 +544,100 @@ private fun ServerSection(current: String, onSave: (String) -> Unit) {
             GhostButton(stringResource(R.string.settings_server_save), onClick = { onSave(url) }, enabled = url != current, color = Kaya.Brand)
         }
     }
+}
+
+/** The owner's WhatsApp for Kaya: the linked number with Unlink, and Kaya's chat with a link code. */
+@Composable
+private fun WhatsAppCard(
+    linked: String,
+    link: LinkState,
+    noApp: Boolean,
+    unlinking: Boolean,
+    onChat: () -> Unit,
+    onUnlink: () -> Unit,
+) {
+    Card {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = Space.m, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(Kaya.WhatsApp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(WhatsAppGlyph, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+            }
+            Spacer(Modifier.width(Space.m))
+            Text(
+                if (linked.isNotEmpty()) stringResource(R.string.settings_wa_linked, linked) else stringResource(R.string.settings_wa_none),
+                style = if (linked.isNotEmpty()) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium,
+                color = if (linked.isNotEmpty()) Kaya.Text else Kaya.Muted,
+                modifier = Modifier.weight(1f),
+            )
+            if (linked.isNotEmpty()) {
+                Spacer(Modifier.width(Space.s))
+                Text(
+                    stringResource(R.string.settings_wa_unlink),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = if (unlinking) Kaya.Muted else Kaya.UdhaarInk,
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .clip(MaterialTheme.shapes.extraSmall)
+                        .clickable(enabled = !unlinking, role = Role.Button, onClick = onUnlink)
+                        .padding(vertical = 4.dp)
+                        .border(1.dp, Kaya.Border, MaterialTheme.shapes.extraSmall)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+            }
+        }
+        Column(Modifier.padding(start = Space.m, end = Space.m, bottom = Space.m)) {
+            KayaButton(
+                text = stringResource(R.string.link_title),
+                onClick = onChat,
+                loading = link == LinkState.Loading,
+                icon = WhatsAppGlyph,
+                brush = KayaBrush.WhatsApp,
+                glow = Kaya.WhatsAppDeep,
+            )
+            if (link is LinkState.Failed) {
+                Spacer(Modifier.height(Space.s))
+                Text(linkErrorText(link.error), style = MaterialTheme.typography.bodyMedium, color = Kaya.Udhaar)
+            }
+            if (noApp) {
+                Spacer(Modifier.height(Space.s))
+                Text(stringResource(R.string.link_no_app), style = MaterialTheme.typography.bodyMedium, color = Kaya.Udhaar)
+            }
+        }
+    }
+}
+
+@Composable
+private fun UnlinkDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Kaya.Surface,
+        shape = CardShape,
+        text = {
+            Text(stringResource(R.string.settings_wa_unlink_confirm), style = MaterialTheme.typography.titleMedium, color = Kaya.Text)
+        },
+        confirmButton = {
+            KayaButton(
+                stringResource(R.string.settings_wa_unlink),
+                onClick = onConfirm,
+                brush = SolidColor(Kaya.Udhaar),
+                glow = Kaya.Udhaar,
+                modifier = Modifier.widthIn(min = 120.dp),
+            )
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(stringResource(R.string.settings_cancel), style = MaterialTheme.typography.titleSmall, color = Kaya.Ink2)
+            }
+        },
+    )
 }
