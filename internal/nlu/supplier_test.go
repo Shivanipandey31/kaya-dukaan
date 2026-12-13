@@ -18,7 +18,8 @@ func TestRulesReadTheDistributorAnOrderNames(t *testing.T) {
 		unit                       string
 	}{
 		{"Dhananjay ko 10 kilo aata ka order bhej do", "Aata", "Dhananjay", 10, "kilo"},
-		{"धनजय को 10 किलो आटे का ओर्डर भीज दो।", "Aate", "Dhanajay", 10, "kilo"},
+		{"धनजय को 10 किलो आटे का ओर्डर भीज दो।", "Aata", "Dhanajay", 10, "kilo"},
+		{"5 kilo rice ke bags order karo", "Rice", "", 5, "kilo"},
 		{"DJ se 5 bori maida mangwa do", "Maida", "Dj", 5, "bori"},
 		{"10 kilo aata Dhananjay se mangwa do", "Aata", "Dhananjay", 10, "kilo"},
 		{"Can you order 1 kg of sugar for me?", "Cheeni", "", 1, "kg"},
