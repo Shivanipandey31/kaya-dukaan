@@ -283,3 +283,55 @@ func TestARemovedMembersTokenIsNeverUsedEvenIfLeftBehind(t *testing.T) {
 		t.Fatalf("a removed helper's phone is still told: %v", got)
 	}
 }
+
+func TestAnOwnersOneSignInHearsEachShopTheyOwnAndNoneTheyHelp(t *testing.T) {
+	st := New(dbtest.New(t))
+	ctx := context.Background()
+	const phone = "919812345611"
+	a, _ := newShop(t, st, phone)
+	b, err := st.AddShop(ctx, phone, "hi", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, cOwner := newShop(t, st, "919812345612")
+	helper := joinHelper(t, st, c.ID, cOwner.ID, phone)
+
+	// Signed in while WhatsApp was in c, the shop the number only helps.
+	sid, err := st.CreateSession(ctx, c.ID, helper.ID, "h1", phone, "app", "", time.Now().Add(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SavePushToken(ctx, c.ID, sid, "one-phone", "android"); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []int64{a.ID, b.ID} {
+		list, err := st.PushTokens(ctx, id, true)
+		if err != nil || len(list) != 1 || list[0].Token != "one-phone" || list[0].ShopID != c.ID || list[0].Shops != 3 {
+			t.Fatalf("shop %d, owned by the number: %+v %v", id, list, err)
+		}
+	}
+	if got := pushTokens(t, st, c.ID, true); len(got) != 0 {
+		t.Fatalf("the shop the number only helps tells it what only owners hear: %v", got)
+	}
+
+	// Taken out of c, it still hears the shops it owns, and the sweep keeps its token.
+	if err := st.RemoveMember(ctx, c.ID, helper.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.DropDeadPushTokens(ctx, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if got := pushTokens(t, st, a.ID, true); !slices.Equal(got, []string{"one-phone"}) {
+		t.Fatalf("removed from the shop it signed in to, its own shop stopped reaching it: %v", got)
+	}
+
+	// Logging out drops it for all of them.
+	if err := st.EndSession(ctx, c.ID, sid); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []int64{a.ID, b.ID} {
+		if got := pushTokens(t, st, id, true); len(got) != 0 {
+			t.Fatalf("logged out, shop %d still reaches the phone: %v", id, got)
+		}
+	}
+}
