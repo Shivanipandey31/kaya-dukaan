@@ -14,8 +14,8 @@ import (
 
 func TestADashboardShopNameIsTidiedOrRefused(t *testing.T) {
 	for in, want := range map[string]string{
-		"  Balaji   Kirana ": "Balaji Kirana",
-		"बालाजी किराना":      "बालाजी किराना",
+		"  Balaji   Kirana ":    "Balaji Kirana",
+		"बालाजी किराना":         "बालाजी किराना",
 		strings.Repeat("क", 60): strings.Repeat("क", 60),
 	} {
 		if got, err := ShopName(in); err != nil || got != want {
