@@ -465,7 +465,7 @@ func (a *Agent) helperJoined(ctx context.Context, shop *store.Shop, m *store.Mem
 	if _, err := a.Store.AddMessage(ctx, shop.ID, store.Message{Role: "kaya", Text: r.Text, Speak: r.Speak, Lang: r.Lang, Source: "whatsapp", MemberID: memberID(owner)}); err != nil {
 		a.Log.Warn("helper joined", "shop", shop.ID, "err", err)
 	}
-	if owner != nil && !strings.HasPrefix(owner.Phone, "web-") && a.Sender != nil && a.Sender.Connected() {
+	if owner != nil && !strings.HasPrefix(owner.ChatPhone(), "web-") && a.Sender != nil && a.Sender.Connected() {
 		text, err := a.Labelled(ctx, owner.ChatPhone(), shop, r.Text, r.Lang)
 		if err == nil {
 			err = a.Sender.SendText(ctx, owner.ChatPhone(), text)

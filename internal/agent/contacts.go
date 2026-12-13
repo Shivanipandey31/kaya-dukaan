@@ -480,7 +480,7 @@ func (a *Agent) tellOwner(ctx context.Context, shop *store.Shop, ls ...line) {
 		return
 	}
 	owner, err := a.Store.Owner(ctx, shop.ID)
-	if err != nil || owner == nil || strings.HasPrefix(owner.Phone, "web-") {
+	if err != nil || owner == nil || strings.HasPrefix(owner.ChatPhone(), "web-") {
 		if err != nil {
 			a.Log.Warn("owner for a contact's message", "shop", shop.ID, "err", err)
 		}
