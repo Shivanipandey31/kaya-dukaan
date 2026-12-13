@@ -222,7 +222,7 @@ BEGIN
     FOR c IN SELECT * FROM (VALUES
         ('orders', 'orders_status_check', $q$status IN ('confirmed', 'sent')$q$),
         ('reminders', 'reminders_status_check', $q$status IN ('approved', 'sent', 'no_phone', 'expired', 'opted_out')$q$),
-        ('actions', 'actions_ref_table_check', $q$ref_table IN ('', 'customers', 'entries', 'orders', 'reminders', 'stock_moves', 'shop_members')$q$),
+        ('actions', 'actions_ref_table_check', $q$ref_table IN ('', 'customers', 'distributors', 'entries', 'orders', 'reminders', 'stock_moves', 'shop_members')$q$),
         ('shops', 'shops_plan_check', $q$plan IN ('trial', 'paid')$q$),
         ('shops', 'shops_paid_has_end', $q$plan <> 'paid' OR paid_until IS NOT NULL$q$),
         ('entries', 'entries_amount_cap', $q$amount <= 1000000 OR undone_at IS NOT NULL$q$)

@@ -435,7 +435,7 @@ Index `reminders_shop_created` on `(shop_id, created_at DESC)`.
 | `shop_id` | `BIGINT` | FK `shops`, cascade | Owning shop. |
 | `kind` | `TEXT` | not null | `entry`, `order`, `stock`, `reminder`, `customer` or `helper` (joined or removed). |
 | `summary` | `TEXT` | not null | One readable line, like "Order: 10 bori Aata → Gupta Traders". |
-| `ref_table` | `TEXT` | not null, default `''`, `CHECK` in (`''`, `customers`, `entries`, `orders`, `reminders`, `stock_moves`, `shop_members`) | Table of the row this action made. |
+| `ref_table` | `TEXT` | not null, default `''`, `CHECK` in (`''`, `customers`, `distributors`, `entries`, `orders`, `reminders`, `stock_moves`, `shop_members`) | Table of the row this action made. |
 | `ref_id` | `BIGINT` | not null, default `0` | Id of that row (0 for `reminder`). Not a foreign key. |
 | `created_at` | `TIMESTAMPTZ` | not null, default `now()` | |
 | `undone_at` | `TIMESTAMPTZ` | nullable | Set when undone. Undo covers `entries`, `orders` and `stock_moves` within 10 minutes. |
