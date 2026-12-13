@@ -35,6 +35,13 @@ const (
 var fractions = map[string]float64{"dedh": 1.5, "derh": 1.5, "dhai": 2.5, "adhai": 2.5, "dhaai": 2.5}
 var fractionAdds = map[string]float64{"sava": 0.25, "sawa": 0.25, "sade": 0.5, "sadhe": 0.5, "saade": 0.5, "saadhe": 0.5, "paune": -0.25}
 
+// beforeUnit are amounts said only before a unit: "aadha kilo", "paav kilo". "Ek paav" is a unit.
+var beforeUnit = map[string]float64{"adha": 0.5, "adhi": 0.5, "adhe": 0.5, "half": 0.5, "pav": 0.25, "pao": 0.25, "pau": 0.25, "quarter": 0.25}
+
+func unitNext(toks []string, i int) bool {
+	return i+1 < len(toks) && isUnit(toks[i+1])
+}
+
 func init() {
 	for i, w := range hindiUnits {
 		numberWords[Canon(w)] = int64(i + 1)
@@ -103,7 +110,21 @@ func Numbers(toks []string) []Number {
 				if got && (lastBig == 0 || current != 0 || v >= lastBig || !endsAmount(toks, i)) {
 					break
 				}
-				current += v
+				current += v + fracAdd
+				fracAdd = 0
+				got = true
+				i++
+				continue
+			}
+			if f, ok := fractions[c]; ok && !got && unitNext(toks, i) {
+				// "dedh kilo" is 1.5; "dedh sau" is 150, below.
+				current = f
+				got = true
+				i++
+				continue
+			}
+			if f, ok := beforeUnit[c]; ok && !got && unitNext(toks, i) {
+				current = f
 				got = true
 				i++
 				continue
@@ -114,7 +135,14 @@ func Numbers(toks []string) []Number {
 				i++
 				continue
 			}
-			if f, ok := fractionAdds[c]; ok && i+1 < len(toks) && numberWords[Canon(toks[i+1])] != 0 {
+			if f, ok := fractionAdds[c]; ok && !got && f != 0.5 && unitNext(toks, i) {
+				// "sava kilo" is 1.25, "paune kilo" 0.75.
+				current = 1 + f
+				got = true
+				i++
+				continue
+			}
+			if f, ok := fractionAdds[c]; ok && i+1 < len(toks) && (numberWords[Canon(toks[i+1])] != 0 || isNumStr(toks[i+1])) {
 				fracAdd = f
 				i++
 				continue

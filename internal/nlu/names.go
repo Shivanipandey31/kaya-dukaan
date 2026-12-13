@@ -18,6 +18,7 @@ type Candidate struct {
 	ID      int64
 	Name    string
 	Aliases []string
+	Detail  string // for the model only: a product's unit and packs, "kilo; 1 bori = 50 kilo"
 }
 
 // Match is a ranked candidate with the token span it matched.
