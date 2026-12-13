@@ -177,7 +177,7 @@ func (s *Server) otpVerify(w http.ResponseWriter, r *http.Request) {
 	var token string
 	in, err := s.Agent.VerifyOTP(r.Context(), body.Phone, body.Code, now, func(in agent.SignIn) error {
 		var err error
-		token, err = s.startSession(w, r, in.ShopID, in.MemberID, body.Client, deviceName(body.Device))
+		token, err = s.startSession(w, r, in.ShopID, in.MemberID, in.Phone, body.Client, deviceName(body.Device))
 		return err
 	})
 	var wrong *agent.WrongCodeError

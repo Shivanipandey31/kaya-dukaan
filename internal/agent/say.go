@@ -392,6 +392,7 @@ const (
 	linkWait
 	linkNotice
 	linkGone
+	linkOther
 )
 
 // linkLines is what Kaya says about linking a WhatsApp, in each language the app offers. They go
@@ -426,6 +427,12 @@ var linkLines = map[linkKind]map[string]string{
 		"en": "🔗 WhatsApp …%s is now linked to your Kaya Dukaan shop.\nNot you? Open the signed-in devices in the website's ⋯ menu or the app's Settings and unlink it.",
 		"kn": "🔗 WhatsApp …%s ಈಗ ನಿಮ್ಮ Kaya Dukaan ಅಂಗಡಿಗೆ ಜೋಡಣೆಯಾಗಿದೆ.\nನೀವಲ್ಲವೇ? ವೆಬ್\u200cಸೈಟ್\u200cನ ⋯ ಮೆನು ಅಥವಾ ಆ್ಯಪ್\u200cನ ಸೆಟ್ಟಿಂಗ್ಸ್\u200cನಲ್ಲಿ ಲಾಗಿನ್ ಆಗಿರುವ ಸಾಧನಗಳನ್ನು ತೆರೆದು ಅದನ್ನು ತೆಗೆದುಹಾಕಿ.",
 		"ta": "🔗 WhatsApp …%s இப்போது உங்கள் Kaya Dukaan கடையுடன் இணைக்கப்பட்டுள்ளது.\nநீங்கள் இல்லையா? இணையதளத்தின் ⋯ மெனுவில் அல்லது ஆப்பின் அமைப்புகளில் உள்நுழைந்த சாதனங்களைத் திறந்து அதை நீக்குங்கள்.",
+	},
+	linkOther: {
+		"hi": "🔗 ये WhatsApp अब *%[1]s* से भी मालिक के तौर पर जुड़ गया है।\nआपके मैसेज अभी भी उसी दुकान में जाएँगे जिसमें आप थे। वहाँ लिखने के लिए बोलिए: \"%[2]s\"।\nआपने ये कोड नहीं भेजा था? कुछ नहीं बदलेगा जब तक आप वहाँ नहीं जाते।",
+		"en": "🔗 This WhatsApp is now also linked to *%[1]s* as its owner.\nYour messages still go to the shop you were in. To write there, say \"%[2]s\".\nDidn't mean to send this code? Nothing changes unless you switch.",
+		"kn": "🔗 ಈ WhatsApp ಈಗ *%[1]s* ಗೂ ಮಾಲೀಕರಾಗಿ ಜೋಡಣೆಯಾಗಿದೆ.\nನಿಮ್ಮ ಮೆಸೇಜ್\u200cಗಳು ಈಗಲೂ ನೀವು ಇದ್ದ ಅಂಗಡಿಗೇ ಹೋಗುತ್ತವೆ. ಅಲ್ಲಿ ಬರೆಯಲು \"%[2]s\" ಎನ್ನಿ.\nಈ ಕೋಡ್ ಕಳುಹಿಸಬೇಕಿರಲಿಲ್ಲವೇ? ನೀವು ಬದಲಿಸದಿದ್ದರೆ ಏನೂ ಬದಲಾಗುವುದಿಲ್ಲ.",
+		"ta": "🔗 இந்த WhatsApp இப்போது *%[1]s* கடையுடனும் உரிமையாளராக இணைக்கப்பட்டுள்ளது.\nஉங்கள் செய்திகள் இன்னும் நீங்கள் இருந்த கடைக்கே போகும். அங்கே எழுத \"%[2]s\" என்று சொல்லுங்கள்.\nஇந்தக் குறியீட்டை அனுப்ப நினைக்கவில்லையா? நீங்கள் மாறாத வரை எதுவும் மாறாது.",
 	},
 	linkGone: {
 		"hi": "ℹ️ ये WhatsApp अब आपकी Kaya Dukaan दुकान से जुड़ा नहीं है।",

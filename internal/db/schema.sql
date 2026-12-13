@@ -160,7 +160,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS shop_members_one_owner ON shop_members (shop_i
 CREATE INDEX IF NOT EXISTS shop_members_shop ON shop_members (shop_id);
 -- The owner's WhatsApp for chatting with Kaya, when it is not the number they sign in with.
 ALTER TABLE shop_members ADD COLUMN IF NOT EXISTS wa_phone TEXT;
-DROP INDEX IF EXISTS shop_members_wa_phone;
 CREATE UNIQUE INDEX IF NOT EXISTS shop_members_shop_wa_phone ON shop_members (shop_id, wa_phone) WHERE removed_at IS NULL AND wa_phone IS NOT NULL;
 CREATE INDEX IF NOT EXISTS shop_members_by_wa_phone ON shop_members (wa_phone) WHERE removed_at IS NULL AND wa_phone IS NOT NULL;
 
@@ -277,6 +276,8 @@ BEGIN
     END IF;
 END $$;
 ALTER TABLE shop_members ADD COLUMN IF NOT EXISTS active_at TIMESTAMPTZ;
+ALTER TABLE shop_members ADD COLUMN IF NOT EXISTS wa_active_at TIMESTAMPTZ;
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS phone TEXT NOT NULL DEFAULT '';
 
 DO $$
 BEGIN

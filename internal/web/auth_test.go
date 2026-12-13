@@ -50,7 +50,7 @@ func call(t *testing.T, method, url, body, bearer string, cookie *http.Cookie, o
 func signIn(t *testing.T, st *store.Store, shopID, memberID int64, client string) string {
 	t.Helper()
 	token, hash := newSessionToken()
-	if _, err := st.CreateSession(context.Background(), shopID, memberID, hash, client, "test", time.Now().Add(time.Hour)); err != nil {
+	if _, err := st.CreateSession(context.Background(), shopID, memberID, hash, "", client, "test", time.Now().Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	return token

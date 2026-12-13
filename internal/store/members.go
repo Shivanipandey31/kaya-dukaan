@@ -99,12 +99,14 @@ type Membership struct {
 }
 
 // PhoneShops lists the shops a WhatsApp number belongs to, its active shop first: the one it last
-// opened, switched to or joined. It is the one lookup across shops, so it runs as the system role.
+// opened, switched to, joined or linked. A linked WhatsApp keeps its own active time, so switching
+// on it never moves the owner's sign-in number. It is the one lookup across shops, so it runs as
+// the system role.
 func (s *Store) PhoneShops(ctx context.Context, phone string) ([]Membership, error) {
 	var out []Membership
 	err := s.inSystem(ctx, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT `+memberCols+` FROM shop_members WHERE (phone = $1 OR wa_phone = $1) AND removed_at IS NULL
-ORDER BY COALESCE(active_at, created_at) DESC, id DESC`, phone)
+ORDER BY COALESCE(CASE WHEN phone = $1 THEN active_at ELSE wa_active_at END, created_at) DESC, id DESC`, phone)
 		if err != nil {
 			return err
 		}
@@ -139,7 +141,10 @@ func (s *Store) MemberByPhone(ctx context.Context, phone string) (*Shop, *Member
 // SetActive makes shopID the shop a number's next messages go to.
 func (s *Store) SetActive(ctx context.Context, phone string, shopID int64) error {
 	return s.inSystem(ctx, func(tx pgx.Tx) error {
-		return changed(tx.Exec(ctx, `UPDATE shop_members SET active_at = clock_timestamp() WHERE (phone = $1 OR wa_phone = $1) AND shop_id = $2 AND removed_at IS NULL`, phone, shopID))
+		return changed(tx.Exec(ctx, `UPDATE shop_members SET
+    active_at = CASE WHEN phone = $1 THEN clock_timestamp() ELSE active_at END,
+    wa_active_at = CASE WHEN wa_phone = $1 THEN clock_timestamp() ELSE wa_active_at END
+WHERE (phone = $1 OR wa_phone = $1) AND shop_id = $2 AND removed_at IS NULL`, phone, shopID))
 	})
 }
 
@@ -172,11 +177,20 @@ func (s *Store) ChattedOnWhatsApp(ctx context.Context, shopID int64) (bool, erro
 	return yes, err
 }
 
-// LinkWhatsApp makes phone the owner's WhatsApp for chatting with Kaya in this shop, makes the shop
-// its active one, and returns the number it replaces ("" for none). Linking the owner's own sign-in
-// number clears the link. Like a helper code, linking adds a shop to the number: it may belong to
-// other shops too, but a number that is already a helper in this shop gets ErrAlreadyMember.
-func (s *Store) LinkWhatsApp(ctx context.Context, shopID, ownerID int64, phone string) (old string, err error) {
+// Linked is what linking a WhatsApp changed.
+type Linked struct {
+	Old    string // the number it replaced, "" for none
+	Others bool   // phone was already in other shops, which stay its active one
+}
+
+// LinkWhatsApp makes phone the owner's WhatsApp for chatting with Kaya in this shop. Linking the
+// owner's own sign-in number clears the link. Like a helper code, linking adds a shop to the number:
+// a shop it only started (as join deletes) is deleted, and a number in other shops keeps them and
+// stays in its active one, so a link it was talked into sending never takes its next messages. A
+// number that is already a helper in this shop gets ErrAlreadyMember. The replaced number's
+// sessions end.
+func (s *Store) LinkWhatsApp(ctx context.Context, shopID, ownerID int64, phone string) (out Linked, err error) {
+	var old string
 	err = s.inSystem(ctx, func(tx pgx.Tx) error {
 		var own string
 		err := tx.QueryRow(ctx, `SELECT phone, COALESCE(wa_phone, '') FROM shop_members
@@ -195,20 +209,42 @@ WHERE id = $1 AND shop_id = $2 AND role = 'owner' AND removed_at IS NULL FOR UPD
 		if taken {
 			return ErrAlreadyMember
 		}
-		_, err = tx.Exec(ctx, `UPDATE shop_members SET wa_phone = NULLIF($3, phone), active_at = clock_timestamp() WHERE id = $1 AND shop_id = $2`, ownerID, shopID, phone)
+		if phone != own {
+			if _, err := tx.Exec(ctx, `DELETE FROM shops s USING `+startedShop+` AND NOT EXISTS (SELECT 1 FROM pending p
+  WHERE p.shop_id = s.id AND p.kind = 'onboard' AND jsonb_typeof(p.payload->'held') = 'array' AND p.payload->'held' <> '[]'::jsonb)`, phone, shopID); err != nil {
+				return err
+			}
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM shop_members WHERE (phone = $1 OR wa_phone = $1) AND shop_id <> $2 AND removed_at IS NULL)`,
+				phone, shopID).Scan(&out.Others); err != nil {
+				return err
+			}
+		}
+		_, err = tx.Exec(ctx, `UPDATE shop_members SET wa_phone = NULLIF($3, phone),
+    wa_active_at = CASE WHEN $3 = phone THEN NULL WHEN $4 THEN '-infinity'::timestamptz ELSE clock_timestamp() END,
+    active_at = CASE WHEN $3 = phone THEN clock_timestamp() ELSE active_at END
+WHERE id = $1 AND shop_id = $2`, ownerID, shopID, phone, out.Others)
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 			return ErrAlreadyMember
 		}
-		return err
+		if err != nil || old == "" || old == phone {
+			return err
+		}
+		return endPhoneSessions(ctx, tx, ownerID, old)
 	})
 	if err != nil {
-		return "", err
+		return Linked{}, err
 	}
-	if old == phone {
-		old = ""
+	if old != phone {
+		out.Old = old
 	}
-	return old, nil
+	return out, nil
+}
+
+// endPhoneSessions ends the sessions a number signed in to as this member, once it is no longer theirs.
+func endPhoneSessions(ctx context.Context, tx pgx.Tx, memberID int64, phone string) error {
+	_, err := tx.Exec(ctx, `UPDATE sessions SET ended_at = now() WHERE member_id = $1 AND phone = $2 AND ended_at IS NULL`, memberID, phone)
+	return err
 }
 
 // UnlinkWhatsApp clears the owner's linked WhatsApp and returns it; ErrNotFound when there is none.
@@ -225,8 +261,10 @@ WHERE id = $2 AND shop_id = $1 AND role = 'owner' AND removed_at IS NULL FOR UPD
 		if err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `UPDATE shop_members SET wa_phone = NULL WHERE id = $2 AND shop_id = $1`, shopID, ownerID)
-		return err
+		if _, err = tx.Exec(ctx, `UPDATE shop_members SET wa_phone = NULL, wa_active_at = NULL WHERE id = $2 AND shop_id = $1`, shopID, ownerID); err != nil {
+			return err
+		}
+		return endPhoneSessions(ctx, tx, ownerID, old)
 	})
 	return old, err
 }
@@ -240,12 +278,18 @@ func (s *Store) DropNewShop(ctx context.Context, phone string, shopID int64) (bo
 DELETE FROM shops s USING shop_members m
 WHERE s.id = $2 AND m.shop_id = s.id AND m.phone = $1 AND m.role = 'owner' AND m.removed_at IS NULL
   AND NOT s.onboarded AND s.name = '' AND NOT s.is_demo AND NOT EXISTS (SELECT 1 FROM entries e WHERE e.shop_id = s.id)
-  AND EXISTS (SELECT 1 FROM shop_members o WHERE o.phone = $1 AND o.removed_at IS NULL AND o.shop_id <> s.id)`, phone, shopID)
+  AND EXISTS (SELECT 1 FROM shop_members o WHERE (o.phone = $1 OR o.wa_phone = $1) AND o.removed_at IS NULL AND o.shop_id <> s.id)`, phone, shopID)
 		n = tag.RowsAffected()
 		return err
 	})
 	return n > 0, err
 }
+
+// startedShop finds, with shops s, the only shop number $1 belongs to when it just started it (setup
+// not done, nothing written, not marked paid) and it is not shop $2: joining or linking deletes it.
+const startedShop = `shop_members m WHERE m.phone = $1 AND m.role = 'owner' AND m.removed_at IS NULL AND s.id = m.shop_id AND s.id <> $2
+  AND NOT s.onboarded AND NOT s.is_demo AND s.paid_until IS NULL AND NOT EXISTS (SELECT 1 FROM entries e WHERE e.shop_id = s.id)
+  AND NOT EXISTS (SELECT 1 FROM shop_members o WHERE (o.phone = $1 OR o.wa_phone = $1) AND o.removed_at IS NULL AND o.shop_id <> s.id)`
 
 // RemoveMember takes a helper out of the shop. The row stays, so what they wrote still says who
 // wrote it. The number's next message goes to its other shop, or starts a shop of its own if it has
@@ -326,9 +370,7 @@ func (s *Store) join(ctx context.Context, phone, code string, dropHeld bool) (*S
 		} else if sh == nil || sh.Billing.Status == billing.Suspended {
 			return ErrShopOff
 		}
-		const started = `shop_members m WHERE m.phone = $1 AND m.role = 'owner' AND m.removed_at IS NULL AND s.id = m.shop_id AND s.id <> $2
-  AND NOT s.onboarded AND NOT s.is_demo AND s.paid_until IS NULL AND NOT EXISTS (SELECT 1 FROM entries e WHERE e.shop_id = s.id)
-  AND NOT EXISTS (SELECT 1 FROM shop_members o WHERE o.phone = $1 AND o.removed_at IS NULL AND o.shop_id <> s.id)`
+		const started = startedShop
 		if !dropHeld {
 			var held bool
 			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM shops s, `+started+` AND EXISTS (SELECT 1 FROM pending p

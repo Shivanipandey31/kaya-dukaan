@@ -41,7 +41,7 @@ func fill(t *testing.T, st *Store, pool *pgxpool.Pool, phone string) int64 {
 	ok(err)
 	_, err = st.NewJoinCode(ctx, shop, &owner.ID, time.Minute)
 	ok(err)
-	_, err = st.CreateSession(ctx, shop, helper.ID, "session-"+phone, "app", "", time.Now().Add(time.Hour))
+	_, err = st.CreateSession(ctx, shop, helper.ID, "session-"+phone, phone, "app", "", time.Now().Add(time.Hour))
 	ok(err)
 	cust, err := st.CreateCustomer(ctx, shop, "Ramesh", []string{"ramesh"})
 	ok(err)

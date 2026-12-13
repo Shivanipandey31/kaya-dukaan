@@ -68,6 +68,7 @@ type SignIn struct {
 	MemberID int64
 	Role     string
 	New      bool
+	Phone    string // the number that signed in, which may be the owner's linked WhatsApp
 }
 
 // otpCode is a number's live code. Only its keyed hash is kept. A claim holds it while its shop is
@@ -314,7 +315,7 @@ func (a *Agent) signInAs(ctx context.Context, phone, lang string, made int64, c 
 			return nil, err
 		}
 	}
-	in := SignIn{ShopID: shop.ID, MemberID: member.ID, Role: member.Role, New: isNew}
+	in := SignIn{ShopID: shop.ID, MemberID: member.ID, Role: member.Role, New: isNew, Phone: phone}
 	if err := signIn(in); err != nil {
 		return nil, err
 	}

@@ -196,7 +196,7 @@ func (a *Agent) LinkWhatsApp(ctx context.Context, phone, text string) (r *Reply,
 		a.links.release(c, true)
 		return linkReply(linkBad, lang), "", true, nil
 	}
-	old, err := a.Store.LinkWhatsApp(ctx, c.shopID, owner.ID, phone)
+	linked, err := a.Store.LinkWhatsApp(ctx, c.shopID, owner.ID, phone)
 	if errors.Is(err, store.ErrAlreadyMember) {
 		a.links.release(c, false)
 		return linkReply(linkTaken, lang), "", true, nil
@@ -206,13 +206,28 @@ func (a *Agent) LinkWhatsApp(ctx context.Context, phone, text string) (r *Reply,
 		return nil, "", false, err
 	}
 	a.links.release(c, true)
-	if old != "" && old != phone {
-		a.notify(ctx, c.shopID, old, linkLine(linkGone, lang))
+	if linked.Old != "" {
+		a.notify(ctx, c.shopID, linked.Old, linkLine(linkGone, lang))
 	}
 	if phone != owner.Phone && phone != owner.WAPhone {
 		a.notify(ctx, c.shopID, owner.Phone, fmt.Sprintf(linkLine(linkNotice, lang), lastDigits(phone)))
 	}
 	a.changed(c.shopID)
+	if linked.Others {
+		// A number already in other shops stays where it was, and is told which shop it joined.
+		shop, err := a.Store.Shop(ctx, c.shopID)
+		if err != nil {
+			return nil, "", false, err
+		}
+		name, cmd := shop.Name, shop.Name+" pe chalo"
+		if shop.Name == "" {
+			name, _ = lUnnamedShop.in(lang)
+			cmd = "dukaan badlo"
+		}
+		r := linkReply(linkOther, lang)
+		r.Text = fmt.Sprintf(r.Text, name, cmd)
+		return r, "", true, nil
+	}
 	return linkReply(linkDone, lang), Greeting(lang), true, nil
 }
 

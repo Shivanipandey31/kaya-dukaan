@@ -223,9 +223,9 @@ func userCookieFor(r *http.Request, value string, maxAge int) *http.Cookie {
 }
 
 // startSession signs a verified member in: the app gets the token to keep, the website a cookie.
-func (s *Server) startSession(w http.ResponseWriter, r *http.Request, shopID, memberID int64, client, device string) (string, error) {
+func (s *Server) startSession(w http.ResponseWriter, r *http.Request, shopID, memberID int64, phone, client, device string) (string, error) {
 	token, hash := newSessionToken()
-	if _, err := s.Store.CreateSession(r.Context(), shopID, memberID, hash, client, device, time.Now().Add(sessionKeep)); err != nil {
+	if _, err := s.Store.CreateSession(r.Context(), shopID, memberID, hash, phone, client, device, time.Now().Add(sessionKeep)); err != nil {
 		return "", err
 	}
 	if client == "web" {
