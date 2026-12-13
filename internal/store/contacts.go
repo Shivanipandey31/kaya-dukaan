@@ -164,3 +164,17 @@ func (s *Store) IsMember(ctx context.Context, phone string) (bool, error) {
 	err := s.system().row(ctx, `SELECT EXISTS (SELECT 1 FROM shop_members WHERE phone = ANY($1) AND removed_at IS NULL)`, keys).Scan(&yes)
 	return yes, err
 }
+
+// LastFour shows a saved number as …0002, the most of it the shop's pages and replies show.
+func LastFour(phone string) string {
+	d := []rune(strings.Map(func(r rune) rune {
+		if r >= '0' && r <= '9' {
+			return r
+		}
+		return -1
+	}, phone))
+	if len(d) < 4 {
+		return ""
+	}
+	return "…" + string(d[len(d)-4:])
+}

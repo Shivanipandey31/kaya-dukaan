@@ -85,6 +85,15 @@ type Customer struct {
 	Replied      bool       `json:"replied"`
 }
 
+// MarshalJSON shows only the last four digits of the customer's number: pages need to know there
+// is one and which, never the whole number.
+func (c Customer) MarshalJSON() ([]byte, error) {
+	type plain Customer
+	v := plain(c)
+	v.Phone = LastFour(c.Phone)
+	return json.Marshal(v)
+}
+
 type Entry struct {
 	ID           int64      `json:"id"`
 	CustomerID   int64      `json:"customer_id"`
