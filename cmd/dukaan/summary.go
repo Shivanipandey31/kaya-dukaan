@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/dhananjay6561/kaya-dukaan/internal/agent"
+	"github.com/dhananjay6561/kaya-dukaan/internal/push"
 	"github.com/dhananjay6561/kaya-dukaan/internal/store"
 	"github.com/dhananjay6561/kaya-dukaan/internal/voice"
 	"github.com/dhananjay6561/kaya-dukaan/internal/wa"
@@ -24,20 +25,21 @@ const (
 
 var ist = time.FixedZone("IST", 19800)
 
-// summaries speaks each shop's day at SUMMARY_TIME (IST): on the dashboard, and on WhatsApp to the
-// owner's phone. Helpers never get it.
+// summaries speaks each shop's day at SUMMARY_TIME (IST): on the dashboard, on WhatsApp to the
+// owner's phone, and as a notification on the owner's app. Helpers never get it.
 type summaries struct {
-	srv *web.Server
-	ag  *agent.Agent
-	st  *store.Store
-	log *slog.Logger
-	at  string
+	srv    *web.Server
+	ag     *agent.Agent
+	st     *store.Store
+	log    *slog.Logger
+	at     string
+	pusher *push.Pusher
 	// speak makes the WhatsApp voice note; nil audio sends the text alone.
 	speak func(ctx context.Context, text string) ([]byte, uint32)
 }
 
-func dailySummaries(ctx context.Context, srv *web.Server, ag *agent.Agent, st *store.Store, log *slog.Logger, at string) {
-	s := &summaries{srv: srv, ag: ag, st: st, log: log, at: at, speak: func(ctx context.Context, text string) ([]byte, uint32) {
+func dailySummaries(ctx context.Context, srv *web.Server, ag *agent.Agent, st *store.Store, pusher *push.Pusher, log *slog.Logger, at string) {
+	s := &summaries{srv: srv, ag: ag, st: st, log: log, at: at, pusher: pusher, speak: func(ctx context.Context, text string) ([]byte, uint32) {
 		return voiceNote(ctx, srv.TTS, text)
 	}}
 	t := time.NewTicker(30 * time.Second)
@@ -111,6 +113,8 @@ func (s *summaries) sendSummary(ctx context.Context, shop store.Shop, day string
 		}
 		return
 	}
+	// The app is told after WhatsApp, so a full push queue never holds up WhatsApp.
+	defer summaryByPush(ctx, s.pusher, shop.ID, reply)
 	if s.srv.WA == nil || shop.Phone == "" || strings.HasPrefix(shop.Phone, "web-") {
 		return
 	}
