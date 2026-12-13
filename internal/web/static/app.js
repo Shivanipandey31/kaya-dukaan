@@ -268,8 +268,9 @@ function applyLogin() {
 let devicesSeq = 0;
 async function showDevices() {
   const seq = ++devicesSeq;
-  const list = await api("/api/auth/sessions");
+  const [list, me] = await Promise.all([api("/api/auth/sessions"), api("/api/me").catch(() => null)]);
   if (seq !== devicesSeq) return;
+  if (me) S.me = me;
   const pop = $("#devicesPop");
   const linked = S.me && S.me.role === "owner" && S.me.whatsapp_linked
     ? `<div class="device"><div><b>${esc(t("shopWa", S.me.whatsapp_linked))}</b></div><button data-unlink>${esc(t("waUnlink"))}</button></div>` : "";

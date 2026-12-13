@@ -223,7 +223,7 @@ async function sendCode(e) {
   try {
     const r = await post("/api/auth/otp/start", { phone: p, lang });
     if (!r.ok) {
-      if (r.data.retry_after) resendAt = Date.now() + r.data.retry_after * 1000;
+      if (r.data.error === "wait" && r.data.retry_after) resendAt = Date.now() + r.data.retry_after * 1000;
       return showErr(err, ERRORS[r.data.error]);
     }
     phone = p;
