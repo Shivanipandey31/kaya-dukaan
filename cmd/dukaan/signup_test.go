@@ -371,7 +371,7 @@ func TestALinkedNumberAddsItsOwnShopWithTheModel(t *testing.T) {
 	h.send(business, "Shree Ganesh Kirana")
 	h.expect(business, "Sharma ji", "Sharma ji")
 	h.withGroq(&fakeGroq{said: `{"intent":"new_shop","confidence":0.95}`})
-	h.expect(business, "ek aur dukaan kholni hai", "नई दुकान जोड़ूँ?")
+	h.expect(business, "mujhe ek naya store bhi chahiye", "नई दुकान जोड़ूँ?")
 	h.expect(business, "haan", "नई दुकान का नाम बोलिए")
 	list := h.phoneShops(business)
 	if len(list) != 2 || list[0].Member.Phone != business || !list[0].Member.IsOwner() {
