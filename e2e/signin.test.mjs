@@ -218,7 +218,8 @@ test("the owner opens Kaya's chat with a link code from the menu; a helper has n
 });
 
 test("the owner sees the linked WhatsApp in the devices box and can unlink it", async () => {
-  const page = await dashboard({ role: "owner", whatsapp_linked: "0061" }, { "/api/auth/whatsapp/link": () => [204] });
+  const me = { role: "owner", whatsapp_linked: "0061" };
+  const page = await dashboard(me, { "/api/auth/whatsapp/link": () => ((me.whatsapp_linked = ""), [204]) });
   page.on("dialog", (d) => d.accept());
   await page.click("#menuBtn");
   await page.$eval("#devicesItem", (b) => b.click());
