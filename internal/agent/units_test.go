@@ -39,6 +39,16 @@ func TestTheUnitSaidIsConvertedToTheProductsUnit(t *testing.T) {
 	}
 }
 
+func TestPauIsAQuarterKilo(t *testing.T) {
+	r := newRig(t)
+	r.expect("pau kilo dal bik gayi", "अब 17.75 kilo स्टॉक में है।")
+	r.expect("ek pau dal bik gayi", "अब 17.5 kilo स्टॉक में है।")
+	r.expect("teen pau dal bik gayi", "अब 16.75 kilo स्टॉक में है।")
+	if got, _ := r.stockOf("Toor dal"); got != 16.75 {
+		t.Fatalf("Toor dal stock %v, want 16.75 kilo", got)
+	}
+}
+
 func TestAnUnknownPackSizeIsAskedOnceAndKept(t *testing.T) {
 	r := newRig(t)
 	r.expect("dal ki 2 bori aa gayi", "Toor dal: 1 bori में कितने kilo होते हैं?")
