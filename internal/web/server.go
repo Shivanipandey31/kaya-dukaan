@@ -108,6 +108,8 @@ func (s *Server) Routes() http.Handler {
 	mux := http.NewServeMux()
 	sub, _ := fs.Sub(static, "static")
 	mux.Handle("GET /", http.FileServerFS(sub))
+	mux.HandleFunc("GET /app", s.dashboard(sub))
+	mux.Handle("GET /app.html", http.RedirectHandler("/app", http.StatusMovedPermanently))
 	mux.HandleFunc("GET /api/config", s.config)
 	mux.HandleFunc("GET /api/shops", s.shops)
 	mux.HandleFunc("POST /api/shops", s.newShop)
