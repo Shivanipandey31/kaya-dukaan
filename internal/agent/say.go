@@ -545,7 +545,7 @@ var (
 		line{"🗑️ %s (%s) ka maal ab pending nahi. Stock nahi badla.", "🗑️ %s (%s) का माल अब pending नहीं। स्टॉक नहीं बदला।", "🗑️ Stopped waiting for %s (%s). Stock is unchanged."},
 		line{"%s (%s) ka maal ab pending nahi. Stock nahi badla.", "%s (%s) का माल अब पेंडिंग नहीं। स्टॉक नहीं बदला।", "Stopped waiting for %s (%s). Stock is unchanged."},
 	}
-	rNoAwaited = plain(line{"Kisi order ka maal baaki nahi hai.", "किसी ऑर्डर का माल बाकी नहीं है।", "No ordered goods are pending."})
+	rNoAwaited   = plain(line{"Kisi order ka maal baaki nahi hai.", "किसी ऑर्डर का माल बाकी नहीं है।", "No ordered goods are pending."})
 	rAwaitedList = rich{
 		line{"⏳ Inka maal abhi aana hai: %s\nJo aaya ho wo boliye, jaise: \"%s wala maal aa gaya\"", "⏳ इनका माल अभी आना है: %s\nजो आया हो वो बोलिए, जैसे: \"%s वाला माल आ गया\"", "⏳ Still to come: %s\nSay which came, like: \"the goods from %s came\""},
 		line{"Inka maal abhi aana hai: %s. Jo aaya ho wo boliye.", "इनका माल अभी आना है: %s। जो आया हो वो बोलिए।", "Still to come: %s. Tell me which came."},
