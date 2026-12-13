@@ -164,16 +164,12 @@ func TestAPhoneHearsEachShopItsNumberRuns(t *testing.T) {
 	ctx := context.Background()
 	shop, owner := newShop(t, st, "919812345601")
 	other, otherOwner := newShop(t, st, "919812345602")
-	// One number owning several shops.
+	// One number owning several shops, signed in once.
 	if _, err := st.system().exec(ctx, `UPDATE shop_members SET phone = $2 WHERE id = $1`, otherOwner.ID, owner.Phone); err != nil {
 		t.Fatal(err)
 	}
 	first := session(t, st, shop.ID, owner.ID, "h1")
-	second := session(t, st, other.ID, otherOwner.ID, "h2")
 	if err := st.SavePushToken(ctx, shop.ID, first, "one-phone", "android"); err != nil {
-		t.Fatal(err)
-	}
-	if err := st.SavePushToken(ctx, other.ID, second, "one-phone", "android"); err != nil {
 		t.Fatal(err)
 	}
 	for _, id := range []int64{shop.ID, other.ID} {
@@ -184,11 +180,10 @@ func TestAPhoneHearsEachShopItsNumberRuns(t *testing.T) {
 	if err := st.EndSession(ctx, shop.ID, first); err != nil {
 		t.Fatal(err)
 	}
-	if got := pushTokens(t, st, shop.ID, true); len(got) != 0 {
-		t.Fatalf("signed out of the shop and it still reaches the phone: %v", got)
-	}
-	if got := pushTokens(t, st, other.ID, true); !slices.Equal(got, []string{"one-phone"}) {
-		t.Fatalf("signing out of one shop stopped the other: %v", got)
+	for _, id := range []int64{shop.ID, other.ID} {
+		if got := pushTokens(t, st, id, true); len(got) != 0 {
+			t.Fatalf("logged out and shop %d still reaches the phone: %v", id, got)
+		}
 	}
 }
 
@@ -205,7 +200,11 @@ func TestPushTokensGoWhenTheSessionEnds(t *testing.T) {
 			return st.EndShopSession(ctx, shop.ID, "", sid)
 		}},
 		{"helper removed", func(_ *testing.T, st *Store, shop *Shop, helper *Member, _ int64) error {
-			return st.RemoveMember(ctx, shop.ID, helper.ID)
+			if err := st.RemoveMember(ctx, shop.ID, helper.ID); err != nil {
+				return err
+			}
+			_, err := st.DropDeadPushTokens(ctx, time.Now())
+			return err
 		}},
 		{"helper made this shop's owner", func(_ *testing.T, st *Store, shop *Shop, helper *Member, _ int64) error {
 			return st.AttachPhone(ctx, shop.ID, helper.Phone)

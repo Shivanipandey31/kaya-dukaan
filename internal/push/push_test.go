@@ -234,7 +234,7 @@ func TestNotificationsNameNoCustomerOrAmount(t *testing.T) {
 				t.Errorf("kind %d %s carries an amount or a blank to fill: %q", kind, lang, w.body)
 			}
 		}
-		m := message(job{shopID: 7, kind: kind}, "en", "t")
+		m := message(job{shopID: 7, kind: kind}, "en", "t", "")
 		if len(m.Data) != 3 || m.Data["screen"] == "" || m.Data["kind"] == "" || m.Data["shop_id"] != "7" {
 			t.Errorf("kind %d data %v", kind, m.Data)
 		}
@@ -312,14 +312,14 @@ func TestOneShopsNotificationNeverReplacesAnothers(t *testing.T) {
 	tags := map[string]bool{}
 	for _, shop := range []int64{1, 2} {
 		for _, kind := range []Kind{Summary, HelperEntry} {
-			tag := message(job{shopID: shop, kind: kind}, "en", "one-phone").Tag
+			tag := message(job{shopID: shop, kind: kind}, "en", "one-phone", "").Tag
 			if tags[tag] {
 				t.Fatalf("tag %q is shared, so one notification would replace another", tag)
 			}
 			tags[tag] = true
 		}
 	}
-	if message(job{shopID: 1, kind: Summary}, "en", "x").Tag != message(job{shopID: 1, kind: SummaryOverdue}, "en", "x").Tag {
+	if message(job{shopID: 1, kind: Summary}, "en", "x", "").Tag != message(job{shopID: 1, kind: SummaryOverdue}, "en", "x", "").Tag {
 		t.Fatal("a shop's summary should replace its own older summary")
 	}
 }
