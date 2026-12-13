@@ -120,6 +120,8 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/shops/{id}/audio/{audioId}", s.shopGate(s.audio))
 	mux.HandleFunc("GET /api/shops/{id}/members", s.ownerGate(s.members))
 	mux.HandleFunc("DELETE /api/shops/{id}/members/{memberId}", s.ownerGate(s.removeMember))
+	mux.HandleFunc("PUT /api/shops/{id}/customers/{customerId}/phone", s.ownerGate(s.customerPhone))
+	mux.HandleFunc("DELETE /api/shops/{id}/customers/{customerId}/phone", s.ownerGate(s.customerPhone))
 	mux.HandleFunc("POST /api/tts", s.loginGate(s.tts))
 	mux.HandleFunc("GET /api/events", s.events)
 	mux.HandleFunc("GET /api/whatsapp/qr.png", s.adminOnly(s.qr))
