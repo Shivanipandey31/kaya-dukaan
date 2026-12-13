@@ -268,6 +268,10 @@ func (s *signups) waiting(phone, code string, now time.Time) (string, *signup) {
 	return "", nil
 }
 
+// signupTries keys the wrong "KAYA" codes of a number apart from its other 6-digit messages, so an
+// owner who types amounts like 150000 can still sign in with the right code.
+func signupTries(phone string) string { return "signup:" + phone }
+
 // VerifySignup answers a sign-up code sent from WhatsApp. The code must come from the number it was
 // made for, so typing someone else's number never signs in to their shop. A number with no shop
 // gets a new one and starts setup here; a number that has one is signed in to it. handled is false
@@ -285,7 +289,10 @@ func (a *Agent) VerifySignup(ctx context.Context, phone, text string, shop *stor
 	key, su := s.waiting(phone, code, now)
 	s.mu.Unlock()
 	lang := "hi"
-	if nlu.DetectLang(text) == "en" || (shop != nil && shop.Lang == "en") {
+	if shop != nil && signupLangs[shop.Lang] {
+		lang = shop.Lang
+	}
+	if nlu.DetectLang(text) == "en" {
 		lang = "en"
 	}
 	var shopID int64
@@ -311,9 +318,12 @@ func (a *Agent) VerifySignup(ctx context.Context, phone, text string, shop *stor
 		if !ok && shopID == 0 {
 			a.codeTried(phone, shopID, now)
 		}
-		return say(lSignupStale, lang).with("signup", nil), true, nil
+		a.codeTried(signupTries(phone), 0, now)
+		r = sayRich(rSignupStale, lang).with("signup", nil)
+		a.finish(ctx, r)
+		return r, true, nil
 	}
-	if !a.codeTriesLeft(phone, shopID, now) {
+	if !a.codeTriesLeft(signupTries(phone), 0, now) {
 		return say(lCodeWait, lang).with("signup", nil), true, nil
 	}
 
@@ -356,7 +366,7 @@ func (a *Agent) VerifySignup(ctx context.Context, phone, text string, shop *stor
 	s.mu.Unlock()
 
 	if !isNew {
-		r = say(lSignedIn, lang).with("signed_in", nil)
+		r = sayRich(rSignedIn, lang).with("signed_in", nil)
 		a.finish(ctx, r)
 		return r, true, nil
 	}
@@ -454,9 +464,9 @@ func (a *Agent) Stranger(phone, text string, now time.Time) *Reply {
 	if nlu.DetectLang(text) == "en" {
 		lang = "en"
 	}
-	l := lNotSignedUp
+	r := rNotSignedUp
 	if a.SignupURL != "" {
-		l = l.join(lSignupAt.f(a.SignupURL))
+		r = r.then(rSignupAt.shows(a.SignupURL))
 	}
-	return say(l, lang).with("not_signed_up", nil)
+	return sayRich(r, lang).with("not_signed_up", nil)
 }
