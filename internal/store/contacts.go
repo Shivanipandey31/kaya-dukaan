@@ -15,10 +15,14 @@ const (
 	KindDistributor = "distributor"
 )
 
-// A number's reply counts as a contact's only while a shop has written to it recently.
+// A number's reply counts as a contact's only while a shop has written to it recently. Its
+// messages are passed on to the shop only within ReplyWindow after the shop last sent it an order,
+// a cancel or a reminder, and at most RepliesPerWindow of them.
 const (
-	ContactWindow = 30 * 24 * time.Hour
-	FreshWindow   = 72 * time.Hour
+	ContactWindow    = 30 * 24 * time.Hour
+	FreshWindow      = 72 * time.Hour
+	ReplyWindow      = 24 * time.Hour
+	RepliesPerWindow = 3
 )
 
 // ContactRef is a shop's customer or distributor found by phone: which shop and which row, nothing
@@ -29,6 +33,10 @@ type ContactRef struct {
 	ID     int64
 	// Fresh is whether the shop sent this phone a reminder or an order within FreshWindow.
 	Fresh bool
+	// Sent is when the shop last sent this phone a reminder, an order or an order's cancel, and
+	// Open whether that was within ReplyWindow.
+	Sent time.Time
+	Open bool
 }
 
 // Contact is a customer or distributor of one shop, read inside that shop.
@@ -67,7 +75,8 @@ func PhoneKeys(phone string) []string {
 }
 
 // ContactsByPhone finds every shop that saved phone as a customer or distributor and sent it a
-// reminder or an order within ContactWindow, the most recent first. Like MemberByPhone it reads
+// reminder or an order within ContactWindow, the most recent first. An order undone after it was
+// sent counts as written to again when it was undone, since that sends the distributor a cancel. Like MemberByPhone it reads
 // across shops, so it runs as the system role, and it returns only ids.
 func (s *Store) ContactsByPhone(ctx context.Context, phone string) ([]ContactRef, error) {
 	keys := PhoneKeys(phone)
@@ -75,20 +84,42 @@ func (s *Store) ContactsByPhone(ctx context.Context, phone string) ([]ContactRef
 		return nil, nil
 	}
 	return query(ctx, s.system(), `
-SELECT shop_id, kind, id, last > now() - make_interval(secs => $3) FROM (
+SELECT shop_id, kind, id, last > now() - make_interval(secs => $3), last, last > now() - make_interval(secs => $4) FROM (
   SELECT c.shop_id, 'customer' AS kind, c.id,
          (SELECT max(r.sent_at) FROM reminders r WHERE r.customer_id = c.id AND r.shop_id = c.shop_id) AS last
   FROM customers c WHERE `+phoneKey("c.phone")+` = ANY($1)
   UNION ALL
   SELECT d.shop_id, 'distributor', d.id,
-         (SELECT max(o.sent_at) FROM orders o WHERE o.distributor_id = d.id AND o.shop_id = d.shop_id)
+         (SELECT GREATEST(max(o.sent_at), max(o.undone_at) FILTER (WHERE o.sent_at IS NOT NULL))
+          FROM orders o WHERE o.distributor_id = d.id AND o.shop_id = d.shop_id)
   FROM distributors d WHERE `+phoneKey("d.phone")+` = ANY($1)
 ) x WHERE last > now() - make_interval(secs => $2)
-ORDER BY last DESC, kind, shop_id, id`, []any{keys, ContactWindow.Seconds(), FreshWindow.Seconds()}, func(r pgx.CollectableRow) (ContactRef, error) {
+ORDER BY last DESC, kind, shop_id, id`, []any{keys, ContactWindow.Seconds(), FreshWindow.Seconds(), ReplyWindow.Seconds()}, func(r pgx.CollectableRow) (ContactRef, error) {
 		var c ContactRef
-		err := r.Scan(&c.ShopID, &c.Kind, &c.ID, &c.Fresh)
+		err := r.Scan(&c.ShopID, &c.Kind, &c.ID, &c.Fresh, &c.Sent, &c.Open)
 		return c, err
 	})
+}
+
+// ContactRepliesSince counts the messages of the shop's contacts in refs that were passed on to the
+// shop after since.
+func (s *Store) ContactRepliesSince(ctx context.Context, shopID int64, refs []ContactRef, since time.Time) (int, error) {
+	var kinds []string
+	var ids []int64
+	for _, r := range refs {
+		if r.ShopID == shopID {
+			kinds, ids = append(kinds, r.Kind), append(ids, r.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return 0, nil
+	}
+	var n int
+	err := s.shop(shopID).row(ctx, `SELECT count(*) FROM messages m
+WHERE m.shop_id = $1 AND m.role = 'contact' AND m.created_at > $2
+  AND EXISTS (SELECT 1 FROM unnest($3::text[], $4::bigint[]) k(kind, id)
+              WHERE m.meta->'contact'->>'kind' = k.kind AND m.meta->'contact'->>'id' = k.id::text)`, shopID, since, kinds, ids).Scan(&n)
+	return n, err
 }
 
 // Contact reads one customer or distributor of the shop.

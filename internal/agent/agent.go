@@ -628,7 +628,7 @@ func (a *Agent) respond(ctx context.Context, shop *store.Shop, in Input) (*Reply
 	if in.Source == "whatsapp" {
 		lang, _ = whatsappLang(lang, text, shop.Lang)
 	}
-	t := turn{a: a, shop: shop, data: data, in: in, intent: &intent, lang: lang, text: text, member: in.Member}
+	t := turn{a: a, shop: shop, data: data, pc: pc, in: in, intent: &intent, lang: lang, text: text, member: in.Member}
 	r, err := t.respond(ctx, pending, setup)
 	if err == nil {
 		err = a.tellSoon(ctx, &t, r)
@@ -676,6 +676,7 @@ type turn struct {
 	a      *Agent
 	shop   *store.Shop
 	data   shopData
+	pc     nlu.Context
 	in     Input
 	intent *nlu.Intent
 	lang   string
@@ -1558,9 +1559,14 @@ func (t *turn) findProduct(said string) *store.Product {
 	for i, p := range t.data.products {
 		cands[i] = nlu.Candidate{ID: p.ID, Name: p.Name, Aliases: p.Aliases}
 	}
-	m := nlu.FindNames(nlu.Tokens(said), cands)
+	m, _ := nlu.FindItems(nlu.Tokens(said), cands)
 	if len(m) == 0 && said != t.text {
-		m = nlu.FindNames(nlu.Tokens(t.text), cands)
+		toks := nlu.Tokens(t.text)
+		var dists []nlu.Candidate
+		for _, d := range t.data.distributors {
+			dists = append(dists, nlu.Candidate{ID: d.ID, Name: d.Name})
+		}
+		m, _ = nlu.FindItems(toks, cands, append(nlu.FindNames(toks, dists), nlu.FindNames(toks, t.data.customerCands())...)...)
 	}
 	if len(m) == 0 {
 		return nil
@@ -2542,7 +2548,11 @@ func (t *turn) resolvePending(ctx context.Context, p *store.Pending) (*Reply, er
 		if in.Type == nlu.Ack {
 			return sayRich(rOrderAgain, t.lang).with("order_confirm", pe.Orders, "Haan, bhej do", "Nahi"), nil
 		}
-		// "sirf 2 bori" changes the order's quantity, and Kaya asks again before sending it.
+		// "sirf 2 bori" changes the order's quantity, and Kaya asks again before sending it. A message
+		// that names other goods, known or not, is a new order of its own.
+		if in.Type == nlu.Reorder && in.Product == "" {
+			in.Product = nlu.GoodsNamed(t.text, t.pc)
+		}
 		if in.Type == nlu.Reorder && (in.Qty > 0 || in.QtyTooBig) && len(pe.Orders) == 1 && (in.Product == "" || in.Product == pe.Orders[0].Product) {
 			if err := clear(); err != nil {
 				return nil, err

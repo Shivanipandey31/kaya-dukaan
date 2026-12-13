@@ -60,7 +60,7 @@ func TestTheWhichShopQuestionAndDailyAnswerSurviveARestart(t *testing.T) {
 	h := newHub(t)
 	a := h.openShop(ownerA, "Shree Ganesh Kirana")
 	b := h.openShop(ownerB, "Balaji Stores")
-	h.wrote(a, "customer", h.saved(a, "customer", "Ramesh Yadav", ramesh, 880), "9 days")
+	h.wrote(a, "customer", h.saved(a, "customer", "Ramesh Yadav", ramesh, 880), "30 minutes")
 	h.saved(b, "customer", "Ramesh", ramesh, 150)
 
 	h.expect(ramesh, "mera hisaab bhejo", "kis dukaan ke liye")
@@ -137,24 +137,32 @@ func (h *hub) openQuestion() (a, aCustomer int64) {
 	a = h.openShop(ownerA, "Shree Ganesh Kirana")
 	b := h.openShop(ownerB, "Balaji Stores")
 	aCustomer = h.saved(a, "customer", "Ramesh Yadav", ramesh, 880)
-	h.wrote(a, "customer", aCustomer, "9 days")
+	h.wrote(a, "customer", aCustomer, "30 minutes")
 	h.saved(b, "customer", "Ramesh", ramesh, 150)
 	h.expect(ramesh, "mera hisaab bhejo", "1. Shree Ganesh Kirana\n2. Balaji Stores")
 	return a, aCustomer
 }
 
+// onlyRecent moves every other shop's last reminder to 10 days ago.
+func (h *hub) onlyRecent(shop int64) {
+	h.t.Helper()
+	if _, err := h.pool.Exec(context.Background(), `UPDATE reminders SET sent_at = now() - interval '10 days' WHERE shop_id <> $1`, shop); err != nil {
+		h.t.Fatal(err)
+	}
+}
+
 func TestHeldMessagesReachTheShopThatBecameTheOnlyRecentOne(t *testing.T) {
 	h := newHub(t)
-	a, cust := h.openQuestion()
-	h.wrote(a, "customer", cust, "1 hour")
+	a, _ := h.openQuestion()
+	h.onlyRecent(a)
 	h.expect(ramesh, "1", "*Shree Ganesh Kirana* ko bhej diya")
 	if told := h.wa.to(ownerA); len(told) != 1 || !strings.Contains(told[0], "> mera hisaab bhejo") {
 		t.Fatalf("shop A's owner should get the held text: %q", told)
 	}
 
 	h2 := newHub(t)
-	a2, cust2 := h2.openQuestion()
-	h2.wrote(a2, "customer", cust2, "1 hour")
+	a2, _ := h2.openQuestion()
+	h2.onlyRecent(a2)
 	got := h2.expect(ramesh, "kal shaam ko aaunga", "Ye message *Shree Ganesh Kirana* ki taraf se tha")
 	if strings.Contains(got, "kis dukaan") {
 		t.Fatalf("with one recent shop the message goes there: %q", got)

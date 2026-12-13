@@ -205,7 +205,9 @@ func (Rules) parse(ctx context.Context, text, langHint string, c Context) Intent
 
 	in2, out := stockMoved(canon)
 	moved := (in2 || out) && unitQty(toks)
-	if r, ok := receiveSaid(toks, canon, c, FindNames(toks, c.Products)); ok {
+	products, others := FindItems(toks, c.Products, append(FindNames(toks, c.distributorCands()), matches...)...)
+	products = notKeywords(products, canon)
+	if r, ok := receiveSaid(toks, canon, c, products); ok {
 		r.Engine, r.Lang = in.Engine, in.Lang
 		return r
 	}
@@ -241,14 +243,13 @@ func (Rules) parse(ctx context.Context, text, langHint string, c Context) Intent
 		return in
 	}
 
-	products := notKeywords(FindNames(toks, c.Products), canon)
 	if f, ok := followUp(toks, canon, c, products, named); ok {
 		in.Type, in.Confidence = f.Type, 0.85
 		in.Product, in.Customer = f.Product, f.Customer
 		return in
 	}
 	southOrders := countIn(canon, southOrder) > 0
-	orderWords := anyOf(canon, "order", "ordar", "mangva", "mangwa", "manga", "mangao", "reorder", "bhej", "bhejo") || southOrders
+	orderWords := anyOf(canon, "order", "ordar", "odar", "mangva", "mangwa", "manga", "mangao", "reorder", "bhej", "bhejo") || southOrders
 	if len(products) == 0 && named == nil && moved && !orderWords && countIn(canon, moneyMarks) == 0 {
 		if name, span := unknownProduct(toks, canon); name != "" {
 			in.Type, in.Confidence, in.Product = StockIn, 0.85, name
@@ -274,10 +275,13 @@ func (Rules) parse(ctx context.Context, text, langHint string, c Context) Intent
 		}
 	}
 	stockWords := anyOf(canon, "kitna", "kitni", "kitne", "bacha", "bachi", "bache", "left", "how much", "how many", "stock") || countIn(canon, southHow) > 0 || southLeft.in(canon)
-	if !orderWords && stockWords && named == nil && (len(products) > 0 || has(canon, "stock")) {
+	if !orderWords && stockWords && named == nil && (len(products) > 0 || len(others) > 0 || has(canon, "stock")) {
 		in.Type, in.Confidence = Stock, 0.9
-		if len(products) > 0 {
+		switch {
+		case len(products) > 0:
 			in.Product = products[0].Name
+		case len(others) > 0:
+			in.Product, _ = productName(toks, others[0].Start, others[0].End)
 		}
 		return in
 	}
@@ -287,7 +291,7 @@ func (Rules) parse(ctx context.Context, text, langHint string, c Context) Intent
 			return in
 		}
 	}
-	if anyOf(canon, "order", "ordar", "mangva", "mangwa", "manga", "mangao", "khatam", "khatm", "reorder", "stock", "kam ho", "kam hai", "khatam hone", "khatm hone", "khatm ho") || southOrders ||
+	if anyOf(canon, "order", "ordar", "odar", "mangva", "mangwa", "manga", "mangao", "khatam", "khatm", "reorder", "stock", "kam ho", "kam hai", "khatam hone", "khatm hone", "khatm ho") || southOrders ||
 		(len(products) > 0 && anyOf(canon, "bhej", "bhejo", "bhij")) ||
 		(len(products) > 0 && named == nil && anyOf(canon, "chahiye", "chaiye", "chahie", "want", "need")) {
 		in.Type, in.Confidence = Reorder, 0.9
@@ -491,22 +495,14 @@ func askedStockOf(toks, canon []string) string {
 func orderChange(toks, canon []string, products []Candidate, in Intent) (Intent, bool) {
 	in.Type, in.Confidence = Reorder, 0.85
 	var product Match
-	if m := FindNames(toks, products); len(m) > 0 {
+	if m, _ := FindItems(toks, products); len(m) > 0 {
 		product = m[0]
 		in.Product = m[0].Name
 	}
-	nums := Numbers(toks)
-	for i, c := range canon {
-		inNum := false
-		for _, n := range nums {
-			inNum = inNum || i >= n.Start && i < n.End
-		}
-		inName := product.End > 0 && i >= product.Start && i < product.End
-		if !inNum && !inName && !isUnit(toks[i]) && !onlyWords[c] && !noWords[c] && !yesWords[c] && !sendWords[c] && !fillerWords[c] && !orderOnly[c] {
-			return in, false
-		}
+	if !qtyOnly(toks, canon, product) {
+		return in, false
 	}
-	for _, n := range nums {
+	for _, n := range Numbers(toks) {
 		if n.Unclear || n.Value <= 0 {
 			continue
 		}
@@ -520,6 +516,23 @@ func orderChange(toks, canon []string, products []Candidate, in Intent) (Intent,
 		}
 	}
 	return in, false
+}
+
+// qtyOnly reports words that only give a quantity, besides the goods' name if one was matched:
+// "nahi, sirf 2 bori", "5 kar do".
+func qtyOnly(toks, canon []string, product Match) bool {
+	nums := Numbers(toks)
+	for i, c := range canon {
+		inNum := false
+		for _, n := range nums {
+			inNum = inNum || i >= n.Start && i < n.End
+		}
+		inName := product.End > 0 && i >= product.Start && i < product.End
+		if !inNum && !inName && !isUnit(toks[i]) && !onlyWords[c] && !noWords[c] && !yesWords[c] && !sendWords[c] && !fillerWords[c] && !orderOnly[c] {
+			return false
+		}
+	}
+	return true
 }
 
 // greets reports a greeting. "hi" counts only as the first word, since after a word it is the Hindi
@@ -1206,4 +1219,32 @@ func (Rules) ContactWants(_ context.Context, text string) (string, error) {
 		return WantStart, nil
 	}
 	return "", nil
+}
+
+// joinPhrases ask to use Kaya for one's own shop. The list is short on purpose: a roman "app" is
+// also "aap", so it counts only next to download or as a Devanagari ऐप, and a bare "kaya" in a
+// reply ("Kaya ne message bheja") is not enough.
+var joinPhrases = []string{
+	"kaya chahiye", "kaya chahie", "kaya chaiye", "kaya use", "use kaya", "kaya istemal",
+	"kaya kaise milega", "kaya kaise milegi", "want kaya", "get kaya", "join kaya", "try kaya",
+	"sign up kaise", "signup kaise", "sign up kese", "signup kese", "sain ap kaise", "sainap kaise",
+	"kaise sign up", "kaise signup", "kaise sain ap", "kaise sainap", "sign up karna", "signup karna", "sain ap karna",
+	"how to sign up", "how to signup", "how do i sign up", "how can i sign up", "how do i signup", "how can i signup",
+	"app kaise milega", "app kaise milegi", "aip kaise milega", "aip kaise milegi", "aip kahan se",
+	"app download", "aip download", "download app", "download the app", "download kaya",
+	"aip chahie", "aip chahiye", "aip ka link", "aip link",
+}
+
+// WantsKaya reads a short message from a customer or distributor that asks to use Kaya
+// themselves: "mujhe bhi kaya chahiye", "sign up kaise karu", "ऐप कैसे मिलेगा".
+func WantsKaya(text string) bool {
+	toks := Tokens(text)
+	if len(toks) == 0 || len(toks) > 12 {
+		return false
+	}
+	canon := make([]string, len(toks))
+	for i, t := range toks {
+		canon[i] = Canon(t)
+	}
+	return anyOf(canon, joinPhrases...)
 }

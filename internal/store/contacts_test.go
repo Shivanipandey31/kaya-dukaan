@@ -393,3 +393,74 @@ func TestContactsLookupUsesThePhoneIndex(t *testing.T) {
 		}
 	}
 }
+
+func TestTheReplyWindowOpensWithASendOrACancelAndCountsOnlyThatContact(t *testing.T) {
+	st, pool, a, b := twoShops(t)
+	ctx := context.Background()
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := pool.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var cust, other, dist int64
+	if err := pool.QueryRow(ctx, `UPDATE customers SET phone = '919800000002' WHERE id = (SELECT min(id) FROM customers WHERE shop_id = $1) RETURNING id`, a).Scan(&cust); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO customers (shop_id, name, phone) VALUES ($1, 'Someone Else', '919800000003') RETURNING id`, a).Scan(&other); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `UPDATE distributors SET phone = '919800000002' WHERE id = (SELECT min(id) FROM distributors WHERE shop_id = $1) RETURNING id`, b).Scan(&dist); err != nil {
+		t.Fatal(err)
+	}
+	exec(`UPDATE reminders SET status = 'sent', sent_at = now() - interval '2 hours' WHERE shop_id = $1`, a)
+	exec(`UPDATE orders SET status = 'sent', sent_at = now() - interval '2 days', undone_at = NULL WHERE shop_id = $1`, b)
+	byShop := func() map[int64]ContactRef {
+		t.Helper()
+		refs, err := st.ContactsByPhone(ctx, "919800000002")
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := map[int64]ContactRef{}
+		for _, r := range refs {
+			out[r.ShopID] = r
+		}
+		return out
+	}
+	refs := byShop()
+	if !refs[a].Open || refs[b].Open || time.Since(refs[a].Sent) < time.Hour || time.Since(refs[a].Sent) > 3*time.Hour {
+		t.Fatalf("a reminder 2 hours ago opens the window, an order 2 days ago does not: %+v", refs)
+	}
+	exec(`UPDATE orders SET undone_at = now() WHERE shop_id = $1`, b)
+	if refs = byShop(); !refs[b].Open {
+		t.Fatalf("cancelling a sent order writes to the distributor again: %+v", refs[b])
+	}
+	exec(`UPDATE orders SET status = 'confirmed', sent_at = NULL WHERE shop_id = $1`, b)
+	exec(`INSERT INTO orders (shop_id, distributor_id, qty, message, status, sent_at) VALUES ($1, $2, 1, 'x', 'sent', now() - interval '2 days')`, b, dist)
+	if refs = byShop(); refs[b].Open {
+		t.Fatalf("undoing an order that was never sent sends no cancel: %+v", refs[b])
+	}
+
+	say := func(shop int64, kind string, id int64, ago string) {
+		t.Helper()
+		exec(`INSERT INTO messages (shop_id, role, text, meta, created_at) VALUES ($1, 'contact', 'x', jsonb_build_object('contact', jsonb_build_object('kind', $2::text, 'id', $3::bigint, 'name', 'x')), now() - $4::interval)`, shop, kind, id, ago)
+	}
+	say(a, KindCustomer, cust, "3 hours")
+	say(a, KindCustomer, cust, "1 hour")
+	say(a, KindCustomer, cust, "1 minute")
+	say(a, KindCustomer, other, "1 minute")
+	say(a, KindDistributor, cust, "1 minute")
+	say(b, KindCustomer, cust, "1 minute")
+	exec(`INSERT INTO messages (shop_id, role, text, created_at) VALUES ($1, 'owner', 'x', now())`, a)
+	all, err := st.ContactsByPhone(ctx, "919800000002")
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, err := st.ContactRepliesSince(ctx, a, all, byShop()[a].Sent)
+	if err != nil || n != 2 {
+		t.Fatalf("counted %d of the contact's messages since the reminder, want 2 (%v)", n, err)
+	}
+	if n, err := st.ContactRepliesSince(ctx, a, []ContactRef{{ShopID: b, Kind: KindCustomer, ID: cust}}, time.Time{}); err != nil || n != 0 {
+		t.Fatalf("another shop's contact counted %d (%v)", n, err)
+	}
+}
