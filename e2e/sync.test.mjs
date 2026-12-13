@@ -8,6 +8,9 @@ import { execSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 
 const BASE = process.env.KD_URL || "http://localhost:3000";
+
+// numberShops is /api/auth/shops for a faked sign-in: the number is in the one shop, with role.
+const numberShops = (id, role) => ({ shops: [{ id, name: "Demo", is_demo: true, role, whatsapp_active: false, billing: { status: "trial" } }], owned: role === "owner" ? 1 : 0, max_owned: 5 });
 const CHROME = process.env.CHROME_PATH || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const WAIT = 12000;
 
@@ -342,6 +345,7 @@ test("an older devices list that answers last does not replace the newer one", a
   page.on("request", async (r) => {
     const path = new URL(r.url()).pathname;
     if (path === "/api/me") return r.respond({ status: 200, contentType: "application/json", body: JSON.stringify({ shop_id: id, member_id: 1, role: "owner", session_id: 1 }) });
+    if (path === "/api/auth/shops") return r.respond({ status: 200, contentType: "application/json", body: JSON.stringify(numberShops(id, "owner")) });
     if (path !== "/api/auth/sessions") return r.continue();
     const n = ++calls;
     if (n === 1) await new Promise((res) => setTimeout(res, 1500));
@@ -372,6 +376,7 @@ test("closing the devices box while its list is loading keeps it closed", async 
   page.on("request", async (r) => {
     const path = new URL(r.url()).pathname;
     if (path === "/api/me") return r.respond({ status: 200, contentType: "application/json", body: JSON.stringify({ shop_id: id, member_id: 1, role: "owner", session_id: 1 }) });
+    if (path === "/api/auth/shops") return r.respond({ status: 200, contentType: "application/json", body: JSON.stringify(numberShops(id, "owner")) });
     if (path !== "/api/auth/sessions") return r.continue();
     if (++calls === 2) await new Promise((res) => setTimeout(res, 1000));
     r.respond({ status: 200, contentType: "application/json", body: list });
@@ -418,7 +423,7 @@ test("the menu and the signed-in devices box switch to Hindi", async () => {
   await page.setRequestInterception(true);
   page.on("request", (r) => {
     const path = new URL(r.url()).pathname;
-    const body = path === "/api/me" ? me : path === "/api/auth/sessions" ? sessions : null;
+    const body = path === "/api/me" ? me : path === "/api/auth/sessions" ? sessions : path === "/api/auth/shops" ? numberShops(id, "owner") : null;
     if (body) return r.respond({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
     r.continue();
   });
@@ -429,10 +434,10 @@ test("the menu and the signed-in devices box switch to Hindi", async () => {
   await page.goto(BASE + "/app", { waitUntil: "domcontentloaded" });
   await ready(page);
   await page.waitForFunction(() => [".top-right", "#panel-khata"].every((q) => getComputedStyle(document.querySelector(q)).opacity === "1"), { timeout: WAIT });
-  const english = ["Play today's summary", "New shop (try onboarding)", "Reset demo shop", "Chat with Kaya on WhatsApp", "Signed-in devices", "Log out"];
+  const english = ["Play today's summary", "➕ Add a new shop", "Reset demo shop", "Chat with Kaya on WhatsApp", "Signed-in devices", "Log out"];
   const menu = () => page.$$eval("#menuPop button", (bs) => bs.filter((b) => !b.hidden).map((b) => b.textContent));
   try {
-    assert.deepEqual(await menu(), ["Play today's summary", "New shop (try onboarding)", "Reset demo shop", "Chat with Kaya on WhatsApp", "Signed-in devices", "Log out"]);
+    assert.deepEqual(await menu(), ["Play today's summary", "➕ Add a new shop", "Reset demo shop", "Chat with Kaya on WhatsApp", "Signed-in devices", "Log out"]);
     await page.click('#langs [data-lang="hi-IN"]');
     await page.waitForFunction(() => document.documentElement.lang === "hi", { timeout: WAIT });
     await page.click("#menuBtn");
