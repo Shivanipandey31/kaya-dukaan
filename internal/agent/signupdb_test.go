@@ -117,3 +117,23 @@ func TestACodeWorksAgainWhenTheSessionWasNotSaved(t *testing.T) {
 		t.Fatalf("the same code once the session saves: %+v, %v", in, err)
 	}
 }
+
+func TestNoNewCodeWhileTheRightOneIsSigningIn(t *testing.T) {
+	r := newRig(t)
+	o := mustOTP(t, r.a, "919800000033", "hi", time.Now())
+	later := time.Now().Add(2 * otpEvery)
+	var during error
+	in, err := r.a.VerifyOTP(context.Background(), "919800000033", o.Code, time.Now(), func(SignIn) error {
+		_, during = r.a.StartOTP("919800000033", "hi", later)
+		return nil
+	})
+	if err != nil || in == nil {
+		t.Fatalf("sign-in: %+v, %v", in, err)
+	}
+	if !errors.Is(during, ErrOTPWait) {
+		t.Fatalf("a new code while signing in: %v, want ErrOTPWait", during)
+	}
+	if _, err := r.a.StartOTP("919800000033", "hi", later); err != nil {
+		t.Fatalf("a new code after signing in: %v", err)
+	}
+}
