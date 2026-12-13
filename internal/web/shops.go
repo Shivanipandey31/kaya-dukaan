@@ -2,15 +2,23 @@ package web
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"sort"
+	"time"
 
 	"github.com/dhananjay6561/kaya-dukaan/internal/agent"
 	"github.com/dhananjay6561/kaya-dukaan/internal/store"
 )
 
+// shopAddsPerNumber is how many shops one number may add from the dashboard in a clientWindow.
+// MaxShops caps what it can own; this keeps a script from hammering the database.
+const shopAddsPerNumber = 10
+
 func (s *Server) shopRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/auth/shops", s.signedIn(s.myShopList))
+	mux.HandleFunc("POST /api/auth/shops", s.signedIn(s.addShop))
 }
 
 // shopEntry is one shop of the signed-in number: its role there, and whether it is the shop the
@@ -79,4 +87,40 @@ func (s *Server) myShopList(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"shops": list, "owned": owned, "max_owned": agent.MaxShops})
+}
+
+// addShop is the dashboard's "nayi dukaan jodo": a shop with only a name, owned by the signed-in
+// number, made from the shop that is open (?shop=). The page switches to it; WhatsApp stays where it is.
+func (s *Server) addShop(w http.ResponseWriter, r *http.Request) {
+	x := sessionFrom(r.Context())
+	var body struct {
+		Name string `json:"name"`
+	}
+	if err := decodeSmall(w, r, &body); err != nil {
+		fail(w, http.StatusBadRequest, "name_empty", "send the shop's name as JSON: {\"name\": \"Balaji Kirana\"}")
+		return
+	}
+	if after, ok := s.shopAdds.take("shop-add:"+x.Phone, shopAddsPerNumber, time.Now()); !ok {
+		retryAfter(w, http.StatusTooManyRequests, "too_many", "too many shops added from this number, try again later", after)
+		return
+	}
+	shop, err := s.Agent.AddShop(r.Context(), x.Phone, x.ShopID, body.Name)
+	switch {
+	case errors.Is(err, agent.ErrShopNameEmpty):
+		fail(w, http.StatusBadRequest, "name_empty", err.Error())
+	case errors.Is(err, agent.ErrShopNameLong):
+		fail(w, http.StatusBadRequest, "name_long", err.Error())
+	case errors.Is(err, agent.ErrShopNameBad):
+		fail(w, http.StatusBadRequest, "name_bad", err.Error())
+	case errors.Is(err, agent.ErrShopNameTaken):
+		fail(w, http.StatusConflict, "name_taken", err.Error())
+	case errors.Is(err, store.ErrTooManyShops):
+		fail(w, http.StatusConflict, "too_many_shops", fmt.Sprintf("a number can own at most %d shops", agent.MaxShops))
+	case err != nil:
+		s.broke(w, "db", err)
+	case shop == nil:
+		s.broke(w, "db", errors.New("the added shop is gone"))
+	default:
+		writeJSON(w, http.StatusCreated, shopEntry{Shop: shop, Role: store.RoleOwner})
+	}
 }

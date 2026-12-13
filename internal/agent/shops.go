@@ -3,9 +3,13 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/dhananjay6561/kaya-dukaan/internal/billing"
 	"github.com/dhananjay6561/kaya-dukaan/internal/nlu"
@@ -386,4 +390,81 @@ func findShop(shops []store.Membership, id int64) *store.Membership {
 		}
 	}
 	return nil
+}
+
+// shopNameMax is the longest shop name, as setup on WhatsApp keeps it.
+const shopNameMax = 60
+
+var (
+	ErrShopNameEmpty = errors.New("the shop needs a name")
+	ErrShopNameLong  = fmt.Errorf("a shop's name can be at most %d letters", shopNameMax)
+	ErrShopNameBad   = errors.New("a shop's name cannot have symbols like < > { } [ ] | or a link")
+	ErrShopNameTaken = errors.New("another of this number's shops has this name")
+)
+
+// ShopName is a shop name typed on the dashboard with its spaces tidied, or why it is refused.
+func ShopName(name string) (string, error) {
+	name = strings.Join(strings.Fields(name), " ")
+	switch {
+	case name == "":
+		return "", ErrShopNameEmpty
+	case utf8.RuneCountInString(name) > shopNameMax:
+		return "", ErrShopNameLong
+	case strings.IndexFunc(name, func(r rune) bool { return unicode.IsControl(r) || strings.ContainsRune("<>{}[]`\"\\|", r) }) >= 0,
+		strings.Contains(strings.ToLower(name), "http"), strings.Contains(strings.ToLower(name), "www."):
+		return "", ErrShopNameBad
+	}
+	return name, nil
+}
+
+// AddShop adds a shop named name for phone, signed in on the dashboard with shop open: the
+// dashboard's "nayi dukaan jodo", which only asks the name. As on WhatsApp the number owns it even
+// when it is only a helper elsewhere, may own MaxShops at most, and the shop starts with the
+// language and owner's name of a shop the number owns (the open one when it is), or the open
+// shop's language when it owns none. It keeps that shop's linked WhatsApp, so nothing new is
+// linked. The number's WhatsApp is told how to switch to it, but stays in its active shop.
+func (a *Agent) AddShop(ctx context.Context, phone string, open int64, name string) (*store.Shop, error) {
+	name, err := ShopName(name)
+	if err != nil {
+		return nil, err
+	}
+	shops, err := a.Store.PhoneShops(ctx, phone)
+	if err != nil {
+		return nil, err
+	}
+	var from *store.Membership
+	lang := ""
+	for i, m := range shops {
+		if sameShopName(m.Shop.Name, name) {
+			return nil, ErrShopNameTaken
+		}
+		if m.Shop.ID == open {
+			lang = m.Shop.Lang
+		}
+		if m.Member.IsOwner() && m.Shop.Onboarded && (from == nil || m.Shop.ID == open) {
+			from = &shops[i]
+		}
+	}
+	add := store.NamedShop{Name: name, Lang: lang}
+	tell := phone
+	if from != nil {
+		add.Lang, add.OwnerName = from.Shop.Lang, from.Shop.OwnerName
+		if from.Member.Phone == phone && from.Member.WAPhone != "" {
+			add.WAPhone, tell = from.Member.WAPhone, from.Member.WAPhone
+		}
+	}
+	sh, err := a.Store.AddNamedShop(ctx, phone, add, MaxShops)
+	if err != nil {
+		return nil, err
+	}
+	if err := a.Store.StartTrial(ctx, sh.ID); err != nil {
+		return sh, err
+	}
+	a.changed(sh.ID)
+	a.notify(ctx, sh.ID, tell, fmt.Sprintf(linkLine(shopAdded, sh.Lang), name))
+	return a.Store.Shop(ctx, sh.ID)
+}
+
+func sameShopName(a, b string) bool {
+	return a != "" && strings.EqualFold(strings.Join(strings.Fields(a), " "), strings.Join(strings.Fields(b), " "))
 }

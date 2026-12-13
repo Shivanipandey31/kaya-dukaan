@@ -404,10 +404,12 @@ const (
 	linkNotice
 	linkGone
 	linkOther
+	shopAdded
 )
 
-// linkLines is what Kaya says about linking a WhatsApp, in each language the app offers. They go
-// only to WhatsApp, so they are written out here rather than translated.
+// linkLines is what Kaya says on WhatsApp about linking a WhatsApp, or a shop added on the website
+// or in the app, in each language the app offers. They go only to WhatsApp, so they are written out
+// here rather than translated.
 var linkLines = map[linkKind]map[string]string{
 	linkDone: {
 		"hi": "WhatsApp जुड़ गया ✅\nअब इसी चैट में काया से बात कीजिए 💬",
@@ -444,6 +446,12 @@ var linkLines = map[linkKind]map[string]string{
 		"en": "🔗 This WhatsApp is now also linked to *%[1]s* as its owner.\nYour messages still go to the shop you were in. To write there, say \"%[2]s\".\nDidn't mean to send this link code? Nothing changes unless you switch.",
 		"kn": "🔗 ಈ WhatsApp ಈಗ *%[1]s* ಗೂ ಮಾಲೀಕರಾಗಿ ಜೋಡಣೆಯಾಗಿದೆ.\nನಿಮ್ಮ ಮೆಸೇಜ್\u200cಗಳು ಈಗಲೂ ನೀವು ಇದ್ದ ಅಂಗಡಿಗೇ ಹೋಗುತ್ತವೆ. ಅಲ್ಲಿ ಬರೆಯಲು \"%[2]s\" ಎನ್ನಿ.\nಈ ಲಿಂಕ್ ಕೋಡ್ ಕಳುಹಿಸಬೇಕಿರಲಿಲ್ಲವೇ? ನೀವು ಬದಲಿಸದಿದ್ದರೆ ಏನೂ ಬದಲಾಗುವುದಿಲ್ಲ.",
 		"ta": "🔗 இந்த WhatsApp இப்போது *%[1]s* கடையுடனும் உரிமையாளராக இணைக்கப்பட்டுள்ளது.\nஉங்கள் செய்திகள் இன்னும் நீங்கள் இருந்த கடைக்கே போகும். அங்கே எழுத \"%[2]s\" என்று சொல்லுங்கள்.\nஇந்த இணைப்புக் குறியீட்டை அனுப்ப நினைக்கவில்லையா? நீங்கள் மாறாத வரை எதுவும் மாறாது.",
+	},
+	shopAdded: {
+		"hi": "🏪 नई दुकान *%s* जुड़ गई!\nदुकान बदलने के लिए बोलिए: \"दुकान बदलो\"।",
+		"en": "🏪 New shop *%s* added!\nTo switch shops, say: \"dukaan badlo\".",
+		"kn": "🏪 ಹೊಸ ಅಂಗಡಿ *%s* ಸೇರಿಸಲಾಗಿದೆ!\nಅಂಗಡಿ ಬದಲಾಯಿಸಲು ಹೇಳಿ: \"dukaan badlo\".",
+		"ta": "🏪 புதிய கடை *%s* சேர்க்கப்பட்டது!\nகடையை மாற்ற சொல்லுங்கள்: \"dukaan badlo\".",
 	},
 	linkGone: {
 		"hi": "ℹ️ ये WhatsApp अब आपकी Kaya Dukaan दुकान से जुड़ा नहीं है।",

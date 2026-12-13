@@ -75,6 +75,7 @@ type Server struct {
 	codeSends  clientLimiter
 	codeChecks clientLimiter
 	linkCodes  clientLimiter
+	shopAdds   clientLimiter
 
 	authMu         sync.Mutex
 	sessionsBefore int64
