@@ -14,6 +14,7 @@ import (
 
 	"github.com/dhananjay6561/kaya-dukaan/internal/billing"
 	"github.com/dhananjay6561/kaya-dukaan/internal/limits"
+	"github.com/dhananjay6561/kaya-dukaan/internal/units"
 )
 
 type Store struct {
@@ -111,11 +112,16 @@ type Product struct {
 	Name            string   `json:"name"`
 	Aliases         []string `json:"aliases"`
 	Unit            string   `json:"unit"`
-	Stock           int      `json:"stock"`
-	ReorderLevel    int      `json:"reorder_level"`
-	ReorderQty      int      `json:"reorder_qty"`
+	Stock           float64  `json:"stock"`
+	ReorderLevel    float64  `json:"reorder_level"`
+	ReorderQty      float64  `json:"reorder_qty"`
 	DistributorID   *int64   `json:"distributor_id,omitempty"`
 	DistributorName string   `json:"distributor_name"`
+	// Packs is how many of Unit each pack holds ({"bori": 50}). StockText and ReorderText say the
+	// amounts with them, like "1 bori 48 kilo".
+	Packs       units.Packs `json:"packs"`
+	StockText   string      `json:"stock_text"`
+	ReorderText string      `json:"reorder_text"`
 }
 
 // The statuses an order or a reminder is stored with. The database refuses any other.
@@ -136,7 +142,7 @@ type Order struct {
 	ID              int64     `json:"id"`
 	DistributorName string    `json:"distributor_name"`
 	ProductName     string    `json:"product_name"`
-	Qty             int       `json:"qty"`
+	Qty             float64   `json:"qty"`
 	Unit            string    `json:"unit"`
 	Message         string    `json:"message"`
 	Status          string    `json:"status"`
@@ -438,24 +444,43 @@ func (s *Store) Distributors(ctx context.Context, shopID int64) ([]Distributor, 
 
 func (s *Store) Products(ctx context.Context, shopID int64) ([]Product, error) {
 	return query(ctx, s.shop(shopID), `
-SELECT p.id, p.name, p.aliases, p.unit, p.stock, p.reorder_level, p.reorder_qty, p.distributor_id, COALESCE(d.name, '')
+SELECT p.id, p.name, p.aliases, p.unit, p.stock, p.reorder_level, p.reorder_qty, p.distributor_id, COALESCE(d.name, ''), p.packs
 FROM products p LEFT JOIN distributors d ON d.id = p.distributor_id AND d.shop_id = p.shop_id
 WHERE p.shop_id = $1
 ORDER BY (p.stock <= p.reorder_level) DESC, p.name`, []any{shopID}, func(r pgx.CollectableRow) (Product, error) {
 		var p Product
-		err := r.Scan(&p.ID, &p.Name, &p.Aliases, &p.Unit, &p.Stock, &p.ReorderLevel, &p.ReorderQty, &p.DistributorID, &p.DistributorName)
+		err := r.Scan(&p.ID, &p.Name, &p.Aliases, &p.Unit, &p.Stock, &p.ReorderLevel, &p.ReorderQty, &p.DistributorID, &p.DistributorName, &p.Packs)
+		if p.Packs == nil {
+			p.Packs = units.Packs{}
+		}
+		p.StockText = units.Format(p.Stock, p.Unit, p.Packs).Hi
+		p.ReorderText = units.Format(p.ReorderLevel, p.Unit, p.Packs).Hi
 		return p, err
 	})
 }
 
-func (s *Store) CreateOrder(ctx context.Context, shopID, distributorID int64, productID *int64, qty int, unit, message string) (int64, error) {
+// SetPacks saves a product's pack sizes, each as how many of its stock unit one pack holds, and
+// keeps the sizes it replaced in pack_changes so undo can put them back.
+func (s *Store) SetPacks(ctx context.Context, shopID, productID int64, packs units.Packs) (changeID int64, err error) {
+	err = s.inShop(ctx, shopID, func(tx pgx.Tx) error {
+		return found(tx.QueryRow(ctx, `
+WITH old AS (SELECT id, packs FROM products WHERE id = $2 AND shop_id = $1 FOR UPDATE),
+     upd AS (UPDATE products p SET packs = $3 FROM old WHERE p.id = old.id AND p.shop_id = $1)
+INSERT INTO pack_changes (shop_id, product_id, before, after) SELECT $1, old.id, old.packs, $3 FROM old RETURNING id`,
+			shopID, productID, packs).Scan(&changeID))
+	})
+	return changeID, err
+}
+
+func (s *Store) CreateOrder(ctx context.Context, shopID, distributorID int64, productID *int64, qty float64, unit, message string) (int64, error) {
+	qty = units.Round(qty)
 	if !limits.QtyOK(qty) {
 		return 0, ErrOutOfRange
 	}
 	var id int64
 	err := s.shop(shopID).row(ctx, `
 INSERT INTO orders (shop_id, distributor_id, product_id, qty, unit, message)
-SELECT $1, d.id, p.id, $4::int, $5, $6
+SELECT $1, d.id, p.id, $4::numeric, $5, $6
 FROM distributors d LEFT JOIN products p ON p.id = $3 AND p.shop_id = $1
 WHERE d.id = $2 AND d.shop_id = $1 AND ($3::bigint IS NULL OR p.id IS NOT NULL)
 RETURNING id`, shopID, distributorID, productID, qty, unit, message).Scan(&id)
@@ -487,7 +512,7 @@ type OrderInfo struct {
 	Distributor string
 	Phone       string
 	Product     string
-	Qty         int
+	Qty         float64
 	Unit        string
 }
 
@@ -574,18 +599,20 @@ FROM actions a`+fmt.Sprintf(writerJoin, "a")+` WHERE a.shop_id = $1 ORDER BY a.i
 }
 
 // MoveStock adds delta to a product's stock (never below zero or above limits.Stock) and records
-// the move so it can be undone.
-func (s *Store) MoveStock(ctx context.Context, shopID, productID int64, delta int, transcript string) (moveID int64, stock int, err error) {
+// the move so it can be undone. moved is the change made, less than asked when more was taken out
+// than there was or the stock reached the cap.
+func (s *Store) MoveStock(ctx context.Context, shopID, productID int64, delta float64, transcript string) (moveID int64, stock, moved float64, err error) {
+	delta = units.Round(delta)
 	if !limits.QtyOK(delta) && !limits.QtyOK(-delta) {
-		return 0, 0, ErrOutOfRange
+		return 0, 0, 0, ErrOutOfRange
 	}
 	err = s.inShop(ctx, shopID, func(tx pgx.Tx) error {
-		var before int
+		var before float64
 		if err := tx.QueryRow(ctx, `SELECT stock FROM products WHERE id = $1 AND shop_id = $2 FOR UPDATE`, productID, shopID).Scan(&before); err != nil {
 			return found(err)
 		}
-		stock = min(max(before+delta, 0), max(before, limits.Stock))
-		delta = stock - before
+		stock = units.Round(min(max(before+delta, 0), max(before, limits.Stock)))
+		delta = units.Round(stock - before)
 		if _, err := tx.Exec(ctx, `UPDATE products SET stock = $2 WHERE id = $1 AND shop_id = $3`, productID, stock, shopID); err != nil {
 			return err
 		}
@@ -594,15 +621,23 @@ INSERT INTO stock_moves (shop_id, product_id, delta, transcript) VALUES ($1, $2,
 			shopID, productID, delta, transcript).Scan(&moveID)
 	})
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, 0, err
 	}
-	return moveID, stock, nil
+	return moveID, stock, delta, nil
 }
 
 var (
 	ErrNothingToUndo = errors.New("nothing to undo")
 	ErrNotYours      = errors.New("someone else made the last change")
 )
+
+// ChangedSinceError is UndoLast refusing a pack change because the product's sizes were changed
+// again after it, by anyone: undoing it would wipe those later sizes.
+type ChangedSinceError struct{ Product string }
+
+func (e *ChangedSinceError) Error() string {
+	return e.Product + "'s pack sizes changed again after this"
+}
 
 // UndoScope narrows what UndoLast may reverse. By is the member asking: only their own change (for
 // the owner, a change written by nobody in particular counts as theirs), and ErrNotYours comes
@@ -624,7 +659,7 @@ SELECT id, kind, summary, ref_table, ref_id, created_at, member_id,
        $3::bigint IS NULL OR COALESCE(member_id = $3, FALSE)
          OR member_id IS NULL AND EXISTS (SELECT 1 FROM shop_members m WHERE m.id = $3 AND m.shop_id = $1 AND m.role = 'owner') AS mine
 FROM actions
-WHERE shop_id = $1 AND undone_at IS NULL AND ref_table IN ('entries', 'orders', 'stock_moves')
+WHERE shop_id = $1 AND undone_at IS NULL AND ref_table IN ('entries', 'orders', 'stock_moves', 'pack_changes')
   AND created_at > now() - make_interval(secs => $2)
   AND ($4::bigint IS NULL OR ref_table = 'entries' AND ref_id IN (SELECT e.id FROM entries e WHERE e.shop_id = $1 AND e.customer_id = $4))
   AND (NOT $5 OR member_id IN (SELECT m.id FROM shop_members m WHERE m.shop_id = $1 AND m.role = 'helper'))
@@ -650,6 +685,26 @@ UPDATE products p SET stock = GREATEST(0, p.stock - m.delta)
 FROM stock_moves m WHERE m.id = $1 AND m.shop_id = $2 AND p.id = m.product_id AND p.shop_id = $2 AND m.undone_at IS NULL`, a.RefID, shopID))
 			if err == nil {
 				err = changed(tx.Exec(ctx, `UPDATE stock_moves SET undone_at = now() WHERE id = $1 AND shop_id = $2`, a.RefID, shopID))
+			}
+		case "pack_changes":
+			// A change puts back the whole map from before it, so it is undone only while it is
+			// the product's newest: undoing an older one would wipe the sizes told since.
+			var product string
+			var later bool
+			if err = tx.QueryRow(ctx, `
+SELECT p.name, EXISTS (SELECT 1 FROM pack_changes n WHERE n.shop_id = c.shop_id AND n.product_id = c.product_id AND n.id > c.id AND n.undone_at IS NULL)
+FROM pack_changes c JOIN products p ON p.id = c.product_id AND p.shop_id = c.shop_id
+WHERE c.id = $1 AND c.shop_id = $2`, a.RefID, shopID).Scan(&product, &later); err != nil {
+				return err
+			}
+			if later {
+				return &ChangedSinceError{Product: product}
+			}
+			err = changed(tx.Exec(ctx, `
+UPDATE products p SET packs = c.before
+FROM pack_changes c WHERE c.id = $1 AND c.shop_id = $2 AND p.id = c.product_id AND p.shop_id = $2 AND c.undone_at IS NULL`, a.RefID, shopID))
+			if err == nil {
+				err = changed(tx.Exec(ctx, `UPDATE pack_changes SET undone_at = now() WHERE id = $1 AND shop_id = $2`, a.RefID, shopID))
 			}
 		}
 		if err != nil {

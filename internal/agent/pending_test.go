@@ -16,7 +16,7 @@ func TestPendingKindsKeepTheirStoredNames(t *testing.T) {
 		pendCreateCustomer: {"create_customer", "confirm"},
 		pendChooseHelper:   {"choose_helper", nlu.AskChoose},
 		pendConfirmHelper:  {"confirm_helper", "confirm"},
-		pendSendOrder:      {"send_order", "confirm"},
+		pendSendOrder:      {"send_order", nlu.AskOrder},
 		pendSendReminders:  {"send_reminders", "confirm"},
 		pendOnboard:        {"onboard", ""},
 	} {

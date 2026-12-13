@@ -1,6 +1,7 @@
 package nlu
 
 import (
+	"math"
 	"regexp"
 	"strings"
 	"unicode"
@@ -19,7 +20,7 @@ const (
 )
 
 var validIntents = map[string]bool{
-	AddCredit: true, Payment: true, Balance: true, Stock: true, StockIn: true, StockOut: true, Reorder: true,
+	AddCredit: true, Payment: true, Balance: true, Stock: true, StockIn: true, StockOut: true, SetPack: true, Reorder: true,
 	Summary: true, Dues: true, Remind: true, Undo: true, Pause: true, Resume: true, Status: true,
 	Yes: true, No: true, Ack: true, Greeting: true, Help: true, Onboard: true, Unknown: true,
 	AddHelper: true, ListHelpers: true, RemoveHelper: true,
@@ -99,6 +100,11 @@ func Sanitize(in *Intent) {
 	in.Product = cleanField(in.Product, 40)
 	in.Items = cleanField(in.Items, 80)
 	in.Unit = cleanField(in.Unit, 15)
+	in.Pack = cleanField(in.Pack, 15)
+	in.UnitPlus = cleanField(in.UnitPlus, 15)
+	if in.QtyPlus == 0 {
+		in.UnitPlus = ""
+	}
 	in.ShopName = cleanField(in.ShopName, 60)
 	in.Shop = cleanField(in.Shop, 60)
 	in.OwnerName = cleanField(in.OwnerName, 40)
@@ -112,16 +118,25 @@ func Sanitize(in *Intent) {
 }
 
 // capNumbers drops an amount or quantity outside the caps. One that was too big is marked, so
-// Kaya says what the most is instead of asking as if nothing was said.
+// Kaya says what the most is instead of asking as if nothing was said. A pack size moves no
+// stock, so it may go up to the stock cap: "1 bori 50000 gram ki".
 func capNumbers(in *Intent) {
 	if in.Amount < 0 || in.Amount > limits.Amount {
 		in.AmountTooBig = in.AmountTooBig || in.Amount > 0
 		in.Amount, in.AmountSaid = 0, ""
 	}
-	if in.Qty < 0 || in.Qty > limits.Qty {
+	most := float64(limits.Qty)
+	if in.Type == SetPack {
+		most = limits.Stock
+	}
+	if !(in.Qty >= 0 && in.Qty <= most) {
 		in.QtyTooBig = in.QtyTooBig || in.Qty > 0
 		in.Qty = 0
 	}
+	if !(in.QtyPlus >= 0 && in.QtyPlus <= most) || in.Qty == 0 {
+		in.QtyPlus = 0
+	}
+	in.Qty, in.QtyPlus = math.Round(in.Qty*1e6)/1e6, math.Round(in.QtyPlus*1e6)/1e6
 }
 
 var unclearNumberRe = regexp.MustCompile(`(^|[^\pL\pN])[-−]\d|\d[eE][+-]?\d|\d\.\d{3}|\d\.\d+\.\d|(^|[^\pL\pN.])\.\d`)
@@ -134,7 +149,7 @@ func UnclearNumber(text string) bool { return unclearNumberRe.MatchString(Transl
 func guardNumbers(in *Intent, text string) {
 	capNumbers(in)
 	if UnclearNumber(text) {
-		in.Amount, in.AmountSaid, in.Qty, in.AmountTooBig, in.QtyTooBig = 0, "", 0, false, false
+		in.Amount, in.AmountSaid, in.Qty, in.QtyPlus, in.AmountTooBig, in.QtyTooBig = 0, "", 0, 0, false, false
 	}
 }
 

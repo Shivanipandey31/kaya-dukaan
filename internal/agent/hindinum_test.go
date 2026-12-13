@@ -51,6 +51,24 @@ func TestSpellNumbersHindi(t *testing.T) {
 	}
 }
 
+func TestSpokenDecimalsAreSaidAsWords(t *testing.T) {
+	for in, want := range map[string]string{
+		"अब 16.5 kilo है।":  "अब साढ़े सोलह kilo है।",
+		"अब 16.25 kilo है।": "अब सवा सोलह kilo है।",
+		"अब 16.75 kilo है।": "अब पौने सत्रह kilo है।",
+		"अब 1.5 kilo है।":   "अब डेढ़ kilo है।",
+		"अब 0.75 kilo है।":  "अब पौन kilo है।",
+		"अब 2.30 kilo है।":  "अब दो दशमलव तीन kilo है।",
+		"अब 0.125 kilo है।": "अब शून्य दशमलव एक दो पाँच kilo है।",
+		"अब 12.0 kilo है।":  "अब बारह kilo है।",
+		"बस 5. और कुछ?":     "बस पाँच. और कुछ?",
+	} {
+		if got := spellNumbersHindi(in); got != want {
+			t.Errorf("%q: got %q want %q", in, got, want)
+		}
+	}
+}
+
 func TestSpokenRepliesNeverCarryDigits(t *testing.T) {
 	a := &Agent{}
 	for _, l := range []line{

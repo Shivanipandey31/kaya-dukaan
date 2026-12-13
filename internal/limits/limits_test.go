@@ -25,9 +25,9 @@ func TestTheCaps(t *testing.T) {
 			t.Errorf("AmountOK(%d) = %v", n, !want)
 		}
 	}
-	for n, want := range map[int]bool{0: false, -1: false, 1: true, Qty: true, Qty + 1: false} {
+	for n, want := range map[float64]bool{0: false, -1: false, 0.000001: true, 1: true, Qty: true, Qty + 0.5: false} {
 		if QtyOK(n) != want {
-			t.Errorf("QtyOK(%d) = %v", n, !want)
+			t.Errorf("QtyOK(%v) = %v", n, !want)
 		}
 	}
 }

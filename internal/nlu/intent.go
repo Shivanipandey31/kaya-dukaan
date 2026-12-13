@@ -15,6 +15,7 @@ const (
 	Stock     = "stock"
 	StockIn   = "stock_in"
 	StockOut  = "stock_out"
+	SetPack   = "set_pack"
 	Summary   = "summary"
 	Dues      = "dues"
 	Remind    = "remind"
@@ -54,8 +55,11 @@ type Intent struct {
 	AmountSaid string  `json:"amount_words,omitempty"`
 	Items      string  `json:"items,omitempty"`
 	Product    string  `json:"product,omitempty"`
-	Qty        int     `json:"qty,omitempty"`
+	Qty        float64 `json:"qty,omitempty"`
 	Unit       string  `json:"unit,omitempty"`
+	Pack       string  `json:"pack,omitempty"`     // set_pack: 1 Pack holds Qty of Unit
+	QtyPlus    float64 `json:"qty_plus,omitempty"` // the second part of "1 bori 48 kilo"
+	UnitPlus   string  `json:"unit_plus,omitempty"`
 	Lang       string  `json:"lang,omitempty"`
 	Confidence float64 `json:"confidence"`
 	ShopName   string  `json:"shop_name,omitempty"`
@@ -75,6 +79,9 @@ type Intent struct {
 
 // AskChoose is Context.Asking while Kaya waits for the owner to pick one of the options she offered.
 const AskChoose = "choose"
+
+// AskOrder is Context.Asking while Kaya waits for a yes to send an order. A new quantity changes it.
+const AskOrder = "send this order (a new quantity, like \"sirf 2 bori\", changes it)"
 
 // Context is what the parser knows about the shop.
 type Context struct {

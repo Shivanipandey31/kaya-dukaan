@@ -109,7 +109,7 @@ func TestAnOrderSaidWhileAskedForAnAmountIsNotSavedAsRupees(t *testing.T) {
 
 func TestHugeQuantitiesAreRefused(t *testing.T) {
 	r := newRig(t)
-	stock := func() int {
+	stock := func() float64 {
 		t.Helper()
 		list, err := r.st.Products(context.Background(), r.shop)
 		if err != nil {
@@ -131,7 +131,7 @@ func TestHugeQuantitiesAreRefused(t *testing.T) {
 	r.expect("aata ki 50000 bori aa gayi", "10000 से ज़्यादा नहीं")
 	r.expect("aata ki 2147483647 bori bik gayi", "10000 से ज़्यादा नहीं")
 	if now := stock(); now != was {
-		t.Fatalf("stock moved from %d to %d", was, now)
+		t.Fatalf("stock moved from %v to %v", was, now)
 	}
 	if len(r.orders()) != 0 {
 		t.Fatalf("an order was saved: %+v", r.orders())

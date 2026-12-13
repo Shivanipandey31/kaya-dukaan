@@ -195,7 +195,7 @@ func TestDevanagariButtonsAndExamples(t *testing.T) {
 		"क्या क्या खत्म हो रहा है?":  Reorder,
 		"आज का हिसाब सुनाओ":          Summary,
 		"अब तक क्या किया?":           Status,
-		"रुक जाओ": Pause,
+		"रुक जाओ":                    Pause,
 	} {
 		if in, _ := (Rules{}).Parse(context.Background(), text, "", testCtx); in.Type != want {
 			t.Errorf("example %q: got %s want %s", text, in.Type, want)
