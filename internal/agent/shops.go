@@ -12,8 +12,8 @@ import (
 	"github.com/dhananjay6561/kaya-dukaan/internal/store"
 )
 
-// maxShops is how many shops one number may own.
-const maxShops = 5
+// MaxShops is how many shops one number may own.
+const MaxShops = 5
 
 // shopAskKey keeps Kaya's last question about a number's shops (add one? which one?) until the
 // number answers it, for shopAskFor. It is kept with the number, not a shop, because the answer
@@ -150,8 +150,8 @@ func (a *Agent) newShop(ctx context.Context, phone string, shops []store.Members
 		}
 		owned++
 	}
-	if owned >= maxShops {
-		return say(lTooManyShops.f(maxShops), lang).with("too_many_shops", nil), shops[0], nil
+	if owned >= MaxShops {
+		return say(lTooManyShops.f(MaxShops), lang).with("too_many_shops", nil), shops[0], nil
 	}
 	if !confirmed {
 		if err := a.Store.SetContactState(ctx, phone, shopAskKey, shopAsk{Kind: nlu.NewShop}, shopAskFor); err != nil {
