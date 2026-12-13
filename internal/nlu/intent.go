@@ -75,6 +75,9 @@ type Intent struct {
 // AskChoose is Context.Asking while Kaya waits for the owner to pick one of the options she offered.
 const AskChoose = "choose"
 
+// AskOrder is Context.Asking while Kaya waits for a yes to send an order. A new quantity changes it.
+const AskOrder = "send this order (a new quantity, like \"sirf 2 bori\", changes it)"
+
 // Context is what the parser knows about the shop.
 type Context struct {
 	Customers    []Candidate

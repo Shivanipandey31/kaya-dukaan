@@ -31,6 +31,8 @@ var (
 	particles     = set("ne ko ka ke ki se took paid gave has owes owe gives")
 	langNames     = map[string]string{"hindi": "hi", "english": "en", "angrezi": "en", "inglish": "en", "kannada": "kn", "kannad": "kn", "tamil": "ta", "telugu": "te", "marathi": "mr", "bangla": "bn", "bengali": "bn", "gujarati": "gu", "punjabi": "pa", "malayalam": "ml"}
 	greetingWords = set("hi hello hey namaste namaskar namaskara vanakkam helo")
+	onlyWords     = set("sirf sirif bas only just hi keval kewal")
+	orderOnly     = set("i want need mujhe hume humein chahiye chaiye chahie order ki ka ke se aur please")
 	skipWords     = set("skip chhodo chodo choro baad later")
 	ownerStop     = set("mera meri mujhe my name naam is hai hain hoon hu hun ho main mai i am im it its you can here this call me bulao bulaiye bulaaiye bulana kahiye kaho boliye bolo aap sirf bas just please baat talk speak in")
 	ownerLead     = set("main mai mera mujhe i im its you this call")
@@ -141,6 +143,11 @@ func (Rules) parse(ctx context.Context, text, langHint string, c Context) Intent
 			in.Type = Ack
 		}
 		return in
+	}
+	if c.Asking == AskOrder && len(toks) <= 8 {
+		if q, ok := orderChange(toks, canon, c.Products, in); ok {
+			return q
+		}
 	}
 	if short && c.Asking != "" {
 		if countIn(canon, noWords) > 0 {
@@ -322,6 +329,44 @@ func (Rules) parse(ctx context.Context, text, langHint string, c Context) Intent
 		return in
 	}
 	return in
+}
+
+// orderChange reads a new quantity given in answer to "<distributor> ko 5 bori bhejun?": "sirf 2 bori",
+// "nahi, 2 bori hi", "bas 2". A number needs a unit after it, or a word like sirf or bas, so a bare
+// "haan" or "nahi" is still read as one. Every other word must be about the quantity, so "aata 2
+// bori aa gayi" is still a stock line.
+func orderChange(toks, canon []string, products []Candidate, in Intent) (Intent, bool) {
+	in.Type, in.Confidence = Reorder, 0.85
+	var product Match
+	if m := FindNames(toks, products); len(m) > 0 {
+		product = m[0]
+		in.Product = m[0].Name
+	}
+	nums := Numbers(toks)
+	for i, c := range canon {
+		inNum := false
+		for _, n := range nums {
+			inNum = inNum || i >= n.Start && i < n.End
+		}
+		inName := product.End > 0 && i >= product.Start && i < product.End
+		if !inNum && !inName && !isUnit(toks[i]) && !onlyWords[c] && !noWords[c] && !yesWords[c] && !sendWords[c] && !fillerWords[c] && !orderOnly[c] {
+			return in, false
+		}
+	}
+	for _, n := range nums {
+		if n.Unclear || n.Value <= 0 {
+			continue
+		}
+		if unitAt(toks, n.End, product) {
+			in.Qty, in.Unit = n.Value, toks[n.End]
+			return in, true
+		}
+		if countIn(canon, onlyWords) > 0 {
+			in.Qty = n.Value
+			return in, true
+		}
+	}
+	return in, false
 }
 
 // answer reads a short reply to a question as a clear yes ("haan", "bhej do", "ok bhej do") or a bare

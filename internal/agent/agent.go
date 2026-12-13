@@ -500,7 +500,9 @@ func (k pendingKind) asking() (q string, known bool) {
 		return "customer name", true
 	case pendChooseKind:
 		return "credit or payment", true
-	case pendCreateCustomer, pendConfirmHelper, pendSendOrder, pendSendReminders:
+	case pendSendOrder:
+		return nlu.AskOrder, true
+	case pendCreateCustomer, pendConfirmHelper, pendSendReminders:
 		return "confirm", true
 	case pendAskPack:
 		return "pack size (a number)", true
@@ -2367,6 +2369,17 @@ func (t *turn) resolvePending(ctx context.Context, p *store.Pending) (*Reply, er
 		}
 		if in.Type == nlu.Ack {
 			return sayRich(rOrderAgain, t.lang).with("order_confirm", pe.Orders, "Haan, bhej do", "Nahi"), nil
+		}
+		// "sirf 2 bori" changes the order's quantity, and Kaya asks again before sending it.
+		if in.Type == nlu.Reorder && (in.Qty > 0 || in.QtyTooBig) && len(pe.Orders) == 1 && (in.Product == "" || in.Product == pe.Orders[0].Product) {
+			if err := clear(); err != nil {
+				return nil, err
+			}
+			t.intent.Product = pe.Orders[0].Product
+			if t.intent.Unit == "" {
+				t.intent.Unit = pe.Orders[0].Unit
+			}
+			return t.reorder(ctx)
 		}
 	case pendSendReminders:
 		if t.member.IsHelper() {
