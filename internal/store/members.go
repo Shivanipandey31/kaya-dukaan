@@ -178,14 +178,22 @@ WHERE id = $1 AND shop_id = $2 AND role = 'owner' AND removed_at IS NULL FOR UPD
 }
 
 // UnlinkWhatsApp clears the owner's linked WhatsApp and returns it; ErrNotFound when there is none.
+// Like every change to a member's numbers it runs as the system role: a shop's own role may only
+// mark a member removed.
 func (s *Store) UnlinkWhatsApp(ctx context.Context, shopID, ownerID int64) (string, error) {
 	var old string
-	err := s.shop(shopID).row(ctx, `UPDATE shop_members m SET wa_phone = NULL FROM shop_members o
-WHERE m.id = o.id AND m.id = $2 AND m.shop_id = $1 AND m.role = 'owner' AND m.removed_at IS NULL AND m.wa_phone IS NOT NULL
-RETURNING o.wa_phone`, shopID, ownerID).Scan(&old)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return "", ErrNotFound
-	}
+	err := s.inSystem(ctx, func(tx pgx.Tx) error {
+		err := tx.QueryRow(ctx, `SELECT COALESCE(wa_phone, '') FROM shop_members
+WHERE id = $2 AND shop_id = $1 AND role = 'owner' AND removed_at IS NULL FOR UPDATE`, shopID, ownerID).Scan(&old)
+		if errors.Is(err, pgx.ErrNoRows) || err == nil && old == "" {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `UPDATE shop_members SET wa_phone = NULL WHERE id = $2 AND shop_id = $1`, shopID, ownerID)
+		return err
+	})
 	return old, err
 }
 
