@@ -126,4 +126,44 @@
     <string name="settings_close">ಮುಚ್ಚಿ</string>
     <string name="settings_licences_body">ಕಾಯಾ Anek Project Authors ಅವರ Anek ಫಾಂಟ್‌ಗಳನ್ನು SIL Open Font License 1.1 ಅಡಿಯಲ್ಲಿ ಬಳಸುತ್ತದೆ.</string>
     <string name="settings_licences">ಫಾಂಟ್‌ಗಳು ಮತ್ತು ಪರವಾನಗಿಗಳು</string>
+
+
+    <string name="channel_summary">ದಿನದ ಲೆಕ್ಕ</string>
+    <string name="channel_summary_desc">ರಾತ್ರಿ 9ಕ್ಕೆ ದಿನದ ಲೆಕ್ಕ ಸಿದ್ಧವಾದಾಗ</string>
+    <string name="channel_entries">ಸಹಾಯಕರ ನಮೂದುಗಳು</string>
+    <string name="channel_entries_desc">ಸಹಾಯಕರು ಖಾತೆಯಲ್ಲಿ ಬರೆದಾಗ</string>
+    <string name="notify_ask_title">ಕಾಯಾ ಸೂಚನೆಗಳನ್ನು ಪಡೆಯಬೇಕೇ?</string>
+    <string name="notify_ask_body">ರಾತ್ರಿ 9ರ ಲೆಕ್ಕ ಸಿದ್ಧವಾದಾಗ ಮತ್ತು ಸಹಾಯಕರು ನಮೂದು ಬರೆದಾಗ ಕಾಯಾ ತಿಳಿಸುತ್ತಾಳೆ. ಲಾಕ್ ಸ್ಕ್ರೀನ್‌ನಲ್ಲಿ ಹೆಸರು ಅಥವಾ ಮೊತ್ತ ಎಂದಿಗೂ ಕಾಣುವುದಿಲ್ಲ.</string>
+    <string name="notify_ask_yes">ಆನ್ ಮಾಡಿ</string>
+    <string name="notify_ask_no">ಈಗ ಬೇಡ</string>
+    <string name="contacts_title">ಗ್ರಾಹಕರ ಸಂಖ್ಯೆಗಳು</string>
+    <string name="contacts_intro_title">ಗ್ರಾಹಕರ ಸಂಖ್ಯೆಗಳು, ತಾನಾಗಿಯೇ</string>
+    <string name="contacts_intro_body">ನೀವು ಯಾರಿಗಾದರೂ ಖಾತೆ ತೆರೆದಾಗ, ಕಾಯಾ ನಿಮ್ಮ ಸಂಪರ್ಕಗಳಿಂದ ಅವರ ಸಂಖ್ಯೆಯನ್ನು ತಾನೇ ತುಂಬುತ್ತದೆ. ಆ ಗ್ರಾಹಕರ ಸಂಖ್ಯೆ ಮಾತ್ರ ಉಳಿಸಲಾಗುತ್ತದೆ; ಉಳಿದ ಸಂಪರ್ಕಗಳು ಫೋನ್‌ನಿಂದ ಹೊರಗೆ ಹೋಗುವುದಿಲ್ಲ.</string>
+    <string name="contacts_allow">Allow</string>
+    <string name="contacts_not_now">ಈಗ ಬೇಡ</string>
+    <string name="contacts_setting">ಕಾಯಾ ಸಂಪರ್ಕಗಳನ್ನು ನೋಡಲಿ</string>
+    <string name="contacts_setting_sub">ಹೊಸ ಖಾತೆಯ ಸಂಖ್ಯೆಯನ್ನು ಫೋನ್‌ನಲ್ಲೇ ತುಂಬುತ್ತದೆ</string>
+    <string name="contacts_on">ಆನ್</string>
+    <string name="contacts_off">ಆಫ್</string>
+    <string name="contacts_settings_hint">Permissions → Contacts → Allow</string>
+    <string name="contacts_matching">ನಿಮ್ಮ ಸಂಪರ್ಕಗಳಲ್ಲಿ ಹುಡುಕುತ್ತಿದೆ…</string>
+    <string name="contacts_pick">%1$s ಯಾರು?</string>
+    <string name="contacts_none_of_them">ಯಾರೂ ಅಲ್ಲ</string>
+    <string name="contacts_all_done">ಆಯ್ಕೆ ಮಾಡಲು ಏನೂ ಉಳಿದಿಲ್ಲ.</string>
+    <string name="contacts_taken">ಈ ಸಂಖ್ಯೆ ಈಗಾಗಲೇ %1$s ಅವರ ಖಾತೆಯಲ್ಲಿದೆ.</string>
+    <string name="contacts_failed">ಉಳಿಸಲಾಗಲಿಲ್ಲ. ಇಂಟರ್ನೆಟ್ ನೋಡಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.</string>
+    <string name="contacts_off_note">ಸಂಪರ್ಕಗಳು ಆಫ್ ಆಗಿವೆ. Allow ಮಾಡಿ, ಕಾಯಾ ಸಂಖ್ಯೆಗಳನ್ನು ತುಂಬುತ್ತದೆ.</string>
+    <string name="contacts_done">ಆಯಿತು</string>
+    <string name="channel_numbers">ಗ್ರಾಹಕರ ಸಂಖ್ಯೆಗಳು</string>
+    <string name="channel_numbers_desc">ಹೊಸ ಖಾತೆಗೆ ಒಂದಕ್ಕಿಂತ ಹೆಚ್ಚು ಸಂಪರ್ಕಗಳು ಹೊಂದಿದಾಗ</string>
+    <string name="notify_pick_title">ಯಾವ %1$s?</string>
+    <string name="notify_pick_body">ಒಂದಕ್ಕಿಂತ ಹೆಚ್ಚು ಸಂಪರ್ಕಗಳು ಹೊಂದುತ್ತವೆ. ಸರಿಯಾದದ್ದನ್ನು ಒತ್ತಿ.</string>
+    <plurals name="contacts_banner">
+        <item quantity="one">%d ಖಾತೆಗೆ ಸಂಖ್ಯೆ ಇಲ್ಲ. ಸಂಪರ್ಕಗಳನ್ನು Allow ಮಾಡಿ, ಕಾಯಾ ತುಂಬುತ್ತದೆ.</item>
+        <item quantity="other">%d ಖಾತೆಗಳಿಗೆ ಸಂಖ್ಯೆ ಇಲ್ಲ. ಸಂಪರ್ಕಗಳನ್ನು Allow ಮಾಡಿ, ಕಾಯಾ ತುಂಬುತ್ತದೆ.</item>
+    </plurals>
+    <plurals name="contacts_filled">
+        <item quantity="one">ಸಂಪರ್ಕಗಳಿಂದ %d ಸಂಖ್ಯೆ ತುಂಬಲಾಗಿದೆ.</item>
+        <item quantity="other">ಸಂಪರ್ಕಗಳಿಂದ %d ಸಂಖ್ಯೆಗಳು ತುಂಬಲಾಗಿದೆ.</item>
+    </plurals>
 </resources>

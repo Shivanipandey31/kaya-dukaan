@@ -13,6 +13,9 @@ const (
 	SummaryOverdue
 	// HelperEntry tells the owner a helper wrote in the khata.
 	HelperEntry
+	// NeedPhone is silent: it tells the owner's app that a khata has no number, so the app can look
+	// it up in the phone's contacts. Nothing shows, and it carries only ids.
+	NeedPhone
 )
 
 type words struct{ title, body string }
@@ -41,12 +44,15 @@ var texts = map[Kind]map[string]words{
 // message is kind in the shop's language, Hindi for any other, for one phone. channel and data
 // match what the app reads; shop_id lets a phone signed in to several shops open the right one, and
 // the tag is per shop so one shop's notification never replaces another's.
-func message(kind Kind, shopID int64, lang, token string) Message {
+func message(j job, lang, token string) Message {
+	kind, shop := j.kind, strconv.FormatInt(j.shopID, 10)
+	if kind == NeedPhone {
+		return Message{Token: token, Data: map[string]string{"kind": "need_phone", "shop_id": shop, "customer_id": strconv.FormatInt(j.customer, 10)}}
+	}
 	w, ok := texts[kind][lang]
 	if !ok {
 		w = texts[kind]["hi"]
 	}
-	shop := strconv.FormatInt(shopID, 10)
 	m := Message{Token: token, Title: w.title, Body: w.body, Channel: "summary", Tag: "summary-" + shop, Data: map[string]string{"screen": "home", "kind": "summary", "shop_id": shop}}
 	if kind == HelperEntry {
 		m.Channel, m.Tag, m.Data["kind"] = "entries", "entry-"+shop, "entry"

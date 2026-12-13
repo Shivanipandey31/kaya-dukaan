@@ -126,4 +126,44 @@
     <string name="settings_close">மூடு</string>
     <string name="settings_licences_body">காயா, Anek Project Authors உருவாக்கிய Anek எழுத்துருக்களை SIL Open Font License 1.1 கீழ் பயன்படுத்துகிறது.</string>
     <string name="settings_licences">எழுத்துருக்கள் மற்றும் உரிமங்கள்</string>
+
+
+    <string name="channel_summary">தினசரி கணக்கு</string>
+    <string name="channel_summary_desc">இரவு 9 மணிக்கு அன்றைய கணக்கு தயாரானதும்</string>
+    <string name="channel_entries">உதவியாளர் பதிவுகள்</string>
+    <string name="channel_entries_desc">உதவியாளர் கணக்கில் எழுதும்போது</string>
+    <string name="notify_ask_title">காயா அறிவிப்புகளைப் பெறவா?</string>
+    <string name="notify_ask_body">இரவு 9 மணி கணக்கு தயாரானதும், உதவியாளர் பதிவு எழுதியதும் காயா உங்களுக்குச் சொல்லும். பூட்டுத் திரையில் பெயர்களோ தொகைகளோ ஒருபோதும் தெரியாது.</string>
+    <string name="notify_ask_yes">இயக்கு</string>
+    <string name="notify_ask_no">இப்போது வேண்டாம்</string>
+    <string name="contacts_title">வாடிக்கையாளர் எண்கள்</string>
+    <string name="contacts_intro_title">வாடிக்கையாளர் எண்கள், தானாகவே</string>
+    <string name="contacts_intro_body">நீங்கள் ஒருவருக்கு கணக்கு திறக்கும்போது, காயா உங்கள் தொடர்புகளிலிருந்து அவர் எண்ணைத் தானே நிரப்பும். அந்த வாடிக்கையாளரின் எண் மட்டுமே சேமிக்கப்படும்; மற்ற தொடர்புகள் போனை விட்டு வெளியே போகாது.</string>
+    <string name="contacts_allow">Allow</string>
+    <string name="contacts_not_now">இப்போது வேண்டாம்</string>
+    <string name="contacts_setting">காயா தொடர்புகளைப் பார்க்கட்டும்</string>
+    <string name="contacts_setting_sub">புதிய கணக்கின் எண்ணைப் போனிலேயே நிரப்பும்</string>
+    <string name="contacts_on">ஆன்</string>
+    <string name="contacts_off">ஆஃப்</string>
+    <string name="contacts_settings_hint">Permissions → Contacts → Allow</string>
+    <string name="contacts_matching">உங்கள் தொடர்புகளில் தேடுகிறது…</string>
+    <string name="contacts_pick">%1$s யார்?</string>
+    <string name="contacts_none_of_them">யாரும் இல்லை</string>
+    <string name="contacts_all_done">தேர்வு செய்ய எதுவும் இல்லை.</string>
+    <string name="contacts_taken">இந்த எண் ஏற்கனவே %1$s கணக்கில் உள்ளது.</string>
+    <string name="contacts_failed">சேமிக்க முடியவில்லை. இணையத்தைப் பார்த்து மீண்டும் முயலவும்.</string>
+    <string name="contacts_off_note">தொடர்புகள் ஆஃப். Allow செய்தால் காயா எண்களை நிரப்பும்.</string>
+    <string name="contacts_done">முடிந்தது</string>
+    <string name="channel_numbers">வாடிக்கையாளர் எண்கள்</string>
+    <string name="channel_numbers_desc">புதிய கணக்குக்கு ஒன்றுக்கு மேற்பட்ட தொடர்புகள் பொருந்தும்போது</string>
+    <string name="notify_pick_title">எந்த %1$s?</string>
+    <string name="notify_pick_body">ஒன்றுக்கு மேற்பட்ட தொடர்புகள் பொருந்துகின்றன. சரியானதைத் தட்டவும்.</string>
+    <plurals name="contacts_banner">
+        <item quantity="one">%d கணக்குக்கு எண் இல்லை. தொடர்புகளை Allow செய்தால் காயா நிரப்பும்.</item>
+        <item quantity="other">%d கணக்குகளுக்கு எண் இல்லை. தொடர்புகளை Allow செய்தால் காயா நிரப்பும்.</item>
+    </plurals>
+    <plurals name="contacts_filled">
+        <item quantity="one">தொடர்புகளிலிருந்து %d எண் நிரப்பப்பட்டது.</item>
+        <item quantity="other">தொடர்புகளிலிருந்து %d எண்கள் நிரப்பப்பட்டன.</item>
+    </plurals>
 </resources>

@@ -1372,7 +1372,7 @@ function bindUI() {
         if (!(await ask(t("logoutAsk"), t("mLogout")))) return;
         await api("/api/auth/logout", { method: "POST" });
         store.set("kd.signedIn", "");
-        location.replace(S.cfg.login === "required" ? "/login.html" : "/");
+        location.replace(S.cfg.login === "required" ? "/login.html" : "/app");
       } else if (act === "reset") {
         if (!(await ask(t("resetAsk"), t("resetBtn")))) return;
         const demo = await api(`/api/shops/${S.shopId}/reset`, { method: "POST" });

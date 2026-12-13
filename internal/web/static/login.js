@@ -280,7 +280,7 @@ async function verify(e) {
     clearInterval(tickTimer);
     if (r.data.link_whatsapp) return showLink();
     show("stepDone");
-    setTimeout(() => location.replace("/"), 700);
+    setTimeout(() => location.replace("/app"), 700);
   } catch {
     showErr(err, "failed");
   } finally {
@@ -321,13 +321,13 @@ $("#code").addEventListener("input", (e) => {
   if (e.target.value.length === 6) verify();
 });
 $("#changeBtn").addEventListener("click", () => { clearErr($("#phoneErr")); show("stepPhone"); $("#phone").focus(); });
-$("#waLink").addEventListener("click", () => setTimeout(() => location.replace("/"), 1500));
-$("#laterBtn").addEventListener("click", () => location.replace("/"));
+$("#waLink").addEventListener("click", () => setTimeout(() => location.replace("/app"), 1500));
+$("#laterBtn").addEventListener("click", () => location.replace("/app"));
 $("#langs").addEventListener("click", (e) => { const b = e.target.closest("[data-lang]"); if (b) setLang(b.dataset.lang); });
 
 // Already signed in: straight to the shop.
 if ((() => { try { return localStorage.getItem("kd.signedIn"); } catch { return null; } })()) {
-  fetch("/api/me").then((r) => { if (r.ok) location.replace("/"); }).catch(() => {});
+  fetch("/api/me").then((r) => { if (r.ok) location.replace("/app"); }).catch(() => {});
 }
 setLang(lang);
 $("#phone").focus();

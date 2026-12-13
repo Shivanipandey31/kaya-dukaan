@@ -120,7 +120,7 @@ test("an owner whose shop already has WhatsApp goes straight to the shop", async
   await page.click("#sendBtn");
   await visible(page, "#stepCode");
   await Promise.all([page.waitForNavigation({ timeout: WAIT, waitUntil: "domcontentloaded" }), page.type("#code", "482913")]);
-  assert.equal(new URL(page.url()).pathname, "/");
+  assert.equal(new URL(page.url()).pathname, "/app");
   assert.equal(page.posted.some((p) => p.path === "/api/auth/whatsapp/link-code"), false);
   await close(page);
 });
@@ -213,7 +213,7 @@ async function dashboard(me, extra = {}) {
     }
     r.continue();
   });
-  await page.goto(BASE, { waitUntil: "domcontentloaded" });
+  await page.goto(BASE + "/app", { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => !document.body.classList.contains("booting"), { timeout: WAIT, polling: 100 });
   return page;
 }

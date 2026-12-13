@@ -57,7 +57,7 @@ func (h *hub) linkLine(in *agent.SignIn, lang string) string {
 func (h *hub) openShopByCode(phone, name string) int64 {
 	h.t.Helper()
 	in := h.signUpOnWeb(phone, "hi")
-	h.expect(phone, h.linkLine(in, "hi"), "WhatsApp जुड़ गया ✅", "आपकी दुकान का नाम क्या है?")
+	h.expect(phone, h.linkLine(in, "hi"), "WhatsApp जुड़ गया ✅", "किस भाषा में बात करें?")
 	h.send(phone, name)
 	h.expect(phone, "Sharma ji", "Sharma ji")
 	shop, m := h.whoIs(phone)
@@ -83,7 +83,7 @@ func TestASignUpOnTheWebsiteThenTheLinkCodeStartsSetupOnWhatsApp(t *testing.T) {
 	if shop == nil || shop.ID != in.ShopID || !m.IsOwner() || shop.Onboarded || !in.New {
 		t.Fatalf("after signing up: %+v as %+v (%+v)", shop, m, in)
 	}
-	h.expect(ownerA, h.linkLine(in, "hi"), "WhatsApp जुड़ गया ✅", "मैं काया हूँ", "आपकी दुकान का नाम क्या है?")
+	h.expect(ownerA, h.linkLine(in, "hi"), "WhatsApp जुड़ गया ✅", "मैं काया हूँ", "किस भाषा में बात करें?")
 	if _, m := h.whoIs(ownerA); m.WAPhone != "" {
 		t.Fatalf("the sign-in number was stored again as a linked one: %q", m.WAPhone)
 	}
@@ -107,8 +107,8 @@ func TestASignUpOnTheWebsiteThenTheLinkCodeStartsSetupOnWhatsApp(t *testing.T) {
 
 func TestTheLinkLineAndKayasAnswerAreInTheSignUpLanguage(t *testing.T) {
 	for lang, want := range map[string][]string{
-		"hi": {"नमस्ते काया 🙏 मेरा लिंक कोड: KAYA-", "WhatsApp जुड़ गया ✅", "आपकी दुकान का नाम क्या है?"},
-		"en": {"Hi Kaya 🙏 My link code: KAYA-", "WhatsApp linked ✅", "What's your shop called?"},
+		"hi": {"नमस्ते काया 🙏 मेरा लिंक कोड: KAYA-", "WhatsApp जुड़ गया ✅", "किस भाषा में बात करें?"},
+		"en": {"Hi Kaya 🙏 My link code: KAYA-", "WhatsApp linked ✅", "Which language shall we talk in?"},
 		"kn": {"ನಮಸ್ಕಾರ ಕಾಯಾ 🙏 ನನ್ನ ಲಿಂಕ್ ಕೋಡ್: KAYA-", "WhatsApp ಜೋಡಣೆ ಆಯಿತು ✅"},
 		"ta": {"வணக்கம் காயா 🙏 என் இணைப்புக் குறியீடு: KAYA-", "WhatsApp இணைந்தது ✅"},
 	} {
@@ -158,7 +158,7 @@ func TestEverydayMessagesAreNotTakenForALinkCode(t *testing.T) {
 func TestLinkingAnotherNumberTellsTheSignInNumberAndRoutesThere(t *testing.T) {
 	h := newCodeHub(t)
 	in := h.signUpOnWeb(ownerA, "hi")
-	h.expect(business, h.linkLine(in, "hi"), "WhatsApp जुड़ गया ✅", "आपकी दुकान का नाम क्या है?")
+	h.expect(business, h.linkLine(in, "hi"), "WhatsApp जुड़ गया ✅", "किस भाषा में बात करें?")
 	notice := h.wa.to(ownerA)
 	if len(notice) != 1 || !strings.Contains(notice[0], "WhatsApp …0061") || !strings.Contains(notice[0], "लॉगिन वाले डिवाइस") {
 		t.Fatalf("notice to the sign-in number: %q", notice)
@@ -261,7 +261,7 @@ func TestAWrongExpiredOrUsedLinkCodeChangesNothing(t *testing.T) {
 	for range 2 {
 		h.send(business, "KAYA-QQQ222")
 	}
-	h.expect(business, h.linkLine(in, "en"), "Too many wrong codes")
+	h.expect(business, h.linkLine(in, "en"), "Too many wrong link codes")
 	if n := h.shops(); n != 1 {
 		t.Fatalf("%d shops", n)
 	}
@@ -323,7 +323,7 @@ func TestLinkingDropsTheShopTheNumberOnlyStarted(t *testing.T) {
 		t.Fatalf("hello made %d shops", n)
 	}
 	in := h.signUpOnWeb(ownerA, "hi")
-	h.expect(business, h.linkLine(in, "hi"), "WhatsApp जुड़ गया ✅", "आपकी दुकान का नाम क्या है?")
+	h.expect(business, h.linkLine(in, "hi"), "WhatsApp जुड़ गया ✅", "किस भाषा में बात करें?")
 	if list := h.phoneShops(business); len(list) != 1 || list[0].Shop.ID != in.ShopID {
 		t.Fatalf("the linked number has %+v, want only the linked shop", list)
 	}
@@ -499,6 +499,38 @@ func TestOpenWhatsAppStillStartsAShop(t *testing.T) {
 	h.expect(ownerA, h.linkLine(in, "hi"), "WhatsApp जुड़ गया ✅")
 	if n := h.shops(); n != 2 {
 		t.Fatalf("open: %d shops", n)
+	}
+}
+
+func TestANewShopStartsInTheAppsLanguage(t *testing.T) {
+	h := newCodeHub(t)
+	in := h.signUpOnWeb(ownerA, "en")
+	h.expect(ownerA, h.linkLine(in, "en"), "WhatsApp linked ✅", "I'm Kaya", "Which language shall we talk in?")
+	h.expect(ownerA, "2", "① What's your shop called?")
+	if shop, _ := h.whoIs(ownerA); shop == nil || shop.Lang != "en" {
+		t.Fatalf("the new shop: %+v, want English", shop)
+	}
+	in = h.signUpOnWeb(ownerB, "fr")
+	h.expect(ownerB, h.linkLine(in, "fr"), "WhatsApp जुड़ गया ✅", "किस भाषा में बात करें?")
+}
+
+func TestANewShopCanStartInKannadaOrTamil(t *testing.T) {
+	h := newCodeHub(t)
+	for phone, lang := range map[string]string{ownerA: "kn", ownerB: "ta"} {
+		in := h.signUpOnWeb(phone, lang)
+		// WhatsApp speaks Hindi and English only: after the link, setup asks which of the two, and
+		// says once that Kannada and Tamil are coming. The shop keeps the app's language.
+		got := h.expect(phone, h.linkLine(in, lang), "किस भाषा में बात करें?", "1️⃣ हिंदी")
+		if strings.Count(got, "जल्दी आ रही") != 1 {
+			t.Fatalf("the welcome: %q", got)
+		}
+		h.expect(phone, "Shree Ganesh Kirana", "② आपको क्या बुलाऊँ?")
+		if got := h.expect(phone, "Sharma ji", "③"); strings.Contains(got, "जल्दी आ रही") {
+			t.Fatalf("told again after the welcome: %q", got)
+		}
+		if shop, _ := h.whoIs(phone); shop == nil || shop.Lang != lang || !shop.Onboarded {
+			t.Fatalf("the new shop: %+v, want %s", shop, lang)
+		}
 	}
 }
 

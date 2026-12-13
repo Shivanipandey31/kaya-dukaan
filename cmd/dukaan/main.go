@@ -203,6 +203,7 @@ func main() {
 	pusher := newPusher(ctx, st, log)
 	if pusher != nil {
 		ag.OnHelperEntry = func(shopID int64) { pusher.Notify(shopID, push.HelperEntry) }
+		ag.OnNewKhata = func(shopID, customerID int64) { pusher.NeedPhone(shopID, customerID) }
 		go pusher.Run(ctx)
 	}
 	go dailySummaries(ctx, srv, ag, st, pusher, log, summaryAt)

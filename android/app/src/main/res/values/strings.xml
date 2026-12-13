@@ -132,4 +132,44 @@
     <string name="settings_close">Close</string>
     <string name="settings_licences_body">Kaya uses the Anek fonts by the Anek Project Authors, under the SIL Open Font License 1.1.</string>
     <string name="settings_licences">Fonts and licences</string>
+
+
+    <string name="channel_summary">Daily summary</string>
+    <string name="channel_summary_desc">When the day\'s khata summary is ready at 9 pm</string>
+    <string name="channel_entries">Helpers\' entries</string>
+    <string name="channel_entries_desc">When a helper writes in the khata</string>
+    <string name="notify_ask_title">Get Kaya\'s alerts?</string>
+    <string name="notify_ask_body">Kaya tells you when the 9 pm summary is ready and when a helper writes an entry. Names and amounts never show on the lock screen.</string>
+    <string name="notify_ask_yes">Turn on</string>
+    <string name="notify_ask_no">Not now</string>
+    <string name="contacts_title">Customer numbers</string>
+    <string name="contacts_intro_title">Customer numbers, filled in for you</string>
+    <string name="contacts_intro_body">When you open a khata for someone, Kaya fills in their number from your contacts. Only that customer\'s number is saved; the rest of your contacts never leave the phone.</string>
+    <string name="contacts_allow">Allow</string>
+    <string name="contacts_not_now">Not now</string>
+    <string name="contacts_setting">Let Kaya see contacts</string>
+    <string name="contacts_setting_sub">Fills in a new khata\'s number on the phone</string>
+    <string name="contacts_on">On</string>
+    <string name="contacts_off">Off</string>
+    <string name="contacts_settings_hint">Permissions → Contacts → Allow</string>
+    <string name="contacts_matching">Looking in your contacts…</string>
+    <string name="contacts_pick">Which one is %1$s?</string>
+    <string name="contacts_none_of_them">None of these</string>
+    <string name="contacts_all_done">Nothing left to choose.</string>
+    <string name="contacts_taken">This number is already on %1$s\'s khata.</string>
+    <string name="contacts_failed">Couldn\'t save. Check the internet and try again.</string>
+    <string name="contacts_off_note">Contacts are off. Allow them and Kaya fills in the numbers.</string>
+    <string name="contacts_done">Done</string>
+    <string name="channel_numbers">Customer numbers</string>
+    <string name="channel_numbers_desc">When more than one contact fits a new khata</string>
+    <string name="notify_pick_title">Which %1$s?</string>
+    <string name="notify_pick_body">More than one contact fits. Tap the right one.</string>
+    <plurals name="contacts_banner">
+        <item quantity="one">%d khata has no number. Allow contacts and Kaya fills it in.</item>
+        <item quantity="other">%d khatas have no number. Allow contacts and Kaya fills them in.</item>
+    </plurals>
+    <plurals name="contacts_filled">
+        <item quantity="one">Filled %d number from your contacts.</item>
+        <item quantity="other">Filled %d numbers from your contacts.</item>
+    </plurals>
 </resources>

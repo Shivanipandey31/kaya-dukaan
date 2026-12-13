@@ -2,7 +2,9 @@ package com.kayadukaan.app.data.shop
 
 import com.kayadukaan.app.data.api.KayaApi
 import com.kayadukaan.app.data.api.LangRequest
+import com.kayadukaan.app.data.api.NoPhoneCustomer
 import com.kayadukaan.app.data.api.Outcome
+import com.kayadukaan.app.data.api.PhoneRequest
 import com.kayadukaan.app.data.api.SayRequest
 import com.kayadukaan.app.data.api.SayResponse
 import com.kayadukaan.app.data.api.ServerConfig
@@ -31,4 +33,15 @@ class ShopRepository(private val api: () -> KayaApi) {
 
     suspend fun setLang(shopId: Long, lang: String): Outcome<Unit> =
         apiCallNoContent { api().setLang(shopId, LangRequest(lang)) }
+
+    /**
+     * Saves one number, matched on the phone, for one khata; the answer is its last four digits. A
+     * number another khata of the shop has fails with phone_saved, naming that khata.
+     */
+    suspend fun setCustomerPhone(shopId: Long, customerId: Long, phone: String): Outcome<String> =
+        apiCall { api().setCustomerPhone(shopId, customerId, PhoneRequest(phone)).phone }
+
+    /** The shop's khatas with no number: names and ids only. */
+    suspend fun customersWithoutPhone(shopId: Long): Outcome<List<NoPhoneCustomer>> =
+        apiCall { api().customersWithoutPhone(shopId).customers }
 }

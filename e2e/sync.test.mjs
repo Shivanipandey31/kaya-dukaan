@@ -51,7 +51,7 @@ async function openPage() {
     if (restarting && /ERR_INCOMPLETE_CHUNKED_ENCODING|ERR_CONNECTION_REFUSED|ERR_EMPTY_RESPONSE|ERR_CONNECTION_RESET/.test(m.text())) return;
     errors.push(m.text());
   });
-  await page.goto(BASE, { waitUntil: "domcontentloaded" });
+  await page.goto(BASE + "/app", { waitUntil: "domcontentloaded" });
   await ready(page);
   return page;
 }
@@ -157,7 +157,7 @@ test("a reset in another tab moves this tab to the new demo shop", async () => {
 test("a stale shop remembered from an old visit falls back to the demo shop", async () => {
   const id = await freshDemo();
   const page = await browser.newPage();
-  await page.goto(BASE, { waitUntil: "domcontentloaded" });
+  await page.goto(BASE + "/app", { waitUntil: "domcontentloaded" });
   await page.evaluate(() => localStorage.setItem("kd.shop", "999999"));
   await page.reload({ waitUntil: "domcontentloaded" });
   await ready(page);
@@ -211,7 +211,7 @@ for (const [w, h] of [[360, 740], [390, 844], [430, 932], [768, 1024], [1024, 76
     const page = await browser.newPage();
     await page.setViewport({ width: w, height: h });
     page.on("pageerror", (e) => errors.push(e.message));
-    await page.goto(BASE, { waitUntil: "domcontentloaded" });
+    await page.goto(BASE + "/app", { waitUntil: "domcontentloaded" });
     await ready(page);
     await page.waitForFunction(() => getComputedStyle(document.querySelector(".layout")).opacity === "1", { timeout: WAIT });
     const r = await page.evaluate(() => {
@@ -257,7 +257,7 @@ for (const lang of ["ta-IN", "kn-IN"]) {
       await page.setViewport({ width: w, height: 900 });
       page.on("pageerror", (e) => errors.push(e.message));
       await page.evaluateOnNewDocument((l) => localStorage.setItem("kd.lang", l), lang);
-      await page.goto(BASE, { waitUntil: "domcontentloaded" });
+      await page.goto(BASE + "/app", { waitUntil: "domcontentloaded" });
       await ready(page);
       try {
         for (const tab of ["khata", "ledger", "stock", "whatsapp"]) {
@@ -348,7 +348,7 @@ test("an older devices list that answers last does not replace the newer one", a
     r.respond({ status: 200, contentType: "application/json", body: list(n === 1 ? "Old Test Phone" : "New Test Phone") });
   });
   await page.evaluateOnNewDocument(() => localStorage.setItem("kd.signedIn", "1"));
-  await page.goto(BASE, { waitUntil: "domcontentloaded" });
+  await page.goto(BASE + "/app", { waitUntil: "domcontentloaded" });
   await ready(page);
   try {
     await page.evaluate(() => { showDevices(); return showDevices(); });
@@ -377,7 +377,7 @@ test("closing the devices box while its list is loading keeps it closed", async 
     r.respond({ status: 200, contentType: "application/json", body: list });
   });
   await page.evaluateOnNewDocument(() => localStorage.setItem("kd.signedIn", "1"));
-  await page.goto(BASE, { waitUntil: "domcontentloaded" });
+  await page.goto(BASE + "/app", { waitUntil: "domcontentloaded" });
   await ready(page);
   try {
     await page.evaluate(() => showDevices());
@@ -396,7 +396,7 @@ test("a browser without relative time formatting still shows the khata", async (
   await page.setViewport({ width: 1440, height: 900 });
   page.on("pageerror", (e) => errors.push(e.message));
   await page.evaluateOnNewDocument(() => delete Intl.RelativeTimeFormat);
-  await page.goto(BASE, { waitUntil: "domcontentloaded" });
+  await page.goto(BASE + "/app", { waitUntil: "domcontentloaded" });
   await ready(page);
   const when = await page.$$eval(".cust .when", (els) => els.map((e) => e.textContent).filter(Boolean));
   assert.ok(when.length > 0, "no customer rows");
@@ -426,7 +426,7 @@ test("the menu and the signed-in devices box switch to Hindi", async () => {
     localStorage.setItem("kd.signedIn", "1");
     localStorage.setItem("kd.lang", "en-IN");
   });
-  await page.goto(BASE, { waitUntil: "domcontentloaded" });
+  await page.goto(BASE + "/app", { waitUntil: "domcontentloaded" });
   await ready(page);
   await page.waitForFunction(() => [".top-right", "#panel-khata"].every((q) => getComputedStyle(document.querySelector(q)).opacity === "1"), { timeout: WAIT });
   const english = ["Play today's summary", "New shop (try onboarding)", "Reset demo shop", "Chat with Kaya on WhatsApp", "Signed-in devices", "Log out"];
@@ -537,7 +537,7 @@ for (const lang of ["ta-IN", "kn-IN"]) {
         page.on("request", (r) => (/Anek\+(Tamil|Kannada):wght@400;500;600/.test(decodeURIComponent(r.url())) ? r.abort() : r.continue()));
       }
       await page.evaluateOnNewDocument((l) => localStorage.setItem("kd.lang", l), lang);
-      await page.goto(BASE, { waitUntil: "load" });
+      await page.goto(BASE + "/app", { waitUntil: "load" });
       await ready(page);
       await page.evaluate(() => document.fonts.ready);
       await new Promise((r) => setTimeout(r, 500));
@@ -691,7 +691,7 @@ test("a start-up error is shown on a wide screen", async () => {
       ? r.respond({ status: 500, contentType: "application/json", body: JSON.stringify({ error: "internal", message: "database is down" }) })
       : r.continue(),
   );
-  await page.goto(BASE, { waitUntil: "domcontentloaded" });
+  await page.goto(BASE + "/app", { waitUntil: "domcontentloaded" });
   await page.waitForFunction(() => !document.querySelector("#toast").hidden, { timeout: WAIT });
   const seen = await page.evaluate(() => {
     const t = document.querySelector("#toast");

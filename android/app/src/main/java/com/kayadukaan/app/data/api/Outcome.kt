@@ -10,7 +10,8 @@ sealed interface Outcome<out T> {
     data class Fail(val error: ApiError) : Outcome<Nothing>
 }
 
-data class ApiError(val status: Int, val code: String, val message: String? = null) {
+/** [name] is the customer a phone_saved answer names. */
+data class ApiError(val status: Int, val code: String, val message: String? = null, val name: String? = null) {
     val isNetwork get() = code == NETWORK
     val isLoggedOut get() = status == 401
 
@@ -24,13 +25,16 @@ data class ApiError(val status: Int, val code: String, val message: String? = nu
         const val NOT_YOUR_SHOP = "not_your_shop"
         const val KEY_NOT_SET = "key_not_set"
         const val NO_SESSION = "no_session"
+        const val MEMBER_PHONE = "member_phone"
+        const val OWNER_ONLY = "owner_only"
+        const val PHONE_SAVED = "phone_saved"
 
         fun from(status: Int, body: String?): ApiError {
             val parsed = body?.takeIf { it.isNotBlank() }?.let {
                 runCatching { KayaJson.decodeFromString(ApiErrorBody.serializer(), it) }.getOrNull()
             }
             val code = parsed?.error?.takeIf { it.isNotEmpty() } ?: "http_$status"
-            return ApiError(status, code, parsed?.message)
+            return ApiError(status, code, parsed?.message, parsed?.name)
         }
     }
 }

@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -163,4 +165,150 @@ func (s *Store) IsMember(ctx context.Context, phone string) (bool, error) {
 	var yes bool
 	err := s.system().row(ctx, `SELECT EXISTS (SELECT 1 FROM shop_members WHERE (phone = ANY($1) OR wa_phone = ANY($1)) AND removed_at IS NULL)`, keys).Scan(&yes)
 	return yes, err
+}
+
+// ErrMemberPhone is a number of the shop's own owner or helper. Kaya reads its messages as the
+// shop's, so it cannot also be one of the shop's customers.
+var ErrMemberPhone = errors.New("this number is a member of the shop")
+
+// ErrBadPhone is a number too short to be anyone's.
+var ErrBadPhone = errors.New("not a phone number")
+
+// SharedPhoneError is a number already saved for another customer of the shop, as Name.
+type SharedPhoneError struct{ Name string }
+
+func (e *SharedPhoneError) Error() string { return "this number is already saved for " + e.Name }
+
+// LastFour shows a saved number as …0002, the most of it the shop's pages and replies show.
+func LastFour(phone string) string {
+	d := []rune(strings.Map(func(r rune) rune {
+		if r >= '0' && r <= '9' {
+			return r
+		}
+		return -1
+	}, phone))
+	if len(d) < 4 {
+		return ""
+	}
+	return "…" + string(d[len(d)-4:])
+}
+
+func samePhone(a, b string) bool {
+	for _, x := range PhoneKeys(a) {
+		if slices.Contains(PhoneKeys(b), x) {
+			return true
+		}
+	}
+	return a == b
+}
+
+// SetCustomerPhone saves phone as the customer's number, or clears it when phone is "", and logs
+// it as memberID's change with only the last four digits. A new number has not replied yet, and
+// gets neither the reminders approved for the old one nor a reminder question still waiting on
+// this customer, since the owner saw the old number's digits. A number already saved for another
+// customer of the shop is refused with a *SharedPhoneError naming that customer. check marks a
+// number the owner has not seen yet, picked from the phone's contacts: Kaya shows it and asks once
+// before the first reminder goes to it. changed is false when the number stays the same.
+func (s *Store) SetCustomerPhone(ctx context.Context, shopID, customerID int64, phone string, check bool, memberID *int64) (changed bool, err error) {
+	err = s.inShop(ctx, shopID, func(tx pgx.Tx) error {
+		var name, old string
+		err := tx.QueryRow(ctx, `SELECT name, COALESCE(phone, '') FROM customers WHERE id = $2 AND shop_id = $1 FOR UPDATE`,
+			shopID, customerID).Scan(&name, &old)
+		if err != nil {
+			return found(err)
+		}
+		if phone != "" {
+			if err := checkPhone(ctx, tx, shopID, phone); err != nil {
+				return err
+			}
+		}
+		if samePhone(old, phone) {
+			return nil
+		}
+		if phone != "" {
+			var other string
+			err := tx.QueryRow(ctx, `SELECT name FROM customers WHERE shop_id = $1 AND id <> $2 AND `+phoneKey("phone")+` = ANY($3)
+ORDER BY id LIMIT 1`, shopID, customerID, mobileKeys(phone)).Scan(&other)
+			if err == nil {
+				return &SharedPhoneError{Name: other}
+			}
+			if !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+		}
+		changed = true
+		if _, err := tx.Exec(ctx, `UPDATE customers SET phone = NULLIF($3, ''), replied_at = NULL, phone_check = $4 AND $3 <> '' WHERE id = $2 AND shop_id = $1`,
+			shopID, customerID, phone, check); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE reminders SET status = CASE WHEN $3 = '' THEN 'no_phone' ELSE 'expired' END
+WHERE shop_id = $1 AND customer_id = $2 AND status = 'approved'`, shopID, customerID, phone); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM pending WHERE shop_id = $1 AND kind = 'send_reminders'
+  AND payload->'customers' @> jsonb_build_array($2::bigint)`, shopID, customerID); err != nil {
+			return err
+		}
+		summary := "Number hataya: " + name
+		if phone != "" {
+			summary = "Number save kiya: " + name + " (" + LastFour(phone) + ")"
+		}
+		_, err = tx.Exec(ctx, `
+INSERT INTO actions (shop_id, kind, summary, ref_table, ref_id, member_id) VALUES ($1, 'customer', $2, 'customers', $3, `+memberOf("$1", "$4")+`)`,
+			shopID, summary, customerID, memberID)
+		return err
+	})
+	return changed, err
+}
+
+// mobileKeys are PhoneKeys with the 91 form of ten digits too, so 98… and 9198… are one number.
+func mobileKeys(phone string) []string {
+	keys := PhoneKeys(phone)
+	if len(keys) > 0 {
+		if ten := keys[len(keys)-1]; len(ten) == 10 {
+			keys = append(keys, "91"+ten)
+		}
+	}
+	return keys
+}
+
+// checkPhone refuses a number too short to be anyone's, and one of the shop's own members.
+func checkPhone(ctx context.Context, tx pgx.Tx, shopID int64, phone string) error {
+	keys := mobileKeys(phone)
+	if len(keys) == 0 {
+		return ErrBadPhone
+	}
+	var member bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM shop_members WHERE shop_id = $1 AND removed_at IS NULL
+  AND phone NOT LIKE '`+WebPhonePrefix+`%' AND `+phoneKey("phone")+` = ANY($2))`, shopID, keys).Scan(&member); err != nil {
+		return err
+	}
+	if member {
+		return ErrMemberPhone
+	}
+	return nil
+}
+
+// PhoneSeen records that the owner said haan to a reminder showing the customers' numbers, so
+// Kaya no longer asks about them first.
+func (s *Store) PhoneSeen(ctx context.Context, shopID int64, customerIDs []int64) error {
+	_, err := s.shop(shopID).exec(ctx, `UPDATE customers SET phone_check = FALSE WHERE shop_id = $1 AND id = ANY($2) AND phone_check`, shopID, customerIDs)
+	return err
+}
+
+// NoPhone is a khata with no number: what the owner's app needs to look it up in the contacts.
+type NoPhone struct {
+	ID      int64    `json:"id"`
+	Name    string   `json:"name"`
+	Aliases []string `json:"aliases"`
+}
+
+// CustomersWithoutPhone lists the shop's khatas that have no number, oldest first.
+func (s *Store) CustomersWithoutPhone(ctx context.Context, shopID int64) ([]NoPhone, error) {
+	return query(ctx, s.shop(shopID), `SELECT id, name, aliases FROM customers
+WHERE shop_id = $1 AND COALESCE(phone, '') = '' ORDER BY id`, []any{shopID}, func(r pgx.CollectableRow) (NoPhone, error) {
+		var c NoPhone
+		err := r.Scan(&c.ID, &c.Name, &c.Aliases)
+		return c, err
+	})
 }

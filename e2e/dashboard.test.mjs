@@ -58,7 +58,7 @@ async function openPage({ ctx, init, lang, routes, width = 1440, height = 900, w
       r.continue();
     });
   }
-  await page.goto(BASE, { waitUntil: "domcontentloaded" });
+  await page.goto(BASE + "/app", { waitUntil: "domcontentloaded" });
   if (wait) await ready(page);
   return page;
 }

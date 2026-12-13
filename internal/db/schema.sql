@@ -214,6 +214,11 @@ CREATE TABLE IF NOT EXISTS contact_state (
 );
 CREATE INDEX IF NOT EXISTS contact_state_phone_expires ON contact_state (phone, expires_at);
 ALTER TABLE customers ADD COLUMN IF NOT EXISTS replied_at TIMESTAMPTZ;
+-- A number picked from the owner's phone contacts that Kaya shows and asks about once, before the
+-- first reminder goes to it.
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS phone_check BOOLEAN NOT NULL DEFAULT FALSE;
+-- When WhatsApp told the shop its language (picked in the app) is coming soon; cleared when it changes.
+ALTER TABLE shops ADD COLUMN IF NOT EXISTS lang_soon_at TIMESTAMPTZ;
 
 ALTER TABLE reminders ADD COLUMN IF NOT EXISTS sent_at TIMESTAMPTZ;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS sent_at TIMESTAMPTZ;
@@ -319,6 +324,22 @@ CREATE TABLE IF NOT EXISTS pack_changes (
     undone_at   TIMESTAMPTZ
 );
 CREATE INDEX IF NOT EXISTS pack_changes_shop ON pack_changes (shop_id);
+
+CREATE TABLE IF NOT EXISTS push_tokens (
+    id          BIGSERIAL PRIMARY KEY,
+    session_id  BIGINT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    shop_id     BIGINT NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+    member_id   BIGINT NOT NULL REFERENCES shop_members(id) ON DELETE CASCADE,
+    token       TEXT NOT NULL,
+    platform    TEXT NOT NULL CHECK (platform IN ('android')),
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    last_seen   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS push_tokens_session ON push_tokens (session_id);
+ALTER TABLE push_tokens DROP CONSTRAINT IF EXISTS push_tokens_token_key;
+CREATE UNIQUE INDEX IF NOT EXISTS push_tokens_shop_token ON push_tokens (shop_id, token);
+CREATE INDEX IF NOT EXISTS push_tokens_shop ON push_tokens (shop_id);
+CREATE INDEX IF NOT EXISTS push_tokens_member ON push_tokens (member_id);
 
 CREATE TABLE IF NOT EXISTS shop_locks (
     shop_id     BIGINT PRIMARY KEY,
