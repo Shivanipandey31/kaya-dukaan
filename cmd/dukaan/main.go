@@ -295,10 +295,10 @@ func applyDemoPhones(ctx context.Context, st *store.Store, demoID int64, log *sl
 }
 
 // handleWhatsApp answers one message to the Kaya number. The sender's number finds their shop and
-// whether they are its owner or a helper. A number no shop knows may send its sign-up code or a
-// helper code, or be a shop's customer or distributor answering a message Kaya sent them; with
-// WHATSAPP_SIGNUP=code anything else gets where to sign up and nothing is saved, and otherwise it
-// starts a shop.
+// whether they are its owner or a helper; a shop signed up on the website or the app goes on with
+// setup here. A number no shop knows may send a helper code, or be a shop's customer or distributor
+// answering a message Kaya sent them; with WHATSAPP_SIGNUP=code anything else gets where to sign up
+// and nothing is saved, and otherwise it starts a shop.
 func handleWhatsApp(ctx context.Context, srv *web.Server, ag *agent.Agent, st *store.Store, owner string, in wa.Incoming) (*wa.Outgoing, error) {
 	shop, member, err := st.MemberByPhone(ctx, in.Phone)
 	if err != nil {
@@ -321,21 +321,11 @@ func handleWhatsApp(ctx context.Context, srv *web.Server, ag *agent.Agent, st *s
 		}
 	}
 	if !voiceNote {
-		r, handled, err := ag.VerifySignup(ctx, in.Phone, in.Text, shop, member)
-		if err != nil {
-			return nil, err
-		}
-		if handled {
-			if r == nil {
-				return nil, nil
-			}
-			return &wa.Outgoing{Text: r.Text}, nil
-		}
 		var from int64
 		if shop != nil {
 			from = shop.ID
 		}
-		r, handled, err = ag.Join(ctx, in.Phone, in.Text, from)
+		r, handled, err := ag.Join(ctx, in.Phone, in.Text, from)
 		if err != nil {
 			return nil, err
 		}

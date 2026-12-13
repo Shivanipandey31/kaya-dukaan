@@ -25,6 +25,8 @@ type fakeWA struct {
 	freshErr error
 	fresh    int
 	paired   []string
+	texts    []string
+	sendErr  error
 }
 
 func (f *fakeWA) Status() wa.Status {
@@ -56,6 +58,16 @@ func (f *fakeWA) PairCode(_ context.Context, phone string) (string, error) {
 func (f *fakeWA) Connected() bool { return f.Status().State == "connected" }
 
 func (f *fakeWA) SendVoice(context.Context, string, *wa.Outgoing) error { return nil }
+
+func (f *fakeWA) SendText(_ context.Context, phone, text string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.sendErr != nil {
+		return f.sendErr
+	}
+	f.texts = append(f.texts, phone+"|"+text)
+	return nil
+}
 
 func newTestServer(t *testing.T, w WhatsApp) (*Server, *httptest.Server) {
 	t.Helper()

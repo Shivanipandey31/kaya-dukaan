@@ -2,15 +2,12 @@ package agent
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
-	"crypto/subtle"
-	"encoding/base64"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"math/big"
-	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -20,75 +17,84 @@ import (
 )
 
 const (
-	signupFor     = 10 * time.Minute
-	signupKept    = 30 * time.Minute
-	signupLive    = 5
+	otpFor        = 10 * time.Minute
+	otpEvery      = time.Minute
+	otpPerDay     = 5
+	otpDay        = 24 * time.Hour
+	otpTries      = 5
+	otpPerHour    = 300
 	signupMax     = 10000
 	strangerEvery = 24 * time.Hour
 )
 
 var (
-	ErrBadPhone = errors.New("phone must be an Indian mobile number, like 9812345678")
-	ErrBusy     = errors.New("too many sign-ups waiting, try again later")
+	ErrBadPhone  = errors.New("phone must be an Indian mobile number, like 9812345678")
+	ErrBadCode   = errors.New("the code is 6 digits")
+	ErrOTPWait   = errors.New("a code was just sent to this number, wait a minute before asking again")
+	ErrOTPDaily  = errors.New("too many codes for this number today, try again later")
+	ErrBusy      = errors.New("Kaya is sending too many codes right now, try again later")
+	ErrOTPNone   = errors.New("this code has expired or was never sent, get a new one")
+	ErrOTPWrong  = errors.New("wrong code")
+	ErrOTPLocked = errors.New("too many wrong codes, get a new one")
 )
 
-// SignupStart is what the app or website shows: the code to send from WhatsApp, and the token it
-// asks about until the code arrives. Only the person who started has the token.
-type SignupStart struct {
-	Token   string    `json:"token"`
-	Code    string    `json:"code"`
-	Phone   string    `json:"phone"`
-	Expires time.Time `json:"expires_at"`
+// LimitError is a code refused for now; After is how long until one may be sent.
+type LimitError struct {
+	Err   error
+	After time.Duration
 }
 
-// SignupState is how a sign-up stands: waiting for the code on WhatsApp, verified (with the shop
-// and the member it signed in as, and whether that shop was just made), or expired.
-type SignupState struct {
-	Status   SignupStage `json:"status"`
-	ShopID   int64       `json:"shop_id,omitempty"`
-	MemberID int64       `json:"member_id,omitempty"`
-	Role     string      `json:"role,omitempty"`
-	New      bool        `json:"new,omitempty"`
+func (e *LimitError) Error() string { return e.Err.Error() }
+func (e *LimitError) Unwrap() error { return e.Err }
+
+// WrongCodeError is a wrong code that still leaves Left tries for the same code.
+type WrongCodeError struct{ Left int }
+
+func (e *WrongCodeError) Error() string { return ErrOTPWrong.Error() }
+func (e *WrongCodeError) Unwrap() error { return ErrOTPWrong }
+
+// OTP is a sign-in code made for Phone, and the WhatsApp message that carries it.
+type OTP struct {
+	Phone    string
+	Code     string
+	Text     string
+	Expires  time.Time
+	ResendAt time.Time
 }
 
-type SignupStage string
-
-const (
-	SignupWaiting  SignupStage = "waiting"
-	SignupVerified SignupStage = "verified"
-	SignupExpired  SignupStage = "expired"
-)
-
-// signup waits with doneAt zero, is claimed by the one message that verifies it while its shop is
-// made, and is verified once doneAt is set. A claim that fails is let go, keeping in made the shop
-// it got as far as making, so the code sent again finishes that shop as a new one.
-type signup struct {
-	phone    string
-	codeHash string
-	lang     string
-	expires  time.Time
-	made     int64
-	shopID   int64
-	memberID int64
-	role     string
-	isNew    bool
-	doneAt   time.Time
-	claimed  bool
-	signedIn bool
+// SignIn is who a verified code signs in as, and whether their shop was just made.
+type SignIn struct {
+	ShopID   int64
+	MemberID int64
+	Role     string
+	New      bool
 }
 
-// signups is kept in memory: a code lives ten minutes, so a restart costs at most one more tap,
-// and a number that never sends its code leaves nothing in the database.
+// otpCode is a number's live code. Only its keyed hash is kept. A claim holds it while its shop is
+// made and the session saved; a claim that fails is let go, keeping in made the shop it got as far
+// as making, so the same code finishes that shop as a new one.
+type otpCode struct {
+	hash    []byte
+	lang    string
+	expires time.Time
+	tries   int
+	claimed bool
+	made    int64
+}
+
+type otpNumber struct {
+	sent []time.Time
+	code *otpCode
+}
+
+// signups is kept in memory: a code lives ten minutes, so a restart costs at most one more code,
+// and a number that never signs in leaves nothing in the database.
 type signups struct {
 	mu        sync.Mutex
-	byToken   map[string]*signup
-	byPhone   map[string][]string
+	key       []byte
+	numbers   map[string]*otpNumber
+	hourly    []time.Time
 	strangers map[string]time.Time
-}
-
-func hashOf(s string) string {
-	sum := sha256.Sum256([]byte("kaya-signup:" + s))
-	return hex.EncodeToString(sum[:])
 }
 
 // SignupPhone turns what was typed into the number WhatsApp reports, 91 and ten digits. Only Indian
@@ -111,18 +117,40 @@ func SignupPhone(s string) (string, bool) {
 }
 
 func (s *signups) init() {
-	if s.byToken == nil {
-		s.byToken, s.byPhone, s.strangers = map[string]*signup{}, map[string][]string{}, map[string]time.Time{}
+	if s.numbers == nil {
+		s.numbers, s.strangers = map[string]*otpNumber{}, map[string]time.Time{}
+		s.key = make([]byte, 32)
+		_, _ = rand.Read(s.key)
 	}
 }
 
-func (s *signups) sweep(now time.Time) {
-	for k, su := range s.byToken {
-		if (su.doneAt.IsZero() && now.After(su.expires)) || (!su.doneAt.IsZero() && now.Sub(su.doneAt) > signupKept) {
-			delete(s.byToken, k)
-			s.unwait(su.phone, k)
+func (s *signups) hash(phone, code string) []byte {
+	m := hmac.New(sha256.New, s.key)
+	m.Write([]byte(phone + ":" + code))
+	return m.Sum(nil)
+}
+
+func recent(ts []time.Time, now time.Time, window time.Duration) []time.Time {
+	kept := ts[:0]
+	for _, t := range ts {
+		if now.Sub(t) < window {
+			kept = append(kept, t)
 		}
 	}
+	return kept
+}
+
+func (s *signups) sweep(now time.Time) {
+	for p, n := range s.numbers {
+		n.sent = recent(n.sent, now, otpDay)
+		if n.code != nil && !n.code.claimed && !now.Before(n.code.expires) {
+			n.code = nil
+		}
+		if len(n.sent) == 0 && n.code == nil {
+			delete(s.numbers, p)
+		}
+	}
+	s.hourly = recent(s.hourly, now, time.Hour)
 	for p, t := range s.strangers {
 		if now.Sub(t) >= strangerEvery {
 			delete(s.strangers, p)
@@ -130,36 +158,15 @@ func (s *signups) sweep(now time.Time) {
 	}
 }
 
-// unwait drops one waiting sign-up of phone.
-func (s *signups) unwait(phone, key string) {
-	keys := s.byPhone[phone]
-	for i, k := range keys {
-		if k == key {
-			keys = append(keys[:i:i], keys[i+1:]...)
-			break
-		}
-	}
-	if len(keys) == 0 {
-		delete(s.byPhone, phone)
-	} else {
-		s.byPhone[phone] = keys
-	}
-}
-
-// StartSignup makes a 6-digit code for phone. Sending it to Kaya from that number on WhatsApp signs
-// in, or signs up a new shop. A number keeps its last few codes, which makes it harder for someone
-// starting sign-ups for another person's number to cancel the one that person is about to send.
-func (a *Agent) StartSignup(phone string, now time.Time) (*SignupStart, error) {
-	return a.StartSignupIn(phone, "", now)
-}
-
 // signupLangs are the languages the app and the website offer. Kaya's own lines are written in
 // Hindi and English; Kannada and Tamil replies are translated, and are Hindi without a translator.
 var signupLangs = map[string]bool{"hi": true, "en": true, "kn": true, "ta": true}
 
-// StartSignupIn is StartSignup with the language the app was set to, which a new shop then starts
-// in. Anything not in signupLangs leaves the shop's language to setup.
-func (a *Agent) StartSignupIn(phone, lang string, now time.Time) (*SignupStart, error) {
+// StartOTP makes a 6-digit sign-in code for phone and the message that sends it, in lang. A new code
+// replaces the number's last one. Kaya writes first to a number that may never have written to her,
+// so each number gets one code a minute and otpPerDay a day, and all numbers otpPerHour an hour.
+// Nothing here depends on whether the number has a shop, so the answer never tells.
+func (a *Agent) StartOTP(phone, lang string, now time.Time) (*OTP, error) {
 	if !signupLangs[lang] {
 		lang = ""
 	}
@@ -172,210 +179,146 @@ func (a *Agent) StartSignupIn(phone, lang string, now time.Time) (*SignupStart, 
 		return nil, err
 	}
 	code := fmt.Sprintf("%06d", n.Int64())
-	raw := make([]byte, 24)
-	if _, err := rand.Read(raw); err != nil {
+
+	s := &a.su
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.init()
+	s.sweep(now)
+	num := s.numbers[p]
+	if num != nil && len(num.sent) > 0 {
+		if since := now.Sub(num.sent[len(num.sent)-1]); since < otpEvery {
+			return nil, &LimitError{ErrOTPWait, otpEvery - since}
+		}
+		if len(num.sent) >= otpPerDay {
+			return nil, &LimitError{ErrOTPDaily, otpDay - now.Sub(num.sent[0])}
+		}
+	}
+	if num != nil && num.code != nil && num.code.claimed {
+		return nil, &LimitError{ErrOTPWait, otpEvery}
+	}
+	if len(s.hourly) >= otpPerHour {
+		return nil, &LimitError{ErrBusy, time.Hour - now.Sub(s.hourly[0])}
+	}
+	if num == nil {
+		if len(s.numbers) >= signupMax {
+			return nil, &LimitError{ErrBusy, otpEvery}
+		}
+		num = &otpNumber{}
+		s.numbers[p] = num
+	}
+	num.sent = append(num.sent, now)
+	s.hourly = append(s.hourly, now)
+	num.code = &otpCode{hash: s.hash(p, code), lang: lang, expires: now.Add(otpFor)}
+	return &OTP{Phone: p, Code: code, Text: otpMessage(code, lang), Expires: num.code.expires, ResendAt: now.Add(otpEvery)}, nil
+}
+
+// DropOTP forgets the live code of phone, as when WhatsApp could not deliver it. What it counted
+// against the limits stays counted.
+func (a *Agent) DropOTP(phone string) {
+	s := &a.su
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if num := s.numbers[phone]; num != nil && num.code != nil && !num.code.claimed {
+		num.code = nil
+	}
+}
+
+// otpDigits is the code as typed, in any digits, with spaces or dashes; "" when it is not 6 digits.
+func otpDigits(code string) string {
+	var b strings.Builder
+	for _, r := range nlu.Translit(code) {
+		switch {
+		case r >= '0' && r <= '9':
+			b.WriteRune(r)
+		case r == ' ' || r == '-':
+		default:
+			return ""
+		}
+	}
+	if b.Len() != 6 {
+		return ""
+	}
+	return b.String()
+}
+
+// VerifyOTP checks the code typed for phone. A number with no shop gets a new one, in the language
+// the code was asked in; a number that is a member of a shop, owner or helper, signs in to it.
+// signIn saves the session; the code is used up only once that worked. otpTries wrong codes drop
+// the code.
+func (a *Agent) VerifyOTP(ctx context.Context, phone, code string, now time.Time, signIn func(SignIn) error) (*SignIn, error) {
+	p, ok := SignupPhone(phone)
+	if !ok {
+		return nil, ErrBadPhone
+	}
+	code = otpDigits(code)
+	if code == "" {
+		return nil, ErrBadCode
+	}
+	s := &a.su
+	s.mu.Lock()
+	s.init()
+	s.sweep(now)
+	var c *otpCode
+	if num := s.numbers[p]; num != nil {
+		c = num.code
+	}
+	if c == nil || c.claimed || !now.Before(c.expires) {
+		s.mu.Unlock()
+		return nil, ErrOTPNone
+	}
+	if !hmac.Equal(s.hash(p, code), c.hash) {
+		c.tries++
+		left := otpTries - c.tries
+		if left <= 0 {
+			s.numbers[p].code = nil
+		}
+		s.mu.Unlock()
+		if left <= 0 {
+			return nil, ErrOTPLocked
+		}
+		return nil, &WrongCodeError{left}
+	}
+	c.claimed = true
+	made, lang := c.made, c.lang
+	s.mu.Unlock()
+
+	in, err := a.signInAs(ctx, p, lang, made, c, signIn)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	c.claimed = false
+	if err != nil {
 		return nil, err
 	}
-	token := base64.RawURLEncoding.EncodeToString(raw)
-
-	s := &a.su
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.init()
-	s.sweep(now)
-	if len(s.byToken) >= signupMax {
-		return nil, ErrBusy
+	if num := s.numbers[p]; num != nil && num.code == c {
+		num.code = nil
 	}
-	if keys := s.byPhone[p]; len(keys) >= signupLive {
-		delete(s.byToken, keys[0])
-		s.unwait(p, keys[0])
-	}
-	su := &signup{phone: p, codeHash: hashOf(code), lang: lang, expires: now.Add(signupFor)}
-	s.byToken[hashOf(token)] = su
-	s.byPhone[p] = append(s.byPhone[p], hashOf(token))
-	return &SignupStart{Token: token, Code: code, Phone: p, Expires: su.expires}, nil
+	return in, nil
 }
 
-// SignupStatus says how the sign-up with this token stands.
-func (a *Agent) SignupStatus(token string, now time.Time) SignupState {
-	s := &a.su
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.init()
-	s.sweep(now)
-	su, ok := s.byToken[hashOf(token)]
-	switch {
-	case !ok:
-		return SignupState{Status: SignupExpired}
-	case su.doneAt.IsZero():
-		return SignupState{Status: SignupWaiting}
-	}
-	return SignupState{Status: SignupVerified, ShopID: su.shopID, MemberID: su.memberID, Role: su.role, New: su.isNew}
-}
-
-// SignupSession is SignupStatus for the one caller that may sign in with it: first is true only
-// for the first call that finds the sign-up verified, so a token gives one session, however often
-// it is asked about.
-func (a *Agent) SignupSession(token string, now time.Time) (st SignupState, first bool) {
-	st = a.SignupStatus(token, now)
-	if st.Status != "verified" {
-		return st, false
-	}
-	s := &a.su
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	su, ok := s.byToken[hashOf(token)]
-	if !ok || su.signedIn {
-		return st, false
-	}
-	su.signedIn = true
-	return st, true
-}
-
-// SignupSessionFailed gives a verified sign-up back its one session when saving it failed, so the
-// app's or website's next status call can try again instead of finding it used up.
-func (a *Agent) SignupSessionFailed(token string) {
-	s := &a.su
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if su, ok := s.byToken[hashOf(token)]; ok {
-		su.signedIn = false
-	}
-}
-
-var kayaWord = regexp.MustCompile(`(?i)^\s*kaa?yaa?\b[\s:,.-]*`)
-
-// signupCode reads "KAYA 482913", or the code alone, as the wa.me link fills it in. named is true
-// when the message starts with "KAYA", so it can only be a sign-up code.
-func signupCode(text string) (code string, named bool) {
-	t := nlu.Translit(text)
-	rest := kayaWord.ReplaceAllString(t, "")
-	return nlu.JoinCode(rest), rest != t
-}
-
-// waiting is the live sign-up of phone whose code is code, if there is one.
-func (s *signups) waiting(phone, code string, now time.Time) (string, *signup) {
-	s.init()
-	s.sweep(now)
-	h := []byte(hashOf(code))
-	for _, k := range s.byPhone[phone] {
-		su := s.byToken[k]
-		if su != nil && su.doneAt.IsZero() && now.Before(su.expires) && subtle.ConstantTimeCompare(h, []byte(su.codeHash)) == 1 {
-			return k, su
-		}
-	}
-	return "", nil
-}
-
-// signupTries keys the wrong "KAYA" codes of a number apart from its other 6-digit messages, so an
-// owner who types amounts like 150000 can still sign in with the right code.
-func signupTries(phone string) string { return "signup:" + phone }
-
-// VerifySignup answers a sign-up code sent from WhatsApp. The code must come from the number it was
-// made for, so typing someone else's number never signs in to their shop. A number with no shop
-// gets a new one and starts setup here; a number that has one is signed in to it. handled is false
-// when the message is not this number's sign-up code, so a helper code or a 6-digit message from a
-// known owner goes on as usual even while a sign-up waits. r is nil when there is nothing to say,
-// as for the same code arriving twice.
-func (a *Agent) VerifySignup(ctx context.Context, phone, text string, shop *store.Shop, member *store.Member) (r *Reply, handled bool, err error) {
-	code, named := signupCode(text)
-	if code == "" {
-		return nil, false, nil
-	}
-	now := time.Now()
-	s := &a.su
-	s.mu.Lock()
-	key, su := s.waiting(phone, code, now)
-	s.mu.Unlock()
-	lang := "hi"
-	if shop != nil && signupLangs[shop.Lang] {
-		lang = shop.Lang
-	}
-	if nlu.DetectLang(text) == "en" {
-		lang = "en"
-	}
-	var shopID int64
-	if shop != nil {
-		shopID = shop.ID
-	}
-	if su == nil {
-		if !named {
-			return nil, false, nil
-		}
-		if !a.codeTriesLeft(phone, shopID, now) {
-			return say(lCodeWait, lang).with("signup", nil), true, nil
-		}
-		// "Kaya, code 268271" may be a helper code said to Kaya by name: let it join. Join counts
-		// a wrong code itself, so only the stale line is left to send.
-		r, ok, err := a.Join(ctx, phone, text, shopID)
-		if err != nil {
-			return nil, false, err
-		}
-		if ok && !r.is(lBadCode) {
-			return r, true, nil
-		}
-		if !ok && shopID == 0 {
-			a.codeTried(phone, shopID, now)
-		}
-		a.codeTried(signupTries(phone), 0, now)
-		r = sayRich(rSignupStale, lang).with("signup", nil)
-		a.finish(ctx, r)
-		return r, true, nil
-	}
-	if !a.codeTriesLeft(signupTries(phone), 0, now) {
-		return say(lCodeWait, lang).with("signup", nil), true, nil
-	}
-
-	s.mu.Lock()
-	claimed := s.byToken[key] == su && su.doneAt.IsZero() && !su.claimed
-	if claimed {
-		su.claimed = true
-	}
-	made := su.made
-	s.mu.Unlock()
-	if !claimed {
-		return nil, true, nil
+func (a *Agent) signInAs(ctx context.Context, phone, lang string, made int64, c *otpCode, signIn func(SignIn) error) (*SignIn, error) {
+	shop, member, err := a.Store.MemberByPhone(ctx, phone)
+	if err != nil {
+		return nil, err
 	}
 	isNew := shop == nil || shop.ID == made
 	if isNew {
-		if shop, member, err = a.signupShop(ctx, phone, su.lang, shop); err != nil {
-			s.mu.Lock()
-			su.claimed = false
-			if shop != nil {
-				su.made = shop.ID
-			}
-			s.mu.Unlock()
-			return nil, false, err
+		shop, member, err = a.signupShop(ctx, phone, lang, shop)
+		if shop != nil {
+			a.su.mu.Lock()
+			c.made = shop.ID
+			a.su.mu.Unlock()
+			a.changed(shop.ID)
 		}
-		if su.lang != "" {
-			lang = su.lang
+		if err != nil {
+			return nil, err
 		}
 	}
-	s.mu.Lock()
-	su.shopID, su.isNew, su.doneAt = shop.ID, isNew, now
-	if member != nil {
-		su.memberID, su.role = member.ID, member.Role
+	in := SignIn{ShopID: shop.ID, MemberID: member.ID, Role: member.Role, New: isNew}
+	if err := signIn(in); err != nil {
+		return nil, err
 	}
-	for _, k := range s.byPhone[phone] {
-		if k != key {
-			delete(s.byToken, k)
-		}
-	}
-	delete(s.byPhone, phone)
-	s.mu.Unlock()
-
-	if !isNew {
-		r = sayRich(rSignedIn, lang).with("signed_in", nil)
-		a.finish(ctx, r)
-		return r, true, nil
-	}
-	r = sayRich(rSignedUp.then(rIntro).then(rPitch).then(rAskShop), lang).with("welcome", nil)
-	a.finish(ctx, r)
-	if _, err := a.Store.AddMessage(ctx, shop.ID, store.Message{Role: "kaya", Text: r.Text, Speak: r.Speak, Lang: r.Lang, Source: "whatsapp"}); err != nil {
-		return nil, false, err
-	}
-	a.changed(shop.ID)
-	return r, true, nil
+	return &in, nil
 }
 
 // signupShop makes a signed-up number's shop and its owner, in lang ("" leaves it to setup), or
@@ -390,6 +333,9 @@ func (a *Agent) signupShop(ctx context.Context, phone, lang string, shop *store.
 	owner, err := a.Store.Owner(ctx, shop.ID)
 	if err != nil {
 		return shop, nil, err
+	}
+	if owner == nil {
+		return shop, nil, store.ErrNotFound
 	}
 	if lang != "" {
 		if err := a.Store.SetLang(ctx, shop.ID, lang); err != nil {

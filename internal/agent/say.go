@@ -196,15 +196,7 @@ func sayRich(r rich, lang string) *Reply {
 }
 
 var (
-	// What Kaya says in WhatsApp sign-up and sign-in.
-	rSignupStale = rich{
-		line{"Ye code nahi chala ❌\nGalat hai, purana ho gaya ya pehle hi use ho chuka.\n👉 App mein naya code lekar phir bhejiye.", "ये कोड नहीं चला ❌\nगलत है, पुराना हो गया या पहले ही इस्तेमाल हो चुका।\n👉 ऐप में नया कोड लेकर फिर भेजिए।", "That code didn't work ❌\nIt's wrong, expired or already used.\n👉 Get a new code in the app and send it again."},
-		line{"Ye code nahi chala. Galat hai, purana ho gaya ya pehle hi use ho chuka. App mein naya code lekar phir bhejiye.", "ये कोड नहीं चला। गलत है, पुराना हो गया या पहले ही इस्तेमाल हो चुका। ऐप में नया कोड लेकर फिर भेजिए।", "That code didn't work. It's wrong, expired or already used. Get a new code in the app and send it again."},
-	}
-	rSignedIn = rich{
-		line{"Number verify ho gaya ✅\nAap app ya website mein login ho gaye 📱\n⚠️ Ye code sirf aapke apne phone ya computer ke liye tha.\nKisi aur ke kehne par bheja hai? Kaya app ki Settings ya website ke ⋯ menu mein login wale devices kholkar us device ko turant sign out kijiye.", "नंबर वेरिफ़ाई हो गया ✅\nआप ऐप या वेबसाइट में लॉगिन हो गए 📱\n⚠️ ये कोड सिर्फ़ आपके अपने फ़ोन या कंप्यूटर के लिए था।\nकिसी और के कहने पर भेजा है? काया ऐप की सेटिंग्स या वेबसाइट के ⋯ मेन्यू में लॉगिन वाले डिवाइस खोलकर उस डिवाइस को तुरंत साइन आउट कीजिए।", "Your number is verified ✅\nYou're signed in on the app or the website 📱\n⚠️ This code was only for your own phone or computer.\nDid someone else ask you to send it? Open the signed-in devices in the Kaya app's Settings or the website's ⋯ menu, and sign that device out right away."},
-		line{"Number verify ho gaya, aap app ya website mein login ho gaye. Ye code sirf aapke apne phone ya computer ke liye tha. Agar kisi aur ke kehne par bheja hai, to Kaya app ki Settings ya website ke menu mein login wale devices kholkar us device ko turant sign out kijiye.", "नंबर वेरिफ़ाई हो गया, आप ऐप या वेबसाइट में लॉगिन हो गए। ये कोड सिर्फ़ आपके अपने फ़ोन या कंप्यूटर के लिए था। अगर किसी और के कहने पर भेजा है, तो काया ऐप की सेटिंग्स या वेबसाइट के मेन्यू में लॉगिन वाले डिवाइस खोलकर उस डिवाइस को तुरंत साइन आउट कीजिए।", "Your number is verified and you're signed in on the app or the website. This code was only for your own phone or computer. If someone else asked you to send it, open the signed-in devices in the Kaya app's Settings or the website's menu, and sign that device out right away."},
-	}
+	// What Kaya says to a number that has not signed up.
 	rNotSignedUp = rich{
 		line{"Namaste 🙏\nKaya Dukaan sirf registered dukaanon ke liye hai.\n👉 Judne ke liye Kaya app se sign up kijiye.", "नमस्ते 🙏\nकाया दुकान सिर्फ़ रजिस्टर्ड दुकानों के लिए है।\n👉 जुड़ने के लिए काया ऐप से साइन अप कीजिए।", "Namaste 🙏\nKaya Dukaan is only for registered shops.\n👉 To join, please sign up in the Kaya app."},
 		line{"Namaste! Kaya Dukaan sirf registered dukaanon ke liye hai. Judne ke liye Kaya app se sign up kijiye.", "नमस्ते! काया दुकान सिर्फ़ रजिस्टर्ड दुकानों के लिए है। जुड़ने के लिए काया ऐप से साइन अप कीजिए।", "Namaste! Kaya Dukaan is only for registered shops. To join, please sign up in the Kaya app."},
@@ -212,10 +204,6 @@ var (
 	rSignupAt = rich{
 		line{"🔗 Yahan se: %s", "🔗 यहाँ से: %s", "🔗 Here: %s"},
 		line{"Link chat mein hai.", "लिंक चैट में है।", "The link is in the chat."},
-	}
-	rSignedUp = rich{
-		line{"Number verify ho gaya ✅", "नंबर वेरिफ़ाई हो गया ✅", "Your number is verified ✅"},
-		line{"Number verify ho gaya.", "नंबर वेरिफ़ाई हो गया।", "Your number is verified."},
 	}
 	rIntro = rich{
 		line{"Namaste 🙏 Main Kaya hoon, aapki dukaan ki munim.", "नमस्ते 🙏 मैं काया हूँ, आपकी दुकान की मुनीम।", "Namaste 🙏 I'm Kaya, your shop's munim."},
@@ -326,6 +314,40 @@ var (
 		line{"Ab ek baar try kijiye. Koi bhi udhaar bolke bhejiye, jaise, Ramesh ne 200 ka udhaar liya.", "अब एक बार ट्राई कीजिए। कोई भी उधार बोलकर भेजिए, जैसे, रमेश ने 200 का उधार लिया।", "Now give it a try. Send any credit by voice, like: Ramesh took 200 on credit."},
 	}
 )
+
+// otpLines is the sign-in code Kaya sends, in each language the app offers. Kannada and Tamil are
+// written here too, so a code never goes to the translator. It carries no link.
+var otpLines = map[string]string{
+	"hi": "🔐 Kaya Dukaan कोड: *%s*\nये कोड किसी को मत बताइए, 10 मिनट चलेगा।\nआपने नहीं माँगा? इस मैसेज को अनदेखा कीजिए।",
+	"en": "🔐 Kaya Dukaan code: *%s*\nDon't share it with anyone. It works for 10 minutes.\nDidn't ask for it? Just ignore this message.",
+	"kn": "🔐 Kaya Dukaan ಕೋಡ್: *%s*\nಇದನ್ನು ಯಾರಿಗೂ ಹೇಳಬೇಡಿ, 10 ನಿಮಿಷ ಮಾತ್ರ ನಡೆಯುತ್ತದೆ.\nನೀವು ಕೇಳಿಲ್ಲವೇ? ಈ ಮೆಸೇಜ್ ಅನ್ನು ಬಿಟ್ಟುಬಿಡಿ.",
+	"ta": "🔐 Kaya Dukaan குறியீடு: *%s*\nஇதை யாரிடமும் சொல்லாதீர்கள், 10 நிமிடம் மட்டுமே செல்லும்.\nநீங்கள் கேட்கவில்லையா? இந்தச் செய்தியைப் புறக்கணியுங்கள்.",
+}
+
+func otpMessage(code, lang string) string {
+	l, ok := otpLines[lang]
+	if !ok {
+		l = otpLines["hi"]
+	}
+	return fmt.Sprintf(l, code)
+}
+
+// greetings is the first message the website and the app fill in for a shop's chat with Kaya. It
+// is a plain hello in the shop's language, so setup starts with the shop's name in that language.
+var greetings = map[string]string{
+	"hi": "नमस्ते काया 🙏",
+	"en": "Hello Kaya 🙏",
+	"kn": "ನಮಸ್ಕಾರ ಕಾಯಾ 🙏",
+	"ta": "வணக்கம் காயா 🙏",
+}
+
+// Greeting is the hello for a shop in lang, Hindi for any other language.
+func Greeting(lang string) string {
+	if g, ok := greetings[lang]; ok {
+		return g
+	}
+	return greetings["hi"]
+}
 
 // in returns the shown and spoken text. Hindi is shown in Devanagari, like it is spoken, with
 // amounts kept as ₹ figures for reading at a glance.

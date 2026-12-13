@@ -1,11 +1,14 @@
 package web
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"math"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -17,19 +20,22 @@ import (
 )
 
 const (
-	startsPerClient = 20
-	startsIn        = time.Hour
-	startClients    = 10000
+	codesPerClient   = 10
+	verifysPerClient = 30
+	clientWindow     = time.Hour
+	limitClients     = 10000
+	sendTimeout      = 20 * time.Second
 )
 
-// startLimiter caps sign-up codes per client, so one person cannot fill the waiting list or keep
-// replacing someone else's codes.
-type startLimiter struct {
+// clientLimiter allows a number of calls per client in every window, so one person cannot send
+// codes to many numbers or guess codes for many numbers. Past limitClients clients, new ones wait.
+type clientLimiter struct {
 	mu   sync.Mutex
 	hits map[string][]time.Time
 }
 
-func (l *startLimiter) take(key string, now time.Time) bool {
+// take records a call from key, or says how long until it may make one.
+func (l *clientLimiter) take(key string, limit int, now time.Time) (time.Duration, bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.hits == nil {
@@ -38,7 +44,7 @@ func (l *startLimiter) take(key string, now time.Time) bool {
 	for k, ts := range l.hits {
 		kept := ts[:0]
 		for _, t := range ts {
-			if now.Sub(t) < startsIn {
+			if now.Sub(t) < clientWindow {
 				kept = append(kept, t)
 			}
 		}
@@ -48,123 +54,192 @@ func (l *startLimiter) take(key string, now time.Time) bool {
 			l.hits[k] = kept
 		}
 	}
-	if len(l.hits[key]) >= startsPerClient || (len(l.hits[key]) == 0 && len(l.hits) >= startClients) {
-		return false
+	ts := l.hits[key]
+	if len(ts) >= limit {
+		return clientWindow - now.Sub(ts[0]), false
 	}
-	l.hits[key] = append(l.hits[key], now)
-	return true
+	if len(ts) == 0 && len(l.hits) >= limitClients {
+		return time.Minute, false
+	}
+	l.hits[key] = append(ts, now)
+	return 0, true
 }
 
 func (s *Server) signupRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("POST /api/auth/whatsapp/start", s.signupStart)
-	mux.HandleFunc("POST /api/auth/whatsapp/status", s.signupStatus)
+	mux.HandleFunc("POST /api/auth/otp/start", s.otpStart)
+	mux.HandleFunc("POST /api/auth/otp/verify", s.otpVerify)
+	mux.HandleFunc("GET /api/auth/whatsapp/link", s.signedIn(s.whatsappLink))
 }
 
-// signupStart gives the app or website a code to send to Kaya on WhatsApp from the number typed,
-// and a wa.me link that opens the chat with the message filled in.
-func (s *Server) signupStart(w http.ResponseWriter, r *http.Request) {
-	if s.WA == nil || !s.WA.Connected() || s.WA.Status().Phone == "" {
-		fail(w, http.StatusServiceUnavailable, "whatsapp_off", "Kaya's WhatsApp is not connected right now")
+// kayaNumber is Kaya's own WhatsApp number while it is linked and connected, "" otherwise.
+func (s *Server) kayaNumber() string {
+	if s.WA == nil || !s.WA.Connected() {
+		return ""
+	}
+	return s.WA.Status().Phone
+}
+
+func retryAfter(w http.ResponseWriter, status int, code, msg string, after time.Duration) {
+	secs := int(math.Ceil(after.Seconds()))
+	w.Header().Set("Retry-After", strconv.Itoa(secs))
+	writeJSON(w, status, map[string]any{"error": code, "message": msg, "retry_after": secs})
+}
+
+// otpStart has Kaya send a 6-digit code on WhatsApp to the number typed. The answer is the same
+// whether the number has a shop or not.
+func (s *Server) otpStart(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if s.kayaNumber() == "" {
+		fail(w, http.StatusServiceUnavailable, "whatsapp_off", "Kaya's WhatsApp is not connected right now, so no code can be sent")
 		return
 	}
 	var body struct {
 		Phone string `json:"phone"`
 		Lang  string `json:"lang"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&body); err != nil {
+	if err := decodeSmall(w, r, &body); err != nil {
 		fail(w, http.StatusBadRequest, "bad_phone", "send the phone number as JSON: {\"phone\": \"9812345678\"}")
 		return
 	}
-	now := time.Now()
 	if _, ok := agent.SignupPhone(body.Phone); !ok {
 		fail(w, http.StatusBadRequest, "bad_phone", agent.ErrBadPhone.Error())
 		return
 	}
-	if !s.starts.take(loginKey(s.clientAddr(r)), now) {
-		fail(w, http.StatusTooManyRequests, "too_many", "too many sign-up codes from here, try again later")
+	now := time.Now()
+	if after, ok := s.codeSends.take(loginKey(s.clientAddr(r)), codesPerClient, now); !ok {
+		retryAfter(w, http.StatusTooManyRequests, "too_many", "too many codes asked for from here, try again later", after)
 		return
 	}
-	st, err := s.Agent.StartSignupIn(body.Phone, body.Lang, now)
+	otp, err := s.Agent.StartOTP(body.Phone, body.Lang, now)
+	var limit *agent.LimitError
 	switch {
+	case errors.As(err, &limit) && errors.Is(err, agent.ErrOTPWait):
+		retryAfter(w, http.StatusTooManyRequests, "wait", err.Error(), limit.After)
+		return
+	case errors.As(err, &limit) && errors.Is(err, agent.ErrOTPDaily):
+		retryAfter(w, http.StatusTooManyRequests, "too_many", err.Error(), limit.After)
+		return
+	case errors.As(err, &limit):
+		retryAfter(w, http.StatusServiceUnavailable, "busy", err.Error(), limit.After)
+		return
 	case errors.Is(err, agent.ErrBadPhone):
 		fail(w, http.StatusBadRequest, "bad_phone", err.Error())
-		return
-	case errors.Is(err, agent.ErrBusy):
-		fail(w, http.StatusTooManyRequests, "too_many", err.Error())
 		return
 	case err != nil:
 		s.broke(w, "signup", err)
 		return
 	}
-	kaya := s.WA.Status().Phone
-	text := "KAYA " + st.Code
-	link := "https://wa.me/" + kaya + "?text=" + strings.ReplaceAll(url.QueryEscape(text), "+", "%20")
-	out := map[string]any{
-		"token":       st.Token,
-		"code":        st.Code,
-		"phone":       st.Phone,
-		"expires_at":  st.Expires,
-		"kaya_number": kaya,
-		"message":     text,
-		"wa_link":     link,
+	ctx, cancel := context.WithTimeout(r.Context(), sendTimeout)
+	defer cancel()
+	if err := s.WA.SendText(ctx, otp.Phone, otp.Text); err != nil {
+		s.Agent.DropOTP(otp.Phone)
+		s.Log.Warn("sign-in code not sent", "phone", store.MaskPhone(otp.Phone), "err", err)
+		fail(w, http.StatusServiceUnavailable, "send_failed", "Kaya could not send the code on WhatsApp, try again in a minute")
+		return
 	}
-	// On a laptop the owner scans this with their phone to open the chat with the code filled in.
+	writeJSON(w, http.StatusOK, map[string]any{
+		"sent":         true,
+		"phone":        otp.Phone,
+		"expires_at":   otp.Expires,
+		"resend_after": int(otp.ResendAt.Sub(now).Seconds()),
+	})
+}
+
+// otpVerify checks the code typed and signs in: the app gets a session token, the website a cookie.
+func (s *Server) otpVerify(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	var body struct {
+		Phone  string `json:"phone"`
+		Code   string `json:"code"`
+		Client string `json:"client"`
+		Device string `json:"device"`
+	}
+	if err := decodeSmall(w, r, &body); err != nil {
+		fail(w, http.StatusBadRequest, "bad_code", "send the phone number and the code as JSON")
+		return
+	}
+	if body.Client != "app" && body.Client != "web" {
+		fail(w, http.StatusBadRequest, "bad_client", "client is app or web")
+		return
+	}
+	// The website's cookie may only be set for Kaya's own sign-in page.
+	if body.Client == "web" && !sameOrigin(r) {
+		fail(w, http.StatusForbidden, "cross_site", "sign in from Kaya's own page")
+		return
+	}
+	now := time.Now()
+	if after, ok := s.codeChecks.take(loginKey(s.clientAddr(r)), verifysPerClient, now); !ok {
+		retryAfter(w, http.StatusTooManyRequests, "too_many", "too many codes tried from here, try again later", after)
+		return
+	}
+	var token string
+	in, err := s.Agent.VerifyOTP(r.Context(), body.Phone, body.Code, now, func(in agent.SignIn) error {
+		var err error
+		token, err = s.startSession(w, r, in.ShopID, in.MemberID, body.Client, deviceName(body.Device))
+		return err
+	})
+	var wrong *agent.WrongCodeError
+	switch {
+	case errors.Is(err, agent.ErrBadPhone):
+		fail(w, http.StatusBadRequest, "bad_phone", err.Error())
+		return
+	case errors.Is(err, agent.ErrBadCode):
+		fail(w, http.StatusBadRequest, "bad_code", err.Error())
+		return
+	case errors.As(err, &wrong):
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "wrong_code", "message": err.Error(), "tries_left": wrong.Left})
+		return
+	case errors.Is(err, agent.ErrOTPLocked):
+		fail(w, http.StatusTooManyRequests, "too_many_tries", err.Error())
+		return
+	case errors.Is(err, agent.ErrOTPNone):
+		fail(w, http.StatusGone, "code_expired", err.Error())
+		return
+	case err != nil:
+		s.broke(w, "signup", err)
+		return
+	}
+	out := map[string]any{"signed_in": true, "shop_id": in.ShopID, "member_id": in.MemberID, "role": in.Role, "new": in.New}
+	if token != "" {
+		out["session"] = token
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// whatsappLink is the second step after signing up: a wa.me link that opens the chat with Kaya with
+// a hello filled in, so the shop starts its WhatsApp chat and setup goes on there.
+func (s *Server) whatsappLink(w http.ResponseWriter, r *http.Request) {
+	x := sessionFrom(r.Context())
+	shop, err := s.Store.Shop(r.Context(), x.ShopID)
+	if err != nil {
+		s.broke(w, "db", err)
+		return
+	}
+	if shop == nil {
+		fail(w, http.StatusUnauthorized, "login", "sign in first")
+		return
+	}
+	chatted, err := s.Store.ChattedOnWhatsApp(r.Context(), shop.ID)
+	if err != nil {
+		s.broke(w, "db", err)
+		return
+	}
+	kaya := s.kayaNumber()
+	if kaya == "" {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "whatsapp_off", "message": "Kaya's WhatsApp is not connected right now", "chatted": chatted})
+		return
+	}
+	text := agent.Greeting(shop.Lang)
+	link := "https://wa.me/" + kaya + "?text=" + strings.ReplaceAll(url.QueryEscape(text), "+", "%20")
+	out := map[string]any{"kaya_number": kaya, "message": text, "wa_link": link, "chatted": chatted}
+	// On a laptop the owner scans this with their phone to open the chat there.
 	if png, err := qrcode.Encode(link, qrcode.Medium, 320); err == nil {
 		out["wa_qr"] = "data:image/png;base64," + base64.StdEncoding.EncodeToString(png)
 	}
 	writeJSON(w, http.StatusOK, out)
 }
 
-// signupStatus tells the page that started a sign-up whether the code has arrived on WhatsApp.
-func (s *Server) signupStatus(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Cache-Control", "no-store")
-	var body struct {
-		Token  string `json:"token"`
-		Client string `json:"client"`
-		Device string `json:"device"`
-	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&body); err != nil || body.Token == "" {
-		fail(w, http.StatusBadRequest, "bad_token", "send the token from start as JSON")
-		return
-	}
-	if body.Client != "" && body.Client != "app" && body.Client != "web" {
-		fail(w, http.StatusBadRequest, "bad_client", "client is app or web")
-		return
-	}
-	// The website's cookie may only be set for Kaya's own sign-up page.
-	if body.Client == "web" && !sameOrigin(r) {
-		fail(w, http.StatusForbidden, "cross_site", "sign in from Kaya's own page")
-		return
-	}
-	now := time.Now()
-	if body.Client == "" {
-		writeJSON(w, http.StatusOK, s.Agent.SignupStatus(body.Token, now))
-		return
-	}
-	st, first := s.Agent.SignupSession(body.Token, now)
-	out := map[string]any{"status": st.Status}
-	if st.Status == "verified" {
-		out["shop_id"], out["member_id"], out["role"] = st.ShopID, st.MemberID, st.Role
-		if st.New {
-			out["new"] = true
-		}
-	}
-	if first {
-		token, err := s.startSession(w, r, st.ShopID, st.MemberID, body.Client, deviceName(body.Device))
-		if errors.Is(err, store.ErrNotFound) {
-			// The member left the shop between sending the code and this call: there is nothing to sign in to.
-			writeJSON(w, http.StatusOK, map[string]any{"status": "expired"})
-			return
-		}
-		if err != nil {
-			s.Agent.SignupSessionFailed(body.Token)
-			s.broke(w, "db", err)
-			return
-		}
-		if token != "" {
-			out["session"] = token
-		}
-		out["signed_in"] = true
-	}
-	writeJSON(w, http.StatusOK, out)
+// decodeSmall reads a sign-in body, which is never more than a phone number and a code.
+func decodeSmall(w http.ResponseWriter, r *http.Request, v any) error {
+	return json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(v)
 }
