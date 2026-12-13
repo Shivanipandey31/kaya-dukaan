@@ -95,6 +95,17 @@ func TestTheOwnerSetsAndClearsACustomersNumber(t *testing.T) {
 		t.Fatalf("a helper clearing: %d", resp.StatusCode)
 	}
 
+	second, err := st.CreateCustomer(ctx, x.a.ID, "Ramesh Kumar", []string{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, out := put(path(x.a.ID, second), "9800000002", owner); code != http.StatusConflict || out["error"] != "phone_saved" || out["name"] != "Ramesh" {
+		t.Fatalf("a number already saved for Ramesh: %d %v", code, out)
+	}
+	if resp, out := call(t, "PUT", path(x.a.ID, second), `{"phone":"9800000002","shared":true}`, owner, nil, ""); resp.StatusCode != http.StatusOK || out["phone"] != "…0002" {
+		t.Fatalf("the owner agreeing to share it: %d %v", resp.StatusCode, out)
+	}
+
 	if resp, out := call(t, "DELETE", path(x.a.ID, mine), "", owner, nil, ""); resp.StatusCode != http.StatusOK || out["phone"] != "" {
 		t.Fatalf("clearing: %d %v", resp.StatusCode, out)
 	}

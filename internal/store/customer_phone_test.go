@@ -43,7 +43,7 @@ FROM customers c WHERE c.id = $1`, cust).Scan(&phone, &replied, &reminder, &pend
 	if err := st.SetPending(ctx, a, "send_reminders", map[string]any{"customers": []int64{cust}}, nil); err != nil {
 		t.Fatal(err)
 	}
-	changed, err := st.SetCustomerPhone(ctx, a, cust, "919800000002", &owner)
+	changed, err := st.SetCustomerPhone(ctx, a, cust, "919800000002", false, &owner)
 	if err != nil || !changed {
 		t.Fatalf("saving a number: %v %v", changed, err)
 	}
@@ -55,13 +55,13 @@ FROM customers c WHERE c.id = $1`, cust).Scan(&phone, &replied, &reminder, &pend
 		t.Fatalf("logged %q by %v", summary, by)
 	}
 
-	if changed, err := st.SetCustomerPhone(ctx, a, cust, "919800000002", &owner); err != nil || changed {
+	if changed, err := st.SetCustomerPhone(ctx, a, cust, "919800000002", false, &owner); err != nil || changed {
 		t.Fatalf("saving the same number again: %v %v", changed, err)
 	}
 	if _, err := pool.Exec(ctx, `UPDATE customers SET phone = '98000 00002', replied_at = now() WHERE id = $1`, cust); err != nil {
 		t.Fatal(err)
 	}
-	if changed, err := st.SetCustomerPhone(ctx, a, cust, "919800000002", &owner); err != nil || changed {
+	if changed, err := st.SetCustomerPhone(ctx, a, cust, "919800000002", false, &owner); err != nil || changed {
 		t.Fatalf("the same number saved without 91: %v %v", changed, err)
 	}
 	if _, replied, _, _ := read(); !replied {
@@ -71,7 +71,7 @@ FROM customers c WHERE c.id = $1`, cust).Scan(&phone, &replied, &reminder, &pend
 	if _, err := st.CreateReminder(ctx, a, cust, 100, "please pay", ReminderApproved); err != nil {
 		t.Fatal(err)
 	}
-	if changed, err := st.SetCustomerPhone(ctx, a, cust, "", nil); err != nil || !changed {
+	if changed, err := st.SetCustomerPhone(ctx, a, cust, "", false, nil); err != nil || !changed {
 		t.Fatalf("clearing: %v %v", changed, err)
 	}
 	if phone, _, reminder, _ := read(); phone != "" || reminder != ReminderNoPhone {
@@ -97,17 +97,17 @@ func TestSetCustomerPhoneRefusesMembersAndOtherShops(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, phone := range []string{"911111111111", "1111111111"} {
-		if _, err := st.SetCustomerPhone(ctx, a, mine, phone, nil); !errors.Is(err, ErrMemberPhone) {
+		if _, err := st.SetCustomerPhone(ctx, a, mine, phone, false, nil); !errors.Is(err, ErrMemberPhone) {
 			t.Errorf("the owner's own number %s: %v", phone, err)
 		}
 	}
-	if _, err := st.SetCustomerPhone(ctx, a, mine, "12", nil); !errors.Is(err, ErrBadPhone) {
+	if _, err := st.SetCustomerPhone(ctx, a, mine, "12", false, nil); !errors.Is(err, ErrBadPhone) {
 		t.Errorf("a number too short: %v", err)
 	}
-	if _, err := st.SetCustomerPhone(ctx, a, mine, "922222222222", nil); err != nil {
+	if _, err := st.SetCustomerPhone(ctx, a, mine, "922222222222", false, nil); err != nil {
 		t.Errorf("another shop's owner may be this shop's customer: %v", err)
 	}
-	if _, err := st.SetCustomerPhone(ctx, a, theirs, "919800000002", nil); !errors.Is(err, ErrNotFound) {
+	if _, err := st.SetCustomerPhone(ctx, a, theirs, "919800000002", false, nil); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("another shop's customer: %v", err)
 	}
 	var phone string
@@ -126,5 +126,40 @@ func TestACustomersNumberShowsOnlyItsLastFourDigits(t *testing.T) {
 	}
 	if raw, _ := json.Marshal(Customer{ID: 1, Name: "Ramesh"}); strings.Contains(string(raw), "phone") {
 		t.Fatalf("a customer without a number: %s", raw)
+	}
+}
+
+func TestANumberSavedForAnotherCustomerNeedsTheOwnersYes(t *testing.T) {
+	st, pool, a, b := twoShops(t)
+	ctx := context.Background()
+	var ramesh, theirs int64
+	if err := pool.QueryRow(ctx, `SELECT id FROM customers WHERE shop_id = $1`, a).Scan(&ramesh); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `SELECT id FROM customers WHERE shop_id = $1`, b).Scan(&theirs); err != nil {
+		t.Fatal(err)
+	}
+	suresh, err := st.CreateCustomer(ctx, a, "Suresh", []string{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.SetCustomerPhone(ctx, b, theirs, "919800000002", false, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.SetCustomerPhone(ctx, a, ramesh, "919800000002", false, nil); err != nil {
+		t.Fatalf("another shop's customer with the same number: %v", err)
+	}
+	var shared *SharedPhoneError
+	if _, err := st.SetCustomerPhone(ctx, a, suresh, "919800000002", false, nil); !errors.As(err, &shared) || shared.Name != "Ramesh" {
+		t.Fatalf("the same number for a second customer: %v", err)
+	}
+	if c, _ := st.Customer(ctx, a, suresh); c.Phone != "" {
+		t.Fatalf("saved %q before the owner agreed", c.Phone)
+	}
+	if changed, err := st.SetCustomerPhone(ctx, a, suresh, "919800000002", true, nil); err != nil || !changed {
+		t.Fatalf("after the owner agreed: %v %v", changed, err)
+	}
+	if c, _ := st.Customer(ctx, a, ramesh); c.Phone != "919800000002" {
+		t.Fatalf("the first customer lost the number: %q", c.Phone)
 	}
 }

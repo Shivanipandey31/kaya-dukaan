@@ -18,7 +18,7 @@ func TestAReminderReachesTheCustomerOnceTheirNumberIsSaved(t *testing.T) {
 		t.Fatalf("%d messages went out without a number", n)
 	}
 
-	if _, err := r.st.SetCustomerPhone(ctx, r.shop, pintu, "919800000002", nil); err != nil {
+	if _, err := r.st.SetCustomerPhone(ctx, r.shop, pintu, "919800000002", false, nil); err != nil {
 		t.Fatal(err)
 	}
 	if rep := r.say("Pintu ko yaad dilao"); !strings.Contains(rep.Text, "…0002") || strings.Contains(rep.Speak, "0002") {
@@ -39,11 +39,11 @@ func TestChangingTheNumberDropsTheReminderQuestionAboutTheOldOne(t *testing.T) {
 	r.sender.setConnected(true)
 	ctx := context.Background()
 	pintu := r.customerID("Pintu Singh")
-	if _, err := r.st.SetCustomerPhone(ctx, r.shop, pintu, "919800000002", nil); err != nil {
+	if _, err := r.st.SetCustomerPhone(ctx, r.shop, pintu, "919800000002", false, nil); err != nil {
 		t.Fatal(err)
 	}
 	r.expect("Pintu ko yaad dilao", "…0002")
-	if _, err := r.st.SetCustomerPhone(ctx, r.shop, pintu, "919800000003", nil); err != nil {
+	if _, err := r.st.SetCustomerPhone(ctx, r.shop, pintu, "919800000003", false, nil); err != nil {
 		t.Fatal(err)
 	}
 	r.say("haan")
