@@ -84,6 +84,8 @@ type Customer struct {
 	Overdue      bool       `json:"overdue"`
 	RemindersOff bool       `json:"reminders_off"`
 	Replied      bool       `json:"replied"`
+	// PhoneCheck is a number from the phone's contacts that Kaya asks about before its first reminder.
+	PhoneCheck bool `json:"-"`
 }
 
 // MarshalJSON shows only the last four digits of the customer's number: pages need to know there
@@ -360,7 +362,7 @@ SELECT c.id, c.name, c.aliases, COALESCE(c.phone, ''),
        MAX(e.created_at) FILTER (WHERE e.kind = 'payment' AND e.undone_at IS NULL),
        MAX(e.created_at) FILTER (WHERE e.undone_at IS NULL),
        MIN(e.created_at) FILTER (WHERE e.kind = 'credit' AND e.undone_at IS NULL),
-       c.reminders_off_at IS NOT NULL, c.replied_at IS NOT NULL
+       c.reminders_off_at IS NOT NULL, c.replied_at IS NOT NULL, c.phone_check
 FROM customers c
 LEFT JOIN entries e ON e.customer_id = c.id AND e.shop_id = c.shop_id
 WHERE c.shop_id = $1 %s
@@ -369,7 +371,7 @@ ORDER BY 5 DESC, c.name`
 
 func scanCustomer(r pgx.CollectableRow) (Customer, error) {
 	var c Customer
-	err := r.Scan(&c.ID, &c.Name, &c.Aliases, &c.Phone, &c.Balance, &c.LastPayment, &c.LastEntry, &c.FirstEntry, &c.RemindersOff, &c.Replied)
+	err := r.Scan(&c.ID, &c.Name, &c.Aliases, &c.Phone, &c.Balance, &c.LastPayment, &c.LastEntry, &c.FirstEntry, &c.RemindersOff, &c.Replied, &c.PhoneCheck)
 	cutoff := time.Now().Add(-OverdueAfter)
 	c.Overdue = c.Balance > 0 && c.FirstEntry != nil && c.FirstEntry.Before(cutoff) && (c.LastPayment == nil || c.LastPayment.Before(cutoff))
 	return c, err

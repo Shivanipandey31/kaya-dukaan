@@ -210,6 +210,9 @@ CREATE TABLE IF NOT EXISTS contact_state (
 );
 CREATE INDEX IF NOT EXISTS contact_state_phone_expires ON contact_state (phone, expires_at);
 ALTER TABLE customers ADD COLUMN IF NOT EXISTS replied_at TIMESTAMPTZ;
+-- A number picked from the owner's phone contacts that Kaya shows and asks about once, before the
+-- first reminder goes to it.
+ALTER TABLE customers ADD COLUMN IF NOT EXISTS phone_check BOOLEAN NOT NULL DEFAULT FALSE;
 
 ALTER TABLE reminders ADD COLUMN IF NOT EXISTS sent_at TIMESTAMPTZ;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS sent_at TIMESTAMPTZ;
@@ -218,7 +221,6 @@ CREATE INDEX IF NOT EXISTS contact_state_expires ON contact_state (expires_at);
 -- A check is added NOT VALID so old rows never stop a start, then validated once they all pass.
 -- To change one, give it a new name and drop the old one.
 ALTER TABLE actions DROP CONSTRAINT IF EXISTS actions_ref_table_check;
-ALTER TABLE actions DROP CONSTRAINT IF EXISTS actions_ref_table_check2;
 DO $$
 DECLARE
     c record;
@@ -226,7 +228,7 @@ BEGIN
     FOR c IN SELECT * FROM (VALUES
         ('orders', 'orders_status_check', $q$status IN ('confirmed', 'sent')$q$),
         ('reminders', 'reminders_status_check', $q$status IN ('approved', 'sent', 'no_phone', 'expired', 'opted_out')$q$),
-        ('actions', 'actions_ref_table_check3', $q$ref_table IN ('', 'customers', 'distributors', 'entries', 'orders', 'reminders', 'stock_moves', 'shop_members', 'pack_changes')$q$),
+        ('actions', 'actions_ref_table_check2', $q$ref_table IN ('', 'customers', 'entries', 'orders', 'reminders', 'stock_moves', 'shop_members', 'pack_changes')$q$),
         ('shops', 'shops_plan_check', $q$plan IN ('trial', 'paid')$q$),
         ('shops', 'shops_paid_has_end', $q$plan <> 'paid' OR paid_until IS NOT NULL$q$),
         ('entries', 'entries_amount_cap', $q$amount <= 1000000 OR undone_at IS NOT NULL$q$)
