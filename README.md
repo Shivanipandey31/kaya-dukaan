@@ -713,7 +713,7 @@ With `WEB_LOGIN=required` the website and the app see only the shop they signed 
 | `POST /api/tts` | open | a session needed |
 | `/api/whatsapp/qr.png`, `/repair`, `/pair-code` | the super admin with `ADMIN_PASSWORD`; without it, only a page on the machine Kaya runs on (see [WhatsApp](#-whatsapp)) | the super admin only (`ADMIN_PASSWORD`), so no shop can link Kaya's number to their own phone |
 
-The dashboard sends a signed-out page to `/login.html`, hides New shop, the demo reset and the WhatsApp link tab (the keyboard skips it too, and its card only says whether Kaya's WhatsApp is linked), and shows **Signed-in devices** and **Log out** in its menu. For a live demo leave it `open`; for real shops set `WEB_LOGIN=required` together with `WHATSAPP_SIGNUP=code`.
+The server sends a visitor with no session from `/app` to `/login.html` before the dashboard loads (and `/app.html` only redirects to `/app`, so it cannot skip that). Signed in, the dashboard hides New shop, the demo reset and the WhatsApp link tab (the keyboard skips it too, and its card only says whether Kaya's WhatsApp is linked), and shows **Signed-in devices** and **Log out** in its menu. For a live demo leave it `open`; for real shops set `WEB_LOGIN=required` together with `WHATSAPP_SIGNUP=code`.
 
 To link or re-link Kaya's own number with `WEB_LOGIN=required`, the super admin signs in at `/admin` and, in the same browser, opens `/api/whatsapp/qr.png`, then scans it from Kaya's phone (WhatsApp → Linked devices). The code changes every few seconds, so reload the image if it doesn't scan; an empty answer means Kaya is already linked. Shops only see whether Kaya's WhatsApp is linked, never its QR code.
 
