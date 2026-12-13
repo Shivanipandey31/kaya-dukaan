@@ -7,6 +7,7 @@ import (
 	"errors"
 	"math"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strconv"
 	"strings"
@@ -20,13 +21,24 @@ import (
 )
 
 const (
-	codesPerClient   = 10
+	codesPerClient   = 20
 	verifysPerClient = 30
 	linksPerClient   = 20
 	clientWindow     = time.Hour
 	limitClients     = 10000
 	sendTimeout      = 20 * time.Second
 )
+
+// sendKey groups the clients that ask Kaya to send codes: an IPv6 network by its /48, which one
+// home or company usually gets whole, so a single network cannot use up Kaya's hourly codes from
+// thousands of its /64s; an IPv4 address on its own, since a mobile carrier puts many people behind one.
+func sendKey(addr netip.Addr) string {
+	if addr = addr.Unmap(); addr.Is6() && !addr.IsLoopback() {
+		p, _ := addr.Prefix(48)
+		return p.String()
+	}
+	return loginKey(addr)
+}
 
 // clientLimiter allows a number of calls per client in every window, so one person cannot send
 // codes to many numbers or guess codes for many numbers. Past limitClients clients, new ones wait.
@@ -108,7 +120,7 @@ func (s *Server) otpStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := time.Now()
-	if after, ok := s.codeSends.take(loginKey(s.clientAddr(r)), codesPerClient, now); !ok {
+	if after, ok := s.codeSends.take(sendKey(s.clientAddr(r)), codesPerClient, now); !ok {
 		retryAfter(w, http.StatusTooManyRequests, "too_many", "too many codes asked for from here, try again later", after)
 		return
 	}
