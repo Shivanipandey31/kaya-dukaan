@@ -2,25 +2,24 @@ package com.kayadukaan.app.ui.login
 
 import com.kayadukaan.app.data.api.ApiError
 import com.kayadukaan.app.data.api.Outcome
-import com.kayadukaan.app.data.api.StartResponse
-import com.kayadukaan.app.data.api.StatusResponse
+import com.kayadukaan.app.data.api.SignedIn
 import com.kayadukaan.app.data.auth.AuthRepository
 import com.kayadukaan.app.data.auth.Phone
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import java.time.OffsetDateTime
 
-enum class LoginError { BadPhone, TooMany, WhatsAppOff, Expired, NoSession, Network, Server }
+/** Every error the sign-in API answers with (see the README's Signing up), and the app's own two. */
+enum class LoginError {
+    BadPhone, Wait, TooMany, Busy, WhatsAppOff, SendFailed,
+    BadCode, WrongCode, TooManyTries, CodeExpired,
+    NoSession, Network, Server,
+}
 
 sealed interface LoginState {
     data class EnterPhone(
@@ -31,61 +30,62 @@ sealed interface LoginState {
         val valid get() = Phone.isValid(phone)
     }
 
-    data class Waiting(
+    /** Kaya sent a code on WhatsApp; the person types it here. */
+    data class EnterCode(
         val phone: String,
-        val start: StartResponse,
-        val secondsLeft: Long,
-        val offline: Boolean = false,
+        val code: String = "",
+        val resendIn: Long = 0,
+        val verifying: Boolean = false,
         val sending: Boolean = false,
         val error: LoginError? = null,
+        val triesLeft: Int? = null,
     ) : LoginState
 
-    data class Expired(
-        val phone: String,
-        val sending: Boolean = false,
-        val error: LoginError? = null,
-    ) : LoginState
-
-    data class Verified(val phone: String, val status: StatusResponse) : LoginState
-}
-
-sealed interface LoginEffect {
-    data class OpenWhatsApp(val link: String) : LoginEffect
+    data class Verified(val phone: String, val signedIn: SignedIn) : LoginState
 }
 
 fun ApiError.toLoginError(): LoginError = when (code) {
     ApiError.BAD_PHONE -> LoginError.BadPhone
+    ApiError.WAIT -> LoginError.Wait
     ApiError.TOO_MANY -> LoginError.TooMany
+    ApiError.BUSY -> LoginError.Busy
     ApiError.WHATSAPP_OFF -> LoginError.WhatsAppOff
-    ApiError.BAD_TOKEN -> LoginError.Expired
+    ApiError.SEND_FAILED -> LoginError.SendFailed
+    ApiError.BAD_CODE -> LoginError.BadCode
+    ApiError.WRONG_CODE -> LoginError.WrongCode
+    ApiError.TOO_MANY_TRIES -> LoginError.TooManyTries
+    ApiError.CODE_EXPIRED -> LoginError.CodeExpired
     ApiError.NO_SESSION -> LoginError.NoSession
     ApiError.NETWORK -> LoginError.Network
     else -> if (status == 429) LoginError.TooMany else LoginError.Server
 }
 
+/** The code as typed or pasted: its digits (Devanagari ones too), at most 6. */
+fun codeDigits(input: String): String = buildString {
+    for (c in input) {
+        when (c) {
+            in '0'..'9' -> append(c)
+            in '०'..'९' -> append('0' + (c - '०'))
+        }
+    }
+}.take(CODE_LENGTH)
+
+const val CODE_LENGTH = 6
+
 /**
- * The WhatsApp sign-up as a state machine: phone → code asked for → waiting (polling /status and
- * counting down) → verified, or expired, with every error from the contract on the way.
+ * Signing in as a state machine: the number → Kaya sends a code on WhatsApp → the code typed here
+ * (sent once it has 6 digits) → signed in. The code screen counts down to when another code may be
+ * asked for, and every error from the API is kept for the screen to say.
  */
 class LoginFlow(
     private val scope: CoroutineScope,
     private val auth: AuthRepository,
     private val lang: () -> String,
-    private val now: () -> Long = System::currentTimeMillis,
-    private val pollMs: Long = 2_000,
-    private val codeLifeMs: Long = 10 * 60_000,
 ) {
     private val _state = MutableStateFlow<LoginState>(LoginState.EnterPhone())
     val state: StateFlow<LoginState> = _state.asStateFlow()
 
-    private val _effects = Channel<LoginEffect>(Channel.BUFFERED)
-    val effects = _effects.receiveAsFlow()
-
-    private var waitJob: Job? = null
-
-    // One status call at a time: the server hands out the session only once, so two answers in
-    // flight could let the one without it win.
-    private val polling = Mutex()
+    private var ticker: Job? = null
 
     fun onPhoneChange(text: String) {
         _state.update { s -> if (s is LoginState.EnterPhone) s.copy(phone = Phone.clean(text), error = null) else s }
@@ -103,140 +103,112 @@ class LoginFlow(
         start(phone)
     }
 
-    /** Asks for a fresh code from the waiting or expired screen. */
-    fun resend() {
-        val phone = when (val s = _state.value) {
-            is LoginState.Waiting -> if (s.sending) return else s.phone.also { _state.value = s.copy(sending = true, error = null) }
-            is LoginState.Expired -> if (s.sending) return else s.phone.also { _state.value = s.copy(sending = true, error = null) }
-            else -> return
+    fun onCodeChange(text: String) {
+        val s = _state.value as? LoginState.EnterCode ?: return
+        if (s.verifying) return
+        val code = codeDigits(text)
+        _state.value = s.copy(code = code, error = if (code == s.code) s.error else null)
+        if (code.length == CODE_LENGTH && code != s.code) verify()
+    }
+
+    fun verify() {
+        val s = _state.value as? LoginState.EnterCode ?: return
+        if (s.verifying || s.sending) return
+        if (s.code.length != CODE_LENGTH) {
+            _state.value = s.copy(error = LoginError.BadCode)
+            return
         }
-        start(phone)
+        _state.value = s.copy(verifying = true, error = null)
+        scope.launch {
+            val r = auth.verify(s.phone, s.code)
+            val now = _state.value as? LoginState.EnterCode ?: return@launch
+            if (now.phone != s.phone) return@launch
+            when (r) {
+                is Outcome.Ok -> {
+                    ticker?.cancel()
+                    _state.value = LoginState.Verified(s.phone, r.value)
+                }
+                is Outcome.Fail -> {
+                    val e = r.error.toLoginError()
+                    _state.value = now.copy(
+                        verifying = false,
+                        error = e,
+                        triesLeft = r.error.triesLeft,
+                        // A wrong code is typed again; a used-up or expired one needs a new code.
+                        code = if (e == LoginError.Network || e == LoginError.Server) now.code else "",
+                    )
+                }
+            }
+        }
+    }
+
+    /** Asks Kaya for a new code from the code screen, once the countdown is over. */
+    fun resend() {
+        val s = _state.value as? LoginState.EnterCode ?: return
+        if (s.sending || s.verifying || s.resendIn > 0) return
+        _state.value = s.copy(sending = true, error = null)
+        start(s.phone)
     }
 
     fun changeNumber() {
-        val phone = when (val s = _state.value) {
-            is LoginState.Waiting -> s.phone
-            is LoginState.Expired -> s.phone
-            else -> return
-        }
-        waitJob?.cancel()
-        _state.value = LoginState.EnterPhone(phone = phone)
+        val s = _state.value as? LoginState.EnterCode ?: return
+        ticker?.cancel()
+        _state.value = LoginState.EnterPhone(phone = s.phone)
     }
 
-    /** Back to the phone field, for when a verified sign-up could not be turned into a session. */
+    /** Back to the number, for when a right code could not be turned into a session. */
     fun restart(error: LoginError?) {
-        waitJob?.cancel()
+        ticker?.cancel()
         val phone = when (val s = _state.value) {
-            is LoginState.Waiting -> s.phone
+            is LoginState.EnterCode -> s.phone
             is LoginState.Verified -> s.phone
-            else -> ""
+            is LoginState.EnterPhone -> s.phone
         }
         _state.value = LoginState.EnterPhone(phone = phone, error = error)
     }
 
-    fun openWhatsAppAgain() {
-        val s = _state.value as? LoginState.Waiting ?: return
-        _effects.trySend(LoginEffect.OpenWhatsApp(s.start.waLink))
-    }
-
-    /** Checks at once, for when the person comes back from WhatsApp. */
-    fun checkNow() {
-        val s = _state.value as? LoginState.Waiting ?: return
-        scope.launch { poll(s.start.token) }
-    }
-
     private fun start(phone: String) {
-        waitJob?.cancel()
         scope.launch {
             when (val r = auth.start(phone, lang())) {
                 is Outcome.Ok -> {
-                    val deadline = deadline(r.value.expiresAt)
-                    _state.value = LoginState.Waiting(phone, r.value, secondsLeft(deadline))
-                    _effects.trySend(LoginEffect.OpenWhatsApp(r.value.waLink))
-                    waitJob = scope.launch { waitFor(r.value.token, deadline) }
+                    _state.value = LoginState.EnterCode(phone, resendIn = r.value.resendAfter.coerceIn(0, MAX_WAIT_S))
+                    countDown()
                 }
-                is Outcome.Fail -> failStart(phone, r.error.toLoginError())
+                is Outcome.Fail -> failStart(phone, r.error)
             }
         }
     }
 
-    private fun failStart(phone: String, error: LoginError) {
+    private fun failStart(phone: String, error: ApiError) {
+        val e = error.toLoginError()
         _state.update { s ->
             when (s) {
-                is LoginState.EnterPhone -> s.copy(sending = false, error = error)
-                is LoginState.Waiting -> s.copy(sending = false, error = error)
-                is LoginState.Expired -> s.copy(sending = false, error = error)
-                else -> LoginState.EnterPhone(phone = phone, error = error)
+                is LoginState.EnterPhone -> s.copy(sending = false, error = e)
+                is LoginState.EnterCode -> {
+                    // Only the one-minute wait is a countdown; a daily cap would count for hours.
+                    val wait = if (e == LoginError.Wait) (error.retryAfter ?: 0).coerceIn(0, MAX_WAIT_S) else 0
+                    s.copy(sending = false, error = e, resendIn = wait)
+                }
+                else -> LoginState.EnterPhone(phone = phone, error = e)
+            }
+        }
+        if ((_state.value as? LoginState.EnterCode)?.resendIn?.let { it > 0 } == true) countDown()
+    }
+
+    private fun countDown() {
+        ticker?.cancel()
+        ticker = scope.launch {
+            while (true) {
+                val s = _state.value as? LoginState.EnterCode ?: return@launch
+                if (s.resendIn <= 0) return@launch
+                delay(TICK_MS)
+                _state.update { c -> if (c is LoginState.EnterCode && c.resendIn > 0) c.copy(resendIn = c.resendIn - 1) else c }
             }
         }
     }
-
-    private suspend fun waitFor(token: String, deadline: Long) {
-        var sincePoll = 0L
-        while (true) {
-            delay(TICK_MS)
-            sincePoll += TICK_MS
-            val left = secondsLeft(deadline)
-            val current = _state.value as? LoginState.Waiting ?: return
-            if (current.start.token != token) return
-            if (left <= 0) {
-                _state.value = LoginState.Expired(current.phone)
-                return
-            }
-            _state.value = current.copy(secondsLeft = left)
-            if (sincePoll >= pollMs) {
-                sincePoll = 0
-                if (poll(token)) return
-            }
-        }
-    }
-
-    /** Asks the server once. True when the wait is over (verified or expired). */
-    private suspend fun poll(token: String): Boolean = polling.withLock {
-        val before = _state.value as? LoginState.Waiting ?: return true
-        if (before.start.token != token) return true
-        val r = auth.status(token)
-        val current = _state.value as? LoginState.Waiting ?: return true
-        if (current.start.token != token) return true
-        return when (r) {
-            is Outcome.Ok -> when (r.value.status) {
-                StatusResponse.VERIFIED -> {
-                    waitJob?.cancel()
-                    _state.value = LoginState.Verified(current.phone, r.value)
-                    true
-                }
-                StatusResponse.EXPIRED -> {
-                    _state.value = LoginState.Expired(current.phone)
-                    true
-                }
-                else -> {
-                    if (current.offline) _state.value = current.copy(offline = false)
-                    false
-                }
-            }
-            is Outcome.Fail -> when (r.error.toLoginError()) {
-                LoginError.Expired -> {
-                    _state.value = LoginState.Expired(current.phone)
-                    true
-                }
-                else -> {
-                    _state.value = current.copy(offline = true)
-                    false
-                }
-            }
-        }
-    }
-
-    private fun deadline(expiresAt: String): Long {
-        val t = now()
-        val server = runCatching { OffsetDateTime.parse(expiresAt).toInstant().toEpochMilli() }.getOrNull()
-        val left = server?.minus(t)
-        return t + if (left != null && left in 1..codeLifeMs + 60_000) left else codeLifeMs
-    }
-
-    private fun secondsLeft(deadline: Long) = ((deadline - now()) + 999).coerceAtLeast(0) / 1000
 
     private companion object {
         const val TICK_MS = 1_000L
+        const val MAX_WAIT_S = 300L
     }
 }

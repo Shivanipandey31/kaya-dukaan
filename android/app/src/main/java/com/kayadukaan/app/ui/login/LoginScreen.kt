@@ -1,8 +1,5 @@
 package com.kayadukaan.app.ui.login
 
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.Intent
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -27,6 +24,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -51,9 +49,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.TimerOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -61,36 +58,38 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.net.toUri
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kayadukaan.app.R
+import com.kayadukaan.app.data.api.ApiError
 import com.kayadukaan.app.ui.brand.GhostButton
 import com.kayadukaan.app.ui.brand.KayaButton
-import com.kayadukaan.app.ui.brand.LiveDot
 import com.kayadukaan.app.ui.brand.ShopMark
 import com.kayadukaan.app.ui.brand.VoiceScene
 import com.kayadukaan.app.ui.brand.WhatsAppGlyph
@@ -101,35 +100,32 @@ import com.kayadukaan.app.ui.theme.KayaBrush
 import com.kayadukaan.app.ui.theme.Space
 import com.kayadukaan.app.ui.theme.SystemBarIcons
 import com.kayadukaan.app.ui.theme.inScript
+import com.kayadukaan.app.ui.whatsapp.LinkState
+import com.kayadukaan.app.ui.whatsapp.WhatsAppPicker
+import com.kayadukaan.app.ui.whatsapp.rememberWhatsAppOpener
 import com.kayadukaan.app.util.Lang
 import com.kayadukaan.app.util.mmss
+import kotlinx.coroutines.launch
+
+/** The step on screen: one of the sign-in states, or the WhatsApp step after it. */
+private sealed interface Step {
+    data class Of(val state: LoginState) : Step
+    data object Link : Step
+}
 
 @Composable
 fun LoginScreen(vm: LoginViewModel, onSignedIn: () -> Unit) {
     val state by vm.flow.state.collectAsStateWithLifecycle()
-    val context = LocalContext.current
-    var noWhatsApp by remember { mutableStateOf(false) }
-    var shopReady by rememberSaveable { mutableStateOf(false) }
+    val linkStep by vm.linkStep.collectAsStateWithLifecycle()
+    val link by vm.link.state.collectAsStateWithLifecycle()
+    val opener = rememberWhatsAppOpener()
 
-    LaunchedEffect(vm) {
-        vm.flow.effects.collect { e ->
-            when (e) {
-                is LoginEffect.OpenWhatsApp -> noWhatsApp = !openLink(context, e.link)
-            }
-        }
-    }
-    LaunchedEffect(vm) {
-        vm.signedIn.collect { ok ->
-            if (!ok) return@collect
-            // A new shop first reads what to do on WhatsApp, as on the website.
-            val fresh = (vm.flow.state.value as? LoginState.Verified)?.status?.new == true
-            if (fresh) shopReady = true else onSignedIn()
-        }
-    }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.flow.checkNow() }
+    LaunchedEffect(vm) { vm.signedIn.collect { ok -> if (ok) onSignedIn() } }
+    LaunchedEffect(vm) { vm.link.opens.collect(opener::open) }
     SystemBarIcons(dark = false)
     val scroll = rememberScrollState()
-    LaunchedEffect(state::class) { scroll.animateScrollTo(0) }
+    val step: Step = if (linkStep) Step.Link else Step.Of(state)
+    LaunchedEffect(if (step is Step.Of) step.state::class else Step.Link) { scroll.animateScrollTo(0) }
 
     Column(
         modifier = Modifier
@@ -152,29 +148,25 @@ fun LoginScreen(vm: LoginViewModel, onSignedIn: () -> Unit) {
             BrandLine()
             Spacer(Modifier.height(Space.l))
             AnimatedContent(
-                targetState = state,
-                contentKey = { it::class },
+                targetState = step,
+                contentKey = { if (it is Step.Of) it.state::class else Step.Link },
                 transitionSpec = {
                     (fadeIn(tween(220, delayMillis = 60)) + slideInVertically(tween(260)) { it / 12 }) togetherWith fadeOut(tween(120))
                 },
                 label = "login",
             ) { s ->
                 when (s) {
-                    is LoginState.EnterPhone -> PhoneStep(s, vm.flow::onPhoneChange, vm.flow::submit)
-                    is LoginState.Waiting -> WaitingStep(s, noWhatsApp, vm.flow)
-                    is LoginState.Expired -> ExpiredStep(s, vm.flow)
-                    is LoginState.Verified -> VerifiedStep(s.status.new, shopReady, onSignedIn)
+                    Step.Link -> LinkStep(link, opener.failed, onChat = vm.link::load, onLater = vm::done)
+                    is Step.Of -> when (val st = s.state) {
+                        is LoginState.EnterPhone -> PhoneStep(st, vm.flow::onPhoneChange, vm.flow::submit)
+                        is LoginState.EnterCode -> CodeStep(st, vm.flow)
+                        is LoginState.Verified -> SignedInStep()
+                    }
                 }
             }
         }
     }
-}
-
-private fun openLink(context: Context, link: String): Boolean = try {
-    context.startActivity(Intent(Intent.ACTION_VIEW, link.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    true
-} catch (_: ActivityNotFoundException) {
-    false
+    WhatsAppPicker(opener)
 }
 
 @Composable
@@ -246,17 +238,29 @@ private fun LangPill(code: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun errorText(e: LoginError): String = stringResource(
-    when (e) {
-        LoginError.BadPhone -> R.string.error_bad_phone
-        LoginError.TooMany -> R.string.error_too_many
-        LoginError.WhatsAppOff -> R.string.error_whatsapp_off
-        LoginError.Expired -> R.string.error_expired
-        LoginError.NoSession -> R.string.error_no_session
-        LoginError.Network -> R.string.error_network
-        LoginError.Server -> R.string.error_server
-    },
-)
+private fun errorText(e: LoginError, triesLeft: Int? = null): String = when (e) {
+    LoginError.WrongCode -> if (triesLeft != null) {
+        stringResource(R.string.error_wrong_code, triesLeft)
+    } else {
+        stringResource(R.string.error_wrong_code_plain)
+    }
+    else -> stringResource(
+        when (e) {
+            LoginError.BadPhone -> R.string.error_bad_phone
+            LoginError.Wait -> R.string.error_wait
+            LoginError.TooMany -> R.string.error_too_many
+            LoginError.Busy -> R.string.error_busy
+            LoginError.WhatsAppOff -> R.string.error_whatsapp_off
+            LoginError.SendFailed -> R.string.error_send_failed
+            LoginError.BadCode -> R.string.error_bad_code
+            LoginError.TooManyTries -> R.string.error_too_many_tries
+            LoginError.CodeExpired -> R.string.error_code_expired
+            LoginError.NoSession -> R.string.error_no_session
+            LoginError.Network -> R.string.error_network
+            LoginError.WrongCode, LoginError.Server -> R.string.error_server
+        },
+    )
+}
 
 @Composable
 private fun ErrorNote(text: String, icon: androidx.compose.ui.graphics.vector.ImageVector = Icons.Outlined.ErrorOutline) {
@@ -386,123 +390,130 @@ private fun PhoneField(phone: String, onChange: (String) -> Unit, onSubmit: () -
     }
 }
 
+/** "98123 45678": the number as the phone step shows it. */
+private fun spaced(phone: String) = if (phone.length == 10) phone.take(5) + " " + phone.drop(5) else phone
+
 @Composable
-private fun WaitingStep(s: LoginState.Waiting, noWhatsApp: Boolean, flow: LoginFlow) {
+private fun CodeStep(s: LoginState.EnterCode, flow: LoginFlow) {
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
     Column {
-        Heading(stringResource(R.string.waiting_title), stringResource(R.string.waiting_body))
+        Heading(stringResource(R.string.otp_title), stringResource(R.string.otp_body, spaced(s.phone)))
         Spacer(Modifier.height(Space.l))
-        KayaButton(
-            text = stringResource(R.string.waiting_open_again),
-            onClick = flow::openWhatsAppAgain,
-            icon = WhatsAppGlyph,
-            brush = KayaBrush.WhatsApp,
-            glow = Kaya.WhatsAppDeep,
-        )
-        Spacer(Modifier.height(Space.l))
-        CodeTicket(s.start.message, s.start.kayaNumber)
-        Spacer(Modifier.height(Space.m))
-        Countdown(s.secondsLeft, s.offline)
-        if (noWhatsApp) {
-            Spacer(Modifier.height(12.dp))
-            ErrorNote(stringResource(R.string.waiting_no_whatsapp, s.start.kayaNumber))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.otp_label),
+                style = MaterialTheme.typography.titleSmall,
+                color = Kaya.Ink2,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(
+                onClick = {
+                    scope.launch {
+                        val text = clipboard.getClipEntry()?.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text
+                        if (text != null) flow.onCodeChange(text.toString())
+                    }
+                },
+                enabled = !s.verifying,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Icon(Icons.Outlined.ContentPaste, contentDescription = null, tint = Kaya.Brand, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(stringResource(R.string.otp_paste), style = MaterialTheme.typography.titleSmall, color = Kaya.Brand)
+            }
         }
+        Spacer(Modifier.height(Space.s))
+        val bad = s.error == LoginError.WrongCode || s.error == LoginError.BadCode
+        OtpField(s.code, flow::onCodeChange, flow::verify, bad, enabled = !s.verifying)
         if (s.error != null) {
             Spacer(Modifier.height(12.dp))
-            ErrorNote(errorText(s.error))
+            ErrorNote(errorText(s.error, s.triesLeft))
         }
         Spacer(Modifier.height(Space.l))
-        GhostButton(stringResource(R.string.waiting_resend), onClick = flow::resend, enabled = !s.sending)
+        KayaButton(
+            text = stringResource(if (s.verifying) R.string.otp_verifying else R.string.otp_verify),
+            onClick = flow::verify,
+            enabled = s.code.length == CODE_LENGTH,
+            loading = s.verifying,
+        )
+        Spacer(Modifier.height(Space.s))
+        GhostButton(
+            if (s.resendIn > 0) stringResource(R.string.otp_resend_in, mmss(s.resendIn)) else stringResource(R.string.otp_resend),
+            onClick = flow::resend,
+            enabled = s.resendIn <= 0 && !s.sending && !s.verifying,
+        )
         TextButton(
             onClick = flow::changeNumber,
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp),
         ) {
-            Text(stringResource(R.string.waiting_change_number), style = MaterialTheme.typography.titleSmall, color = Kaya.Brand)
+            Text(stringResource(R.string.otp_change_number), style = MaterialTheme.typography.titleSmall, color = Kaya.Brand)
         }
     }
 }
 
-/** The message to send, on a paper slip: the code in a turmeric chip, and where it goes. */
+/**
+ * The OTP as six boxes over one hidden field, so typing, pasting and the keyboard's suggestion of
+ * the code from a notification (marked as an OTP for autofill) all land in the same place.
+ */
 @Composable
-private fun CodeTicket(message: String, kayaNumber: String) {
-    Column(
-        Modifier
+private fun OtpField(code: String, onChange: (String) -> Unit, onDone: () -> Unit, bad: Boolean, enabled: Boolean) {
+    val focus = remember { FocusRequester() }
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    val label = stringResource(R.string.otp_label)
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    BasicTextField(
+        value = code,
+        onValueChange = onChange,
+        enabled = enabled,
+        singleLine = true,
+        interactionSource = source,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { onDone() }),
+        modifier = Modifier
             .fillMaxWidth()
-            .clip(MaterialTheme.shapes.small)
-            .background(Kaya.Surface)
-            .border(1.dp, Kaya.Border, MaterialTheme.shapes.small)
-            .padding(Space.m),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(stringResource(R.string.waiting_message_label), style = MaterialTheme.typography.labelMedium, color = Kaya.Muted)
-        Spacer(Modifier.height(Space.s))
-        Text(
-            message,
-            style = MaterialTheme.typography.headlineMedium.inScript(Lang.EN).copy(letterSpacing = 2.sp),
-            color = Kaya.HaldiInk,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .background(Kaya.HaldiSoft)
-                .padding(horizontal = Space.m, vertical = 6.dp),
-        )
-        Spacer(Modifier.height(Space.s))
-        Text(stringResource(R.string.waiting_to, kayaNumber), style = MaterialTheme.typography.bodyMedium, color = Kaya.Ink2)
-    }
-}
-
-@Composable
-private fun Countdown(secondsLeft: Long, offline: Boolean) {
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            if (offline) {
-                Icon(Icons.Outlined.CloudOff, contentDescription = null, tint = Kaya.Muted, modifier = Modifier.size(18.dp))
-            } else {
-                LiveDot(Kaya.WhatsApp)
+            .focusRequester(focus)
+            .semantics {
+                contentType = ContentType.SmsOtpCode
+                contentDescription = label
+            },
+        decorationBox = { inner ->
+            Box {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                    repeat(CODE_LENGTH) { i ->
+                        val active = focused && (i == code.length || (i == CODE_LENGTH - 1 && code.length == CODE_LENGTH))
+                        val edge = when {
+                            bad -> Kaya.Udhaar
+                            active -> Kaya.Brand
+                            else -> Kaya.Control
+                        }
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .aspectRatio(0.82f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Kaya.Surface)
+                                .border(BorderStroke(if (active) 2.dp else 1.5.dp, edge), RoundedCornerShape(12.dp)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                code.getOrNull(i)?.toString().orEmpty(),
+                                style = MaterialTheme.typography.headlineMedium.inScript(Lang.EN),
+                                color = Kaya.Text,
+                            )
+                        }
+                    }
+                }
+                Box(Modifier.matchParentSize().alpha(0f)) { inner() }
             }
-            Spacer(Modifier.width(Space.s))
-            Text(
-                stringResource(if (offline) R.string.waiting_offline else R.string.waiting_checking),
-                style = MaterialTheme.typography.bodyMedium,
-                color = Kaya.Ink2,
-            )
-        }
-        Text(
-            stringResource(R.string.waiting_time_left, mmss(secondsLeft)),
-            style = MaterialTheme.typography.bodySmall,
-            color = Kaya.Muted,
-        )
-    }
+        },
+    )
 }
 
 @Composable
-private fun ExpiredStep(s: LoginState.Expired, flow: LoginFlow) {
-    Column {
-        Box(
-            Modifier
-                .size(56.dp)
-                .clip(CircleShape)
-                .background(Kaya.HaldiSoft),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Outlined.TimerOff, contentDescription = null, tint = Kaya.Haldi, modifier = Modifier.size(28.dp))
-        }
-        Spacer(Modifier.height(Space.m))
-        Heading(stringResource(R.string.waiting_expired_title), stringResource(R.string.waiting_expired_body))
-        if (s.error != null) {
-            Spacer(Modifier.height(12.dp))
-            ErrorNote(errorText(s.error))
-        }
-        Spacer(Modifier.height(Space.l))
-        KayaButton(stringResource(R.string.waiting_resend), onClick = flow::resend, loading = s.sending)
-        Spacer(Modifier.height(Space.s))
-        GhostButton(stringResource(R.string.waiting_change_number), onClick = flow::changeNumber)
-    }
-}
-
-@Composable
-private fun VerifiedStep(fresh: Boolean, ready: Boolean, onOpen: () -> Unit) {
+private fun SignedInStep() {
     val pop = remember { Animatable(0.4f) }
     LaunchedEffect(Unit) { pop.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)) }
     Column {
@@ -517,12 +528,55 @@ private fun VerifiedStep(fresh: Boolean, ready: Boolean, onOpen: () -> Unit) {
             Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(30.dp))
         }
         Spacer(Modifier.height(Space.m))
-        if (fresh) {
-            Heading(stringResource(R.string.login_new_title), stringResource(R.string.login_new_body), color = Kaya.Brand)
-            Spacer(Modifier.height(Space.l))
-            KayaButton(stringResource(R.string.login_open_shop), onClick = onOpen, loading = !ready)
-        } else {
-            Text(stringResource(R.string.waiting_verified), style = MaterialTheme.typography.headlineSmall, color = Kaya.Brand)
-        }
+        Text(stringResource(R.string.otp_signed_in), style = MaterialTheme.typography.headlineSmall, color = Kaya.Brand)
     }
 }
+
+/** For an owner whose shop has no WhatsApp yet: open Kaya's chat with a link code, or go on. */
+@Composable
+private fun LinkStep(state: LinkState, noApp: Boolean, onChat: () -> Unit, onLater: () -> Unit) {
+    Column {
+        Box(
+            Modifier
+                .size(56.dp)
+                .clip(CircleShape)
+                .background(Kaya.WhatsApp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(WhatsAppGlyph, contentDescription = null, tint = Color.White, modifier = Modifier.size(28.dp))
+        }
+        Spacer(Modifier.height(Space.m))
+        Heading(stringResource(R.string.link_title), stringResource(R.string.link_body))
+        Spacer(Modifier.height(Space.l))
+        KayaButton(
+            text = stringResource(R.string.link_title),
+            onClick = onChat,
+            loading = state == LinkState.Loading,
+            icon = WhatsAppGlyph,
+            brush = KayaBrush.WhatsApp,
+            glow = Kaya.WhatsAppDeep,
+        )
+        Spacer(Modifier.height(Space.s))
+        Text(stringResource(R.string.link_note), style = MaterialTheme.typography.bodySmall, color = Kaya.Muted)
+        if (state is LinkState.Failed) {
+            Spacer(Modifier.height(12.dp))
+            ErrorNote(linkErrorText(state.error))
+        }
+        if (noApp) {
+            Spacer(Modifier.height(12.dp))
+            ErrorNote(stringResource(R.string.link_no_app))
+        }
+        Spacer(Modifier.height(Space.l))
+        GhostButton(stringResource(R.string.link_later), onClick = onLater)
+    }
+}
+
+@Composable
+fun linkErrorText(e: ApiError): String = stringResource(
+    when (e.code) {
+        ApiError.WHATSAPP_OFF -> R.string.error_whatsapp_off
+        ApiError.TOO_MANY -> R.string.link_too_many
+        ApiError.NETWORK -> R.string.error_network
+        else -> R.string.link_failed
+    },
+)
