@@ -15,8 +15,8 @@ const (
 // AmountOK reports whether n is a whole-rupee amount Kaya may write.
 func AmountOK(n int64) bool { return n >= 1 && n <= Amount }
 
-// QtyOK reports whether n is a count Kaya may order or move.
-func QtyOK(n int) bool { return n >= 1 && n <= Qty }
+// QtyOK reports whether n is a quantity Kaya may order or move, in the product's own unit.
+func QtyOK(n float64) bool { return n > 0 && n <= Qty }
 
 // Add adds two sums, stopping at ±Total instead of overflowing.
 func Add(a, b int64) int64 { return Clamp(Clamp(a) + Clamp(b)) }

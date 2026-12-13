@@ -721,6 +721,15 @@ test("hindi replies and buttons are in Devanagari, and out of stock is said plai
   await page.close();
 });
 
+test("a sale in kilos shows the stock left in bori and kilo", async () => {
+  await freshDemo();
+  const page = await openPage();
+  await page.evaluate(() => sendText("2 kilo cheeni bik gayi", "tap"));
+  await chatHas(page, "1 bori 48 kilo");
+  await page.waitForFunction(() => document.querySelector("#stock").textContent.includes("1 bori 48 kilo"), { timeout: WAIT });
+  await page.close();
+});
+
 function silentWav(samples = 800) {
   const b = Buffer.alloc(44 + samples * 2);
   b.write("RIFF", 0);

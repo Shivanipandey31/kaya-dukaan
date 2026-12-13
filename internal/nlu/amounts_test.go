@@ -75,7 +75,7 @@ func TestAmountsAboveTheCapAreMarkedTooBig(t *testing.T) {
 }
 
 func TestQuantitiesAboveTheCapAreDropped(t *testing.T) {
-	for text, want := range map[string]int{
+	for text, want := range map[string]float64{
 		"aata 5000000000 bori order bhej do": 0,
 		"aata 2147483647 bori order bhej do": 0,
 		"aata 10000 bori order bhej do":      limits.Qty,
@@ -84,7 +84,7 @@ func TestQuantitiesAboveTheCapAreDropped(t *testing.T) {
 	} {
 		in, _ := Rules{}.Parse(context.Background(), text, "", testCtx)
 		if in.Qty != want || in.Product != "Aata" {
-			t.Errorf("%q: %s qty %d, want %d", text, in.Product, in.Qty, want)
+			t.Errorf("%q: %s qty %v, want %v", text, in.Product, in.Qty, want)
 		}
 		if want == 0 && in.QtyTooBig != !UnclearNumber(text) {
 			t.Errorf("%q: TooBig %v", text, in.QtyTooBig)
@@ -108,7 +108,7 @@ func TestLLMAmountsKeepTheSameCaps(t *testing.T) {
 	} {
 		in := parseWith(t, out, text)
 		if in.Amount != 0 || in.Qty != 0 {
-			t.Errorf("%q: amount %d qty %d were kept", text, in.Amount, in.Qty)
+			t.Errorf("%q: amount %d qty %v were kept", text, in.Amount, in.Qty)
 		}
 	}
 	if in := parseWith(t, `{"intent":"add_credit","customer":"Ramesh bhaiya","amount":5000000}`, "Ramesh bhaiya ne 5000000 udhaar liya"); !in.AmountTooBig {

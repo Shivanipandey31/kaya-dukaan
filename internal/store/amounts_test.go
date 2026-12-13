@@ -41,21 +41,21 @@ func TestNoAmountOrCountOutsideTheCapsIsWritten(t *testing.T) {
 	if err := st.shop(shop.ID).row(ctx, `INSERT INTO products (shop_id, name, unit, stock) VALUES ($1, 'Aata', 'bori', $2) RETURNING id`, shop.ID, limits.Stock-5).Scan(&prod); err != nil {
 		t.Fatal(err)
 	}
-	for _, qty := range []int{0, -1, limits.Qty + 1, math.MaxInt32 + 1} {
+	for _, qty := range []float64{0, -1, limits.Qty + 1, math.MaxInt32 + 1} {
 		if _, err := st.CreateOrder(ctx, shop.ID, dist, &prod, qty, "bori", "aata"); !errors.Is(err, ErrOutOfRange) {
-			t.Errorf("an order of %d: %v, want ErrOutOfRange", qty, err)
+			t.Errorf("an order of %v: %v, want ErrOutOfRange", qty, err)
 		}
 		if qty != -1 {
-			if _, _, err := st.MoveStock(ctx, shop.ID, prod, qty, ""); !errors.Is(err, ErrOutOfRange) {
-				t.Errorf("a stock move of %d: %v, want ErrOutOfRange", qty, err)
+			if _, _, _, err := st.MoveStock(ctx, shop.ID, prod, qty, ""); !errors.Is(err, ErrOutOfRange) {
+				t.Errorf("a stock move of %v: %v, want ErrOutOfRange", qty, err)
 			}
 		}
 	}
-	if _, now, err := st.MoveStock(ctx, shop.ID, prod, limits.Qty, ""); err != nil || now != limits.Stock {
-		t.Fatalf("stock moved past its cap: %d (err %v), want %d", now, err, limits.Stock)
+	if _, now, _, err := st.MoveStock(ctx, shop.ID, prod, limits.Qty, ""); err != nil || now != limits.Stock {
+		t.Fatalf("stock moved past its cap: %v (err %v), want %d", now, err, limits.Stock)
 	}
-	if _, now, err := st.MoveStock(ctx, shop.ID, prod, -limits.Qty, ""); err != nil || now != limits.Stock-limits.Qty {
-		t.Fatalf("a sale at the cap left %d (err %v)", now, err)
+	if _, now, _, err := st.MoveStock(ctx, shop.ID, prod, -limits.Qty, ""); err != nil || now != limits.Stock-limits.Qty {
+		t.Fatalf("a sale at the cap left %v (err %v)", now, err)
 	}
 }
 
