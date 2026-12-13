@@ -396,7 +396,7 @@ func (t *turn) goodsCame(ctx context.Context, pe pendingEntry) (*Reply, error) {
 		if name == "" {
 			name = "Maal"
 		}
-		return sayRich(rGoodsKept.f(name), t.lang).with("goods_awaited", nil), nil
+		return sayRich(rGoodsKept.shows(name), t.lang).with("goods_awaited", nil), nil
 	}
 	aw, err := t.awaited(ctx)
 	if err != nil {
