@@ -102,7 +102,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -115,15 +114,13 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kayadukaan.app.R
+import com.kayadukaan.app.data.contacts.ContactsAccess
+import com.kayadukaan.app.data.session.SettingsStore
+import com.kayadukaan.app.ui.contacts.rememberAllowContacts
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.kayadukaan.app.data.api.DaySummary
 import com.kayadukaan.app.data.api.Reply
 import com.kayadukaan.app.ui.brand.ShopMark
-import androidx.compose.material.icons.outlined.Contacts
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.TextButton
-import androidx.compose.foundation.layout.widthIn
-import com.kayadukaan.app.ui.brand.KayaButton
-import com.kayadukaan.app.ui.contacts.NumberPicker
 import com.kayadukaan.app.ui.theme.Kaya
 import com.kayadukaan.app.ui.theme.KayaBrush
 import com.kayadukaan.app.ui.theme.Space
@@ -136,9 +133,21 @@ private enum class Tab { Khata, Ledger, Chat }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
-fun HomeScreen(vm: HomeViewModel, onSettings: () -> Unit, onContacts: () -> Unit) {
+fun HomeScreen(vm: HomeViewModel, settings: SettingsStore, onSettings: () -> Unit, onContacts: () -> Unit) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    var contactsOn by remember { mutableStateOf(ContactsAccess.granted(context)) }
+    // Back from the phone's Settings with contacts newly allowed: match every khata without a number.
+    LifecycleResumeEffect(ui.owner, ui.missingNumbers) {
+        val now = ContactsAccess.granted(context)
+        if (now && !contactsOn && ui.owner && ui.missingNumbers > 0) onContacts()
+        contactsOn = now
+        onPauseOrDispose { }
+    }
+    val allowContacts = rememberAllowContacts(settings) { ok ->
+        contactsOn = ok
+        if (ok) onContacts()
+    }
     val resources = LocalResources.current
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -162,9 +171,6 @@ fun HomeScreen(vm: HomeViewModel, onSettings: () -> Unit, onContacts: () -> Unit
                         HomeNotice.Network -> R.string.error_network
                         HomeNotice.NotYourShop -> R.string.error_not_your_shop
                         HomeNotice.Server -> R.string.error_server
-                        HomeNotice.BadPhone -> R.string.error_bad_phone
-                        HomeNotice.MemberPhone -> R.string.contacts_member_phone
-                        HomeNotice.OwnerOnly -> R.string.contacts_owner_only
                     },
                 ),
             )
@@ -217,19 +223,6 @@ fun HomeScreen(vm: HomeViewModel, onSettings: () -> Unit, onContacts: () -> Unit
             startRecording()
         } else {
             askMic.launch(Manifest.permission.RECORD_AUDIO)
-        }
-    }
-
-    var explainContacts by remember { mutableStateOf(false) }
-    val askContacts = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        vm.findNumber(granted)
-    }
-    LaunchedEffect(ui.needPhone) {
-        if (ui.needPhone.size != 1) return@LaunchedEffect
-        when {
-            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED -> vm.findNumber(true)
-            !vm.contactsExplained() -> explainContacts = true
-            else -> vm.findNumber(false)
         }
     }
 
@@ -301,6 +294,9 @@ fun HomeScreen(vm: HomeViewModel, onSettings: () -> Unit, onContacts: () -> Unit
                 when (tab) {
                     Tab.Khata -> {
                         item(key = "overdue") { OverdueNote(data.today.overdue.size) }
+                        if (ui.owner && !contactsOn && ui.missingNumbers > 0) {
+                            item(key = "numbers") { NumbersNote(ui.missingNumbers, onAllow = allowContacts) }
+                        }
                         if (data.customers.isEmpty()) item(key = "empty") { EmptyNote(stringResource(R.string.empty_customers)) }
                         val n = data.customers.size
                         itemsIndexed(data.customers, key = { _, c -> "c" + c.id }) { i, c ->
@@ -331,43 +327,6 @@ fun HomeScreen(vm: HomeViewModel, onSettings: () -> Unit, onContacts: () -> Unit
                 item(key = "end") { Spacer(Modifier.height(Space.l)) }
             }
         }
-    }
-
-    if (explainContacts) {
-        ContactsWhyDialog(
-            onAllow = {
-                explainContacts = false
-                vm.markContactsExplained()
-                askContacts.launch(Manifest.permission.READ_CONTACTS)
-            },
-            onNotNow = {
-                explainContacts = false
-                vm.markContactsExplained()
-                vm.findNumber(false)
-            },
-        )
-    }
-    if (ui.needPhone.size > 1) {
-        ManyWithoutNumbers(
-            ui.needPhone.map { it.name },
-            onAdd = {
-                vm.dismissNeedPhone()
-                onContacts()
-            },
-            onDismiss = vm::dismissNeedPhone,
-        )
-    }
-    ui.choice?.let { c ->
-        NumberPicker(
-            title = stringResource(if (c.contacts.isEmpty()) R.string.contacts_none_for else R.string.contacts_which, c.need.name),
-            note = if (c.read) null else stringResource(R.string.contacts_not_now_note),
-            initial = c.contacts,
-            contactsRead = c.read,
-            search = vm::searchContacts,
-            onChoose = { vm.choose(c.need, it) },
-            onTyped = { vm.chooseTyped(c.need, it) },
-            onDismiss = vm::dismissNeedPhone,
-        )
     }
 }
 
@@ -707,50 +666,4 @@ private fun MicButton(recording: Boolean, busy: Boolean, small: Boolean, onClick
             }
         }
     }
-}
-
-/** The prominent disclosure before Android asks for contacts, shown once. */
-@Composable
-private fun ContactsWhyDialog(onAllow: () -> Unit, onNotNow: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onNotNow,
-        containerColor = Kaya.Surface,
-        shape = RoundedCornerShape(16.dp),
-        icon = { Icon(Icons.Outlined.Contacts, contentDescription = null, tint = Kaya.Brand) },
-        title = { Text(stringResource(R.string.contacts_why_title), style = MaterialTheme.typography.titleLarge, color = Kaya.Text) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
-                Text(stringResource(R.string.contacts_why_body), style = MaterialTheme.typography.bodyMedium, color = Kaya.Ink2)
-                Text(stringResource(R.string.contacts_why_stays), style = MaterialTheme.typography.bodySmall, color = Kaya.Muted)
-            }
-        },
-        confirmButton = {
-            KayaButton(stringResource(R.string.contacts_allow), onClick = onAllow, modifier = Modifier.widthIn(min = 120.dp))
-        },
-        dismissButton = {
-            TextButton(onClick = onNotNow, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(stringResource(R.string.contacts_not_now), style = MaterialTheme.typography.titleSmall, color = Kaya.Ink2)
-            }
-        },
-    )
-}
-
-/** After "sab ko yaad dilao", several people without a number go to the customer numbers screen. */
-@Composable
-private fun ManyWithoutNumbers(names: List<String>, onAdd: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = Kaya.Surface,
-        shape = RoundedCornerShape(16.dp),
-        title = { Text(pluralStringResource(R.plurals.contacts_bulk_title, names.size, names.size), style = MaterialTheme.typography.titleLarge, color = Kaya.Text) },
-        text = { Text(stringResource(R.string.contacts_bulk_body, names.joinToString(", ")), style = MaterialTheme.typography.bodyMedium, color = Kaya.Ink2) },
-        confirmButton = {
-            KayaButton(stringResource(R.string.contacts_add_numbers), onClick = onAdd, modifier = Modifier.widthIn(min = 120.dp))
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
-                Text(stringResource(R.string.settings_cancel), style = MaterialTheme.typography.titleSmall, color = Kaya.Ink2)
-            }
-        },
-    )
 }

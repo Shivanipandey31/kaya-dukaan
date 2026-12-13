@@ -31,6 +31,7 @@ import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallMade
 import androidx.compose.material.icons.automirrored.filled.CallReceived
+import androidx.compose.material.icons.outlined.Contacts
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
@@ -533,5 +534,26 @@ fun OverdueNote(count: Int) {
         Icon(Icons.Outlined.Schedule, contentDescription = null, tint = c.warn, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(Space.s))
         Text(pluralStringResource(R.plurals.home_unpaid, count, count), style = MaterialTheme.typography.titleSmall, color = c.warnInk)
+    }
+}
+
+/** The nudge while some khatas have no number and contacts are off: tapping it is Allow. */
+@Composable
+fun NumbersNote(count: Int, onAllow: () -> Unit) {
+    Row(
+        Modifier
+            .padding(horizontal = Space.m)
+            .padding(bottom = 12.dp)
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.small)
+            .background(Kaya.BrandSoft)
+            .clickable(role = Role.Button, onClick = onAllow)
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.Contacts, contentDescription = null, tint = Kaya.Brand, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(Space.s))
+        Text(pluralStringResource(R.plurals.contacts_banner, count, count), style = MaterialTheme.typography.titleSmall, color = Kaya.BrandInk)
     }
 }

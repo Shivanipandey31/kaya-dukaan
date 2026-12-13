@@ -2,165 +2,77 @@ package com.kayadukaan.app.ui.contacts
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.kayadukaan.app.data.api.ApiError
-import com.kayadukaan.app.data.api.Customer
-import com.kayadukaan.app.data.api.Outcome
-import com.kayadukaan.app.data.auth.Phone
-import com.kayadukaan.app.data.contacts.ContactsSource
-import com.kayadukaan.app.data.contacts.NameMatch
+import com.kayadukaan.app.data.contacts.NumberChoice
+import com.kayadukaan.app.data.contacts.NumberFill
 import com.kayadukaan.app.data.contacts.PhoneContact
+import com.kayadukaan.app.data.contacts.Saved
 import com.kayadukaan.app.data.session.SessionRepository
-import com.kayadukaan.app.data.shop.ShopRepository
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-enum class ContactsNotice { Saved, Removed, MemberPhone, BadPhone, OwnerOnly, Network, Server, ReadFailed }
-
-/** A question the owner answers before anything is sent: nothing is saved without it. */
-sealed interface Ask {
-    val customer: Customer
-
-    /** [contact] is the name in the phone book, "" for a typed number; [sharedWith] is the customer who already has it. */
-    data class Save(override val customer: Customer, val phone: String, val contact: String, val sharedWith: String? = null) : Ask
-
-    data class Remove(override val customer: Customer) : Ask
-}
-
 data class ContactsUi(
-    val loading: Boolean = true,
-    val customers: List<Customer> = emptyList(),
-    val owner: Boolean = true,
-    /** The phone book, read on the phone and kept only in memory; null until the owner allows it. */
-    val contacts: List<PhoneContact>? = null,
-    val reading: Boolean = false,
-    val ask: Ask? = null,
-    val saving: Boolean = false,
-) {
-    val missing get() = customers.filter { it.phone.isEmpty() }
-    val saved get() = customers.filter { it.phone.isNotEmpty() }
-}
+    val allowed: Boolean = false,
+    val working: Boolean = false,
+    /** Numbers saved on their own because one contact fitted. */
+    val filled: Int = 0,
+    /** Khatas several contacts fit, for the owner to choose from. */
+    val choices: List<NumberChoice> = emptyList(),
+    /** A khata whose chosen number is another khata's, and that khata's name. */
+    val taken: Map<Long, String> = emptyMap(),
+    val saving: Long? = null,
+    val failed: Boolean = false,
+)
 
-class ContactsViewModel(
-    private val shop: ShopRepository,
-    private val sessions: SessionRepository,
-    private val source: ContactsSource,
-) : ViewModel() {
+/**
+ * The list after the owner allows contacts: every khata without a number is matched in one go,
+ * single fits are saved on their own, and names that several contacts fit wait here as one list.
+ */
+class ContactsViewModel(private val fill: NumberFill, private val sessions: SessionRepository) : ViewModel() {
     private val _ui = MutableStateFlow(ContactsUi())
     val ui: StateFlow<ContactsUi> = _ui.asStateFlow()
 
-    private val _notices = Channel<ContactsNotice>(Channel.BUFFERED)
-    val notices = _notices.receiveAsFlow()
+    private var ran = false
 
-    private var shopId = 0L
-
-    init {
+    /** Told the permission each time the screen comes back; matches once it is allowed. */
+    fun allowed(now: Boolean) {
+        _ui.update { it.copy(allowed = now) }
+        if (!now || ran) return
+        ran = true
+        _ui.update { it.copy(working = true, failed = false) }
         viewModelScope.launch {
-            val s = sessions.session.first() ?: return@launch
-            shopId = s.shopId
-            _ui.update { it.copy(owner = s.role != "helper") }
-            load()
-        }
-    }
-
-    private suspend fun load() {
-        when (val r = shop.state(shopId)) {
-            is Outcome.Ok -> _ui.update { it.copy(loading = false, customers = r.value.customers) }
-            is Outcome.Fail -> {
-                _ui.update { it.copy(loading = false) }
-                fail(r.error)
+            val shopId = sessions.session.first()?.shopId
+            val r = shopId?.let { fill.all(it) }
+            _ui.update {
+                it.copy(
+                    working = false,
+                    filled = r?.filled ?: 0,
+                    choices = r?.choices.orEmpty(),
+                    failed = r == null || r.failed,
+                )
             }
         }
     }
 
-    /** Reads the phone book once the owner allowed it. */
-    fun readContacts() {
-        if (_ui.value.contacts != null || _ui.value.reading) return
-        _ui.update { it.copy(reading = true) }
+    fun choose(choice: NumberChoice, contact: PhoneContact) {
+        if (_ui.value.saving != null) return
+        val id = choice.customer.id
+        _ui.update { it.copy(saving = id, taken = it.taken - id, failed = false) }
         viewModelScope.launch {
-            val list = runCatching { source.load() }.getOrNull()
-            _ui.update { it.copy(reading = false, contacts = list) }
-            if (list == null) _notices.send(ContactsNotice.ReadFailed)
-        }
-    }
-
-    fun suggestions(c: Customer): List<PhoneContact> =
-        _ui.value.contacts?.let { NameMatch.suggest(c.name, c.aliases, it) }.orEmpty()
-
-    fun search(query: String): List<PhoneContact> = _ui.value.contacts?.let { NameMatch.search(query, it) }.orEmpty()
-
-    fun choose(c: Customer, contact: PhoneContact) {
-        _ui.update { it.copy(ask = Ask.Save(c, contact.phone, contact.name)) }
-    }
-
-    fun chooseTyped(c: Customer, typed: String) {
-        val phone = Phone.normalize(typed)
-        if (phone == null) {
-            _notices.trySend(ContactsNotice.BadPhone)
-            return
-        }
-        _ui.update { it.copy(ask = Ask.Save(c, phone, "")) }
-    }
-
-    fun askRemove(c: Customer) {
-        _ui.update { it.copy(ask = Ask.Remove(c)) }
-    }
-
-    fun dismiss() {
-        _ui.update { it.copy(ask = null) }
-    }
-
-    /** The owner's one tap: only now does the number leave the phone. */
-    fun confirm() {
-        val ask = _ui.value.ask ?: return
-        if (_ui.value.saving || shopId == 0L) return
-        _ui.update { it.copy(saving = true) }
-        viewModelScope.launch {
-            when (ask) {
-                is Ask.Save -> when (val r = shop.setCustomerPhone(shopId, ask.customer.id, ask.phone, shared = ask.sharedWith != null)) {
-                    is Outcome.Ok -> done(ask.customer.id, r.value, ContactsNotice.Saved)
-                    is Outcome.Fail -> if (r.error.code == ApiError.PHONE_SAVED && ask.sharedWith == null) {
-                        _ui.update { it.copy(ask = ask.copy(sharedWith = r.error.name.orEmpty())) }
-                    } else {
-                        _ui.update { it.copy(ask = null) }
-                        fail(r.error)
-                    }
-                }
-                is Ask.Remove -> when (val r = shop.clearCustomerPhone(shopId, ask.customer.id)) {
-                    is Outcome.Ok -> done(ask.customer.id, "", ContactsNotice.Removed)
-                    is Outcome.Fail -> {
-                        _ui.update { it.copy(ask = null) }
-                        fail(r.error)
-                    }
-                }
+            val shopId = sessions.session.first()?.shopId ?: return@launch
+            when (val r = fill.save(shopId, id, contact.phone)) {
+                Saved.Ok -> _ui.update { u -> u.copy(saving = null, filled = u.filled + 1, choices = u.choices.filter { it.customer.id != id }) }
+                is Saved.Taken -> _ui.update { it.copy(saving = null, taken = it.taken + (id to r.name)) }
+                is Saved.Failed -> _ui.update { it.copy(saving = null, failed = true) }
             }
-            _ui.update { it.copy(saving = false) }
         }
     }
 
-    private suspend fun done(id: Long, phone: String, notice: ContactsNotice) {
-        _ui.update { u -> u.copy(ask = null, customers = u.customers.map { if (it.id == id) it.copy(phone = phone) else it }) }
-        _notices.send(notice)
-    }
-
-    private suspend fun fail(e: ApiError) {
-        _notices.send(
-            when {
-                e.isNetwork -> ContactsNotice.Network
-                e.code == ApiError.MEMBER_PHONE -> ContactsNotice.MemberPhone
-                e.code == ApiError.BAD_PHONE -> ContactsNotice.BadPhone
-                e.code == ApiError.OWNER_ONLY -> ContactsNotice.OwnerOnly
-                else -> ContactsNotice.Server
-            },
-        )
-    }
-
-    override fun onCleared() {
-        _ui.update { it.copy(contacts = null) }
+    /** "None of these": the khata keeps no number, and Kaya asks on WhatsApp at its first reminder. */
+    fun none(choice: NumberChoice) {
+        _ui.update { u -> u.copy(choices = u.choices.filter { it.customer.id != choice.customer.id }, taken = u.taken - choice.customer.id) }
     }
 }

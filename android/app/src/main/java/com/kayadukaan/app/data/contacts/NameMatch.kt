@@ -1,12 +1,23 @@
 package com.kayadukaan.app.data.contacts
 
 /**
- * Finds which phone contacts may be a shop's customer. Khata names are mostly Hinglish ("Ramesh
- * bhaiya") and phone books mix Latin and Devanagari ("रमेश"), so both sides are written in Latin
- * letters, honorifics are dropped, and words are compared by sound: case, spaces, doubled letters,
- * long vowels and an "h" after a consonant do not matter.
+ * Finds which phone contacts may be a shop's customer, on the phone. Khata names are mostly
+ * Hinglish ("Ramesh bhaiya", "Ramesh doodh wala") and phone books mix Latin and Devanagari
+ * ("रमेश", "Ramesh Milk"), so both sides are written in Latin letters, honorifics and "wala" are
+ * dropped, a few trade words are read in English, and words are compared by sound: case, spaces,
+ * doubled letters, long vowels and an "h" after a consonant do not matter.
  */
 object NameMatch {
+    /** Trade words as a phone book often has them in English: "doodh wala" is saved as "Milk". */
+    private val trades = mapOf(
+        "doodh" to "milk", "dudh" to "milk", "dood" to "milk", "sabzi" to "veg", "sabji" to "veg", "subzi" to "veg",
+        "anda" to "egg", "ande" to "egg", "chai" to "tea", "paani" to "water", "pani" to "water",
+        "kapda" to "cloth", "kapde" to "cloth", "dawai" to "medical", "dawa" to "medical",
+    )
+
+    /** "wala" and its forms, as they sound: "waala", "वाला" and "vale" are all here. */
+    private val fillers = setOf("vala", "vale", "vali")
+
     private val honorifics = setOf(
         "ji", "bhai", "bhaiya", "bhaiyya", "didi", "di", "behen", "bhabhi", "aunty", "anty", "uncle", "akka", "anna",
         "amma", "appa", "sir", "madam", "mam", "seth", "sethji", "chacha", "chachi", "kaka", "kaki", "mama", "mami",
@@ -17,8 +28,8 @@ object NameMatch {
     fun words(name: String): List<String> {
         val latin = translit(name.lowercase())
         val all = latin.split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
-        val kept = all.filter { it !in honorifics }.ifEmpty { all }
-        return kept.map(::sound).filter { it.isNotEmpty() }
+        val kept = all.filter { it !in honorifics && sound(it) !in fillers }.ifEmpty { all }
+        return kept.map { sound(trades[it] ?: it) }.filter { it.isNotEmpty() }
     }
 
     /** How well [contact] fits a customer called [name] or any of [aliases]: 0 is not at all. */
@@ -43,17 +54,6 @@ object NameMatch {
         }
     }
 
-    /**
-     * Every contact that may be this customer, the likeliest first. Similar names ("Ramesh Kumar",
-     * "Ramesh Gupta") all stay, each its own choice: none is ever picked for the owner.
-     */
-    fun suggest(name: String, aliases: List<String>, contacts: List<PhoneContact>, limit: Int = Int.MAX_VALUE): List<PhoneContact> =
-        contacts.map { it to score(name, aliases, it.name) }
-            .filter { it.second > 0 }
-            .sortedWith(compareByDescending<Pair<PhoneContact, Int>> { it.second }.thenBy { it.first.name.lowercase() })
-            .take(limit)
-            .map { it.first }
-
     /** What the phone book says about a name: one likely contact, several, or none. */
     sealed interface Pick {
         data class One(val contact: PhoneContact) : Pick
@@ -65,35 +65,26 @@ object NameMatch {
     const val GOOD = 70
 
     /**
-     * One when exactly one contact fits the whole name, so the app can propose it without a list
-     * (Kaya still asks the owner, naming the contact). Several when more fit, or only partly, best
-     * first. None when nothing looks like the name.
+     * One when exactly one number fits the whole name: the app saves it without asking. Several when
+     * more fit (a contact with two numbers is two), best first, for the owner to choose. None when
+     * nothing fits the whole name: a contact that fits only part of it is never offered.
      */
     fun pick(name: String, aliases: List<String>, contacts: List<PhoneContact>): Pick {
-        val scored = contacts.map { it to score(name, aliases, it.name) }
-            .filter { it.second > 0 }
+        val good = contacts.map { it to score(name, aliases, it.name) }
+            .filter { it.second >= GOOD }
             .sortedWith(compareByDescending<Pair<PhoneContact, Int>> { it.second }.thenBy { it.first.name.lowercase() })
-        val good = scored.filter { it.second >= GOOD }
-        return when {
-            good.size == 1 -> Pick.One(good.single().first)
-            scored.isNotEmpty() -> Pick.Several(scored.map { it.first })
-            else -> Pick.None
+            .map { it.first }
+            .distinct()
+        return when (good.size) {
+            0 -> Pick.None
+            1 -> Pick.One(good.single())
+            else -> Pick.Several(good)
         }
     }
 
-    /** Contacts whose name or number holds what was typed. */
-    fun search(query: String, contacts: List<PhoneContact>, limit: Int = 50): List<PhoneContact> {
-        val q = query.trim()
-        if (q.isEmpty()) return contacts.take(limit)
-        val digits = q.filter { it.isDigit() }
-        val sounds = words(q).joinToString("")
-        val plain = q.lowercase().replace(" ", "")
-        return contacts.filter { c ->
-            (digits.length >= 3 && c.phone.contains(digits)) ||
-                (sounds.isNotEmpty() && words(c.name).joinToString("").contains(sounds)) ||
-                c.name.lowercase().replace(" ", "").contains(plain)
-        }.take(limit)
-    }
+    /** A number as notifications and choices show it, 98xxxx12, like the server's masked numbers. */
+    fun masked(phone: String): String =
+        if (phone.length < 6) phone else phone.take(2) + "xxxx" + phone.takeLast(2)
 
     /** A word as it sounds: "Sharmaa", "sharma" and "Sarma" are the same. */
     fun sound(word: String): String {

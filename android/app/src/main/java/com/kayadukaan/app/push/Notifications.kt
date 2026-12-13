@@ -16,6 +16,7 @@ import com.kayadukaan.app.R
 object Notifications {
     const val SUMMARY = "summary"
     const val ENTRIES = "entries"
+    const val NUMBERS = "numbers"
 
     /** Made again on every start, so the names follow a change of language. */
     fun createChannels(context: Context) {
@@ -28,6 +29,10 @@ object Notifications {
                 NotificationChannelCompat.Builder(ENTRIES, NotificationManagerCompat.IMPORTANCE_DEFAULT)
                     .setName(context.getString(R.string.channel_entries))
                     .setDescription(context.getString(R.string.channel_entries_desc))
+                    .build(),
+                NotificationChannelCompat.Builder(NUMBERS, NotificationManagerCompat.IMPORTANCE_DEFAULT)
+                    .setName(context.getString(R.string.channel_numbers))
+                    .setDescription(context.getString(R.string.channel_numbers_desc))
                     .build(),
             ),
         )

@@ -31,7 +31,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.Computer
@@ -69,6 +68,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kayadukaan.app.BuildConfig
 import com.kayadukaan.app.R
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.kayadukaan.app.data.contacts.ContactsAccess
+import com.kayadukaan.app.data.session.SettingsStore
+import com.kayadukaan.app.ui.contacts.rememberAllowContacts
 import com.kayadukaan.app.data.api.DeviceSession
 import com.kayadukaan.app.ui.brand.GhostButton
 import com.kayadukaan.app.ui.brand.KayaButton
@@ -85,8 +89,20 @@ import com.kayadukaan.app.util.ago
 private val CardShape = RoundedCornerShape(16.dp)
 
 @Composable
-fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit, onLoggedOut: () -> Unit, onContacts: () -> Unit) {
+fun SettingsScreen(vm: SettingsViewModel, settings: SettingsStore, onBack: () -> Unit, onLoggedOut: () -> Unit, onContacts: () -> Unit) {
     val ui by vm.ui.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    // Read again whenever the screen comes back, as from the phone's Settings: a revoke shows Off.
+    var contactsOn by remember { mutableStateOf(ContactsAccess.granted(context)) }
+    LifecycleResumeEffect(Unit) {
+        contactsOn = ContactsAccess.granted(context)
+        onPauseOrDispose { }
+    }
+    // Allowed now: match every khata without a number at once, on the list screen.
+    val allowContacts = rememberAllowContacts(settings) { ok ->
+        contactsOn = ok
+        if (ok) onContacts()
+    }
     val resources = LocalResources.current
     val snackbar = remember { SnackbarHostState() }
     var confirmLogout by remember { mutableStateOf(false) }
@@ -128,24 +144,7 @@ fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit, onLoggedOut: () ->
 
             if (ui.role != "helper") {
                 Label(stringResource(R.string.contacts_title))
-                Card {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 56.dp)
-                            .clickable(role = Role.Button, onClick = onContacts)
-                            .padding(horizontal = Space.m, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        DeviceIcon(Icons.Outlined.Contacts, current = true)
-                        Spacer(Modifier.width(Space.m))
-                        Column(Modifier.weight(1f)) {
-                            Text(stringResource(R.string.contacts_entry), style = MaterialTheme.typography.titleMedium, color = Kaya.Text)
-                            Text(stringResource(R.string.contacts_entry_sub), style = MaterialTheme.typography.bodySmall, color = Kaya.Muted)
-                        }
-                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, tint = Kaya.Muted)
-                    }
-                }
+                ContactsRow(contactsOn, onAllow = allowContacts, onOpen = onContacts)
             }
 
             Label(stringResource(R.string.settings_language))
@@ -222,6 +221,39 @@ fun SettingsScreen(vm: SettingsViewModel, onBack: () -> Unit, onLoggedOut: () ->
         )
     }
     if (licences) LicencesDialog(onDismiss = { licences = false })
+}
+
+/** "Let Kaya see contacts", On or Off, with Allow while it is Off. */
+@Composable
+private fun ContactsRow(on: Boolean, onAllow: () -> Unit, onOpen: () -> Unit) {
+    Card {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .clickable(enabled = on, role = Role.Button, onClick = onOpen)
+                .padding(horizontal = Space.m, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            DeviceIcon(Icons.Outlined.Contacts, current = on)
+            Spacer(Modifier.width(Space.m))
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.contacts_setting), style = MaterialTheme.typography.titleMedium, color = Kaya.Text)
+                Text(stringResource(R.string.contacts_setting_sub), style = MaterialTheme.typography.bodySmall, color = Kaya.Muted)
+            }
+            Spacer(Modifier.width(Space.s))
+            if (on) {
+                Text(stringResource(R.string.contacts_on), style = MaterialTheme.typography.titleSmall, color = Kaya.Brand)
+            } else {
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(stringResource(R.string.contacts_off), style = MaterialTheme.typography.titleSmall, color = Kaya.Muted)
+                    TextButton(onClick = onAllow, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text(stringResource(R.string.contacts_allow), style = MaterialTheme.typography.titleSmall, color = Kaya.Brand)
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable

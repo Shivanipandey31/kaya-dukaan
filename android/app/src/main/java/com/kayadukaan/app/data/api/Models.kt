@@ -222,22 +222,7 @@ data class Reply(
     val card: Card? = null,
     val options: List<String> = emptyList(),
     val saved: Boolean = false,
-    /** Who Kaya could not message for want of a number; the app offers one from the phone's contacts. */
-    @SerialName("need_phone") val needPhone: List<NeedPhone> = emptyList(),
 )
-
-@Serializable
-data class NeedPhone(val kind: String, val id: Long, val name: String = "") {
-    val path get() = if (kind == DISTRIBUTOR) "distributors" else "customers"
-
-    companion object {
-        const val CUSTOMER = "customer"
-        const val DISTRIBUTOR = "distributor"
-    }
-}
-
-@Serializable
-data class ProposeRequest(val phone: String, val contact: String, val lang: String)
 
 @Serializable
 data class Card(val type: String, val data: JsonElement? = null)
@@ -245,8 +230,16 @@ data class Card(val type: String, val data: JsonElement? = null)
 @Serializable
 data class LangRequest(val lang: String)
 
+/** One number for one khata: the only number the app ever sends. */
 @Serializable
-data class PhoneRequest(val phone: String, val shared: Boolean = false)
+data class PhoneRequest(val phone: String)
+
+/** A khata with no number, for the app to look up in the phone's contacts. */
+@Serializable
+data class NoPhoneCustomer(val id: Long, val name: String, val aliases: List<String> = emptyList())
+
+@Serializable
+data class NoPhoneList(val customers: List<NoPhoneCustomer> = emptyList())
 
 @Serializable
 data class PhoneResponse(val id: Long = 0, val phone: String = "")

@@ -25,7 +25,10 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.kayadukaan.app.AppContainer
 import com.kayadukaan.app.R
+import com.kayadukaan.app.ui.contacts.ContactsIntroScreen
 import com.kayadukaan.app.ui.contacts.ContactsScreen
+import com.kayadukaan.app.ui.contacts.rememberAllowContacts
+import com.kayadukaan.app.push.PushTarget
 import com.kayadukaan.app.ui.contacts.ContactsViewModel
 import com.kayadukaan.app.push.NotificationPrompt
 import com.kayadukaan.app.ui.home.HomeScreen
@@ -47,6 +50,7 @@ private object Routes {
     const val HOME = "home"
     const val SETTINGS = "settings"
     const val CONTACTS = "contacts"
+    const val CONTACTS_INTRO = "contacts_intro"
 }
 
 private fun NavHostController.startOver(route: String) = navigate(route) {
@@ -75,7 +79,17 @@ fun KayaNavHost(container: AppContainer) {
             if (screen == null) return@collect
             container.screenOpened()
             val at = nav.currentDestination?.route
-            if (at != null && at != Routes.SPLASH && at != Routes.HOME && container.sessions.session.first() != null) {
+            val signedIn = container.sessions.session.first() != null
+            if (screen == PushTarget.NUMBERS) {
+                // The khatas whose number is to be chosen; before Home is up, Home opens them.
+                if (signedIn && at != null && at != Routes.SPLASH) {
+                    nav.navigate(Routes.CONTACTS) { launchSingleTop = true }
+                } else {
+                    container.numbersAsked = true
+                }
+                return@collect
+            }
+            if (at != null && at != Routes.SPLASH && at != Routes.HOME && signedIn) {
                 nav.startOver(Routes.HOME)
             }
         }
@@ -129,14 +143,36 @@ fun KayaNavHost(container: AppContainer) {
         }
         composable(Routes.HOME) {
             val vm: HomeViewModel = viewModel(factory = viewModelFactory {
-                initializer { HomeViewModel(container.shop, container.sessions, container.events, container.contacts, container.settings) }
+                initializer { HomeViewModel(container.shop, container.sessions, container.events) }
             })
             HomeScreen(
                 vm,
+                container.settings,
                 onSettings = { nav.navigate(Routes.SETTINGS) { launchSingleTop = true } },
                 onContacts = { nav.navigate(Routes.CONTACTS) { launchSingleTop = true } },
             )
             if (container.pushOn) NotificationPrompt(container.sessions, container.settings)
+            // Once after signing in, the owner sees why Kaya asks for contacts, before Android asks.
+            LaunchedEffect(Unit) {
+                if (container.numbersAsked) {
+                    container.numbersAsked = false
+                    nav.navigate(Routes.CONTACTS) { launchSingleTop = true }
+                    return@LaunchedEffect
+                }
+                val s = container.sessions.session.first()
+                if (s?.role == "owner" && !container.settings.contactsExplained.first()) {
+                    nav.navigate(Routes.CONTACTS_INTRO) { launchSingleTop = true }
+                }
+            }
+        }
+        composable(Routes.CONTACTS_INTRO) {
+            fun done(then: String?) = scope.launch {
+                container.settings.setContactsExplained()
+                nav.popBackStack()
+                then?.let { nav.navigate(it) { launchSingleTop = true } }
+            }
+            val allow = rememberAllowContacts(container.settings) { ok -> done(if (ok) Routes.CONTACTS else null) }
+            ContactsIntroScreen(onAllow = allow, onNotNow = { done(null) })
         }
         composable(Routes.SETTINGS) {
             val vm: SettingsViewModel = viewModel(factory = viewModelFactory {
@@ -144,6 +180,7 @@ fun KayaNavHost(container: AppContainer) {
             })
             SettingsScreen(
                 vm,
+                container.settings,
                 onBack = { nav.popBackStack() },
                 onLoggedOut = { nav.startOver(Routes.LOGIN) },
                 onContacts = { nav.navigate(Routes.CONTACTS) { launchSingleTop = true } },
@@ -151,9 +188,9 @@ fun KayaNavHost(container: AppContainer) {
         }
         composable(Routes.CONTACTS) {
             val vm: ContactsViewModel = viewModel(factory = viewModelFactory {
-                initializer { ContactsViewModel(container.shop, container.sessions, container.contacts) }
+                initializer { ContactsViewModel(container.numbers, container.sessions) }
             })
-            ContactsScreen(vm, onBack = { nav.popBackStack() })
+            ContactsScreen(vm, container.settings, onBack = { nav.popBackStack() })
         }
     }
 }
