@@ -369,7 +369,18 @@ func (a *Agent) VerifySignup(ctx context.Context, phone, text string, shop *stor
 		a.finish(ctx, r)
 		return r, true, nil
 	}
-	r = sayRich(rSignedUp.then(rIntro).then(rPitch).then(rAskShop), lang).with("welcome", nil)
+	// WhatsApp setup starts with the language question, in Hindi or English: the welcome itself says
+	// Kannada and Tamil are coming, so a shop that picked one in the app is not told again.
+	if !spoken(lang) {
+		if _, err := a.Store.LangSoonOnce(ctx, shop.ID); err != nil {
+			return nil, false, err
+		}
+		lang = "hi"
+	}
+	if err := a.Store.SetPending(ctx, shop.ID, string(pendOnboard), setupState{LangAsked: true}, memberID(member)); err != nil {
+		return nil, false, err
+	}
+	r = sayRich(rSignedUp.then(rIntro).then(rAskLang), lang).with("welcome", nil)
 	a.finish(ctx, r)
 	if _, err := a.Store.AddMessage(ctx, shop.ID, store.Message{Role: "kaya", Text: r.Text, Speak: r.Speak, Lang: r.Lang, Source: "whatsapp"}); err != nil {
 		return nil, false, err

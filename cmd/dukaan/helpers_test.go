@@ -304,9 +304,13 @@ func TestAHelperCannotDoWhatOnlyTheOwnerCan(t *testing.T) {
 	h.expect(ownerA, "galat hai, hata do", "हटा दिया")
 	h.expect(ownerA, "Ramesh ka kitna baaki hai?", "₹500")
 
-	h.expect(ownerA, "Ramesh ko yaad dilao", "याद दिलाऊँ")
+	h.expect(ownerA, "Ramesh ko yaad dilao", "Ramesh का नंबर भेज दो")
+	if got := h.expect(helperA, "98000 00005", ""); strings.Contains(got, "सेव कर लिया") {
+		t.Fatalf("a helper's number was saved for Ramesh: %q", got)
+	}
+	h.expect(ownerA, "98000 00005", "याद दिलाऊँ")
 	h.expect(helperA, "haan", "👍 ठीक है!")
-	h.expect(ownerA, "haan", "नंबर खाते में नहीं है")
+	h.expect(ownerA, "haan", "याद दिला दिया")
 	h.expect(ownerA, "Helpers dikhao", "98xxxx12")
 }
 

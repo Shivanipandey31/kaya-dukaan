@@ -73,6 +73,11 @@ func (c *Client) onMessage(ctx context.Context, e *events.Message) {
 		in.Text = msg.GetConversation()
 	case msg.GetExtendedTextMessage().GetText() != "":
 		in.Text = msg.GetExtendedTextMessage().GetText()
+	case msg.GetContactMessage().GetVcard() != "":
+		// A shared contact card reads as its number, the answer to "unka contact share kar do".
+		if in.Text = VCardPhone(msg.GetContactMessage().GetVcard()); in.Text == "" {
+			return
+		}
 	default:
 		return
 	}
@@ -245,4 +250,21 @@ func (c *Client) SendVoice(ctx context.Context, phone string, out *Outgoing) err
 		}
 	}
 	return c.send(ctx, to, &waE2E.Message{Conversation: proto.String(out.Text)})
+}
+
+// VCardPhone is the first phone number on a shared contact card, as written there; "" for none.
+func VCardPhone(vcard string) string {
+	for _, l := range strings.Split(vcard, "\n") {
+		l = strings.TrimSpace(l)
+		key, value, ok := strings.Cut(l, ":")
+		if !ok {
+			continue
+		}
+		if name, _, _ := strings.Cut(key, ";"); strings.EqualFold(name, "TEL") || strings.HasSuffix(strings.ToUpper(name), ".TEL") {
+			if v := strings.TrimSpace(value); v != "" {
+				return v
+			}
+		}
+	}
+	return ""
 }

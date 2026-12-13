@@ -36,7 +36,12 @@ data class HomeUi(
     val reply: Reply? = null,
     val serverVoice: Boolean = true,
     val flashEntryId: Long? = null,
-)
+    /** Signed in as the shop's owner, who alone fills numbers from the phone's contacts. */
+    val owner: Boolean = false,
+) {
+    /** Khatas with no number, which the nudge to allow contacts counts. */
+    val missingNumbers: Int get() = data?.customers?.count { it.phone.isEmpty() } ?: 0
+}
 
 class HomeViewModel(
     private val shop: ShopRepository,
@@ -57,7 +62,9 @@ class HomeViewModel(
 
     init {
         viewModelScope.launch {
-            shopId = sessions.session.first()?.shopId ?: return@launch
+            val s = sessions.session.first() ?: return@launch
+            shopId = s.shopId
+            _ui.update { it.copy(owner = s.role == "owner") }
             load()
         }
         // With WEB_LOGIN=open the shop routes answer without a session, so ask /api/me to learn
