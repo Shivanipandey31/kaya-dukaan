@@ -15,6 +15,7 @@ import (
 	"maps"
 	"net/http"
 	"net/netip"
+	"os"
 	"path"
 	"strconv"
 	"strings"
@@ -55,6 +56,8 @@ type Server struct {
 	// LoginRequired (WEB_LOGIN=required) lets the dashboard and the app see only the shop they signed
 	// in to. Off, any page may open any shop, as in a demo.
 	LoginRequired bool
+	// APKFile (APK_FILE) is the Android app, offered for download at /kaya.apk. Empty: no download.
+	APKFile string
 
 	watchEvery time.Duration
 	pingEvery  time.Duration
@@ -113,6 +116,7 @@ func (s *Server) Routes() http.Handler {
 	mux := http.NewServeMux()
 	sub, _ := fs.Sub(static, "static")
 	mux.Handle("GET /", http.FileServerFS(sub))
+	mux.HandleFunc("GET /kaya.apk", s.apk)
 	mux.HandleFunc("GET /app", s.dashboard(sub))
 	mux.Handle("GET /app.html", http.RedirectHandler("/app", http.StatusMovedPermanently))
 	mux.HandleFunc("GET /api/config", s.config)
@@ -1128,4 +1132,27 @@ func (s *Server) setLang(w http.ResponseWriter, r *http.Request) {
 	}
 	s.Notify(id)
 	writeJSON(w, http.StatusOK, map[string]string{"lang": lang})
+}
+
+// apk sends the Android app for download, when APK_FILE names it.
+func (s *Server) apk(w http.ResponseWriter, r *http.Request) {
+	if s.APKFile == "" {
+		http.NotFound(w, r)
+		return
+	}
+	f, err := os.Open(s.APKFile)
+	if err != nil {
+		s.Log.Error("app download", "err", err)
+		http.NotFound(w, r)
+		return
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || info.IsDir() {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "application/vnd.android.package-archive")
+	w.Header().Set("Content-Disposition", `attachment; filename="kaya-dukaan.apk"`)
+	http.ServeContent(w, r, "kaya-dukaan.apk", info.ModTime(), f)
 }

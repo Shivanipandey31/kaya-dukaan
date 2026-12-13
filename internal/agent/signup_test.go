@@ -251,3 +251,20 @@ func TestGreetingIsInTheShopsLanguage(t *testing.T) {
 		}
 	}
 }
+
+func TestStrangerIsAnsweredInTheLanguageItWrites(t *testing.T) {
+	now := time.Now()
+	for i, c := range []struct{ text, want, not string }{
+		{"Hi", "Download the Kaya app here: https://kaya.example/kaya.apk", "साइन अप"},
+		{"hello kaya", "only for registered shops", "साइन अप"},
+		{"👋", "only for registered shops", "साइन अप"},
+		{"namaste bhaiya", "काया ऐप यहाँ से डाउनलोड कीजिए: https://kaya.example/kaya.apk", "registered shops"},
+		{"नमस्ते", "रजिस्टर्ड दुकानों", "registered shops"},
+	} {
+		a := &Agent{SignupURL: "https://kaya.example/kaya.apk"}
+		r := a.Stranger(fmt.Sprintf("91980000%04d", i), c.text, now)
+		if r == nil || !strings.Contains(r.Text, c.want) || strings.Contains(r.Text, c.not) {
+			t.Errorf("%q: got %+v, want %q and not %q", c.text, r, c.want, c.not)
+		}
+	}
+}

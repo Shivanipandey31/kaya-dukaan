@@ -221,8 +221,8 @@ var (
 		line{"Namaste! Kaya Dukaan sirf registered dukaanon ke liye hai. Judne ke liye Kaya app se sign up kijiye.", "नमस्ते! काया दुकान सिर्फ़ रजिस्टर्ड दुकानों के लिए है। जुड़ने के लिए काया ऐप से साइन अप कीजिए।", "Namaste! Kaya Dukaan is only for registered shops. To join, please sign up in the Kaya app."},
 	}
 	rSignupAt = rich{
-		line{"🔗 Yahan se: %s", "🔗 यहाँ से: %s", "🔗 Here: %s"},
-		line{"Link chat mein hai.", "लिंक चैट में है।", "The link is in the chat."},
+		line{"📲 Kaya app yahan se download kijiye: %s", "📲 काया ऐप यहाँ से डाउनलोड कीजिए: %s", "📲 Download the Kaya app here: %s"},
+		line{"App ka link chat mein hai.", "ऐप का लिंक चैट में है।", "The app's link is in the chat."},
 	}
 	rLinkHint = rich{
 		line{"📱 Doosre number se sign up kiya hai? App ya website mein \"Chat with Kaya on WhatsApp\" dabakar ye WhatsApp jodiye.", "📱 दूसरे नंबर से साइन अप किया है? ऐप या वेबसाइट में \"WhatsApp पर काया से बात करें\" दबाकर ये WhatsApp जोड़िए।", "📱 Signed up with another number? Tap \"Chat with Kaya on WhatsApp\" in the app or on the website to link this WhatsApp."},

@@ -361,9 +361,10 @@ func (a *Agent) Stranger(phone, text string, now time.Time) *Reply {
 		return nil
 	}
 	s.strangers[phone] = now
-	lang := "hi"
-	if nlu.DetectLang(text) == "en" {
-		lang = "en"
+	// Hindi only when the message reads as Hindi; "Hi", "hello" or an unclear message gets English.
+	lang := "en"
+	if nlu.DetectLang(text) == "hi" {
+		lang = "hi"
 	}
 	r := rNotSignedUp
 	if a.SignupURL != "" {
