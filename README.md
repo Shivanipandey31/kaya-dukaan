@@ -63,7 +63,11 @@ Open **http://localhost:3000**. No keys and no `.env` are needed.
 | "Sharma ji ka kitna baaki hai?" | Gives the balance and the last three entries with dates |
 | "Aata khatam hone wala hai, 10 bori order bhej do" | Drafts the order for the right distributor and asks first: "Aata का स्टॉक कम है। Gupta Traders को 10 bori Aata का ऑर्डर भेजूँ?" |
 | "Nahi, sirf 2 bori" / "bas 2 bori" / "2 bori hi bhejo" | Changes the order Kaya just asked about to 2 bori and asks once more; a bare "bas 3" keeps the unit she asked in |
-| "Haan, bhej do" | Places the order (and sends it on WhatsApp when linked) |
+| "Haan, bhej do" | Places the order (and sends it on WhatsApp when linked), then asks whether the goods go into stock now or stay pending until they come: "📦 स्टॉक में अभी जोड़ दूँ (confirm), या pending रखूँ?" |
+| "Dhananjay ko 10 kilo aata ka order bhej do" / "DJ se maida mangwa do" | Orders from the distributor named, even when the shop has neither the item nor the distributor yet. Both are added and said so ("🆕 Aata नया सामान है, स्टॉक में जोड़ दिया।"), then Kaya asks before sending, as always. See [New goods and new distributors](#new-goods-and-new-distributors) |
+| "Abhi jodo" / "Pending rakho" | Adds an order's goods to stock now, or leaves stock as it is until they come |
+| "Aata aa gaya" / "Dhananjay wala maal aa gaya" / "Saara pending maal aa gaya" | Adds the awaited order's goods to stock once. "Aata ki 8 bori aa gayi" with 10 bori awaited adds the 8 that came and says what was ordered |
+| "10 kilo besan aaya" (new item) | Adds Besan to the stock list with the 10 kilo that came |
 | "Mujhe 2 bori cheeni chahiye" / "I want 2 bori cheeni" | Drafts an order for 2 bori and asks first, like "order bhej do" |
 | "2 kilo cheeni bik gayi" / "dedh kilo dal bik gayi" / "ek darjan sabun bik gaya" | Takes it off stock in the product's own unit and reads back what is left the way a shop says it: "अब 1 bori 48 kilo स्टॉक में है।" |
 | "Dal ki 2 bori aa gayi" (bori size not known yet) | Asks once, "Toor dal: 1 bori में कितने kilo होते हैं?", remembers the answer ("30", "30 kilo ki hoti hai"), then adds the stock. Any other reply goes on as a new message, and Kaya says the 2 bori were not written |
@@ -169,6 +173,23 @@ sequenceDiagram
     end
     Note over O,A: "Galat hai, hata do" within 10 minutes undoes the order
 ```
+
+### New goods and new distributors
+
+A new shop starts with an empty stock list, so its first orders name things Kaya has never seen. "Dhananjay ko 10 kilo aata ka order bhej do" still becomes an order to Dhananjay:
+
+- **Goods the shop does not have** are added to its stock list, named as said ("आटे" heard in Devanagari before "का" is Aata), counted in the unit said (`piece` when none was), with no stock, a reorder level of 0 (Kaya calls it low only once it runs out) and the amount ordered as the usual reorder amount. The reply starts with "🆕 Aata नया सामान है, स्टॉक में जोड़ दिया।".
+- **A distributor the shop does not have** is added, matched by name in any case, and becomes the item's distributor when it has none ("🔗 अब से Aata Dhananjay से मंगवाया जाएगा।"). When the item already has another one, this order alone goes to the one named and the saved one stays, said plainly ("ℹ️ Cheeni आम तौर पर Shree Balaji Agencies से आता है। ये ऑर्डर Dhananjay को जाएगा…").
+- **No distributor named or saved**: Kaya asks "Maida किससे मंगवाते हैं? उनका नाम बताइए।" and goes on with the order once she hears a name.
+- **A distributor without a number**, while WhatsApp is linked: Kaya asks "Dhananjay का नंबर भेजिए", takes a typed Indian mobile (the same check as sign-up), saves it, and then asks to send. A "haan" to an order whose distributor has no number asks for it first and sends once it comes. Without WhatsApp, the order is saved as before and nothing is asked. Sharing a WhatsApp contact card instead of typing the number is not read yet.
+- **No order is sent without "haan"**, whatever was added on the way.
+- Both additions are in the action log ("status batao"), like a new khata. Undo does not remove them, as it does not remove a khata: "galat hai, hata do" after "10 kilo besan aaya" takes the 10 kilo back and leaves Besan in the list with none.
+- Goods sold that the shop never had ("2 packet maggi bik gaye") are not added: Kaya says nothing was taken off and how to add them when they come.
+- "Kaunsa saamaan mangwana hai?" is only asked when no item was named and nothing is running low.
+
+### Goods on the way
+
+Every order placed waits for its goods. After "haan, bhej do", Kaya asks whether to add them to stock now ("Abhi jodo") or keep them pending ("Pending rakho", or no answer). Pending goods are listed on the dashboard's Stock tab with **Came** and **Remove** buttons, which owners and helpers can both use, since helpers write stock too. On WhatsApp, "aata aa gaya", "Dhananjay wala maal aa gaya" or "saara pending maal aa gaya" confirm them. Goods said by item fill that item's oldest pending order, by distributor all of theirs. A stock line for an item with a pending order ("aata ki 8 bori aa gayi") fills that order instead of adding twice: the stock goes up by what came, and Kaya says what was ordered when it differs. Undoing that stock line puts the order back to pending. The buttons call `POST /api/shops/{id}/goods/{orderId}/came` and `…/drop` (`404 no_order` for goods not awaited in that shop, so a double click adds them once), and `GET /api/shops/{id}/state` lists the pending ones as `awaited`. The 9 pm summary ends with "⏳ 2 ऑर्डर का माल pending है।" while any are.
 
 Payment reminders follow the same rule: Kaya asks "Inko yaad dilaun?" and sends nothing until the owner says yes.
 
@@ -396,8 +417,11 @@ Index `products_shop` on `(shop_id)`.
 | `created_at` | `TIMESTAMPTZ` | not null, default `now()` | |
 | `sent_at` | `TIMESTAMPTZ` | nullable | When it went out on WhatsApp. A distributor's replies reach the shop for 30 days from here. Sent orders from before it was kept get their `created_at` on start. |
 | `undone_at` | `TIMESTAMPTZ` | nullable | Set by undo. The dashboard then shows the order as cancelled. |
+| `goods` | `TEXT` | not null, default `'none'`, `CHECK` in (`none`, `awaited`, `received`, `dropped`) | Whether its goods came: `awaited` from when it is placed, `received` once added to stock, `dropped` when the owner stops waiting. Orders from before this are `none`. |
+| `goods_move_id` | `BIGINT` | FK `stock_moves`, set null | The stock move that added the goods; undoing it makes the order `awaited` again. |
+| `goods_at` | `TIMESTAMPTZ` | nullable | When the goods came or were dropped. |
 
-Index `orders_shop_created` on `(shop_id, created_at DESC)`.
+Index `orders_shop_created` on `(shop_id, created_at DESC)`, and `orders_goods_awaited` on `(shop_id)` for awaited goods.
 
 </details>
 
@@ -462,7 +486,7 @@ Index `reminders_shop_created` on `(shop_id, created_at DESC)`.
 | `shop_id` | `BIGINT` | FK `shops`, cascade | Owning shop. |
 | `kind` | `TEXT` | not null | `entry`, `order`, `stock`, `reminder`, `customer` or `helper` (joined or removed). |
 | `summary` | `TEXT` | not null | One readable line, like "Order: 10 bori Aata → Gupta Traders". |
-| `ref_table` | `TEXT` | not null, default `''`, `CHECK` in (`''`, `customers`, `entries`, `orders`, `reminders`, `stock_moves`, `shop_members`, `pack_changes`) | Table of the row this action made. |
+| `ref_table` | `TEXT` | not null, default `''`, `CHECK` in (`''`, `customers`, `entries`, `orders`, `reminders`, `stock_moves`, `shop_members`, `pack_changes`, `products`, `distributors`) | Table of the row this action made: `products` and `distributors` for goods and distributors Kaya added on her own. |
 | `ref_id` | `BIGINT` | not null, default `0` | Id of that row (0 for `reminder`). Not a foreign key. |
 | `created_at` | `TIMESTAMPTZ` | not null, default `now()` | |
 | `undone_at` | `TIMESTAMPTZ` | nullable | Set when undone. Undo covers `entries`, `orders`, `stock_moves` and `pack_changes` within 10 minutes. |
