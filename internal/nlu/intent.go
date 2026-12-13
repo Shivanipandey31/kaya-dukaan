@@ -56,11 +56,6 @@ type Intent struct {
 	AmountSaid string  `json:"amount_words,omitempty"`
 	Items      string  `json:"items,omitempty"`
 	Product    string  `json:"product,omitempty"`
-	// Distributor is the supplier named for an order or for goods that came in: "Dhananjay" in
-	// "Dhananjay ko 10 kilo aata ka order bhej do".
-	Distributor string `json:"distributor,omitempty"`
-	// All is "saara pending maal aa gaya": every order whose goods are still awaited.
-	All bool `json:"all,omitempty"`
 	Qty        float64 `json:"qty,omitempty"`
 	Unit       string  `json:"unit,omitempty"`
 	Pack       string  `json:"pack,omitempty"`     // set_pack: 1 Pack holds Qty of Unit
@@ -81,6 +76,11 @@ type Intent struct {
 	// so it was dropped.
 	AmountTooBig bool `json:"-"`
 	QtyTooBig    bool `json:"-"`
+	// Distributor is the supplier named for an order or for goods that came in: "Dhananjay" in
+	// "Dhananjay ko 10 kilo aata ka order bhej do".
+	Distributor string `json:"distributor,omitempty"`
+	// All is "saara pending maal aa gaya": every order whose goods are still awaited.
+	All bool `json:"all,omitempty"`
 }
 
 // AskChoose is Context.Asking while Kaya waits for the owner to pick one of the options she offered.
