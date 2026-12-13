@@ -174,6 +174,11 @@ var ErrMemberPhone = errors.New("this number is a member of the shop")
 // ErrBadPhone is a number too short to be anyone's.
 var ErrBadPhone = errors.New("not a phone number")
 
+// SharedPhoneError is a number already saved for another customer of the shop, as Name.
+type SharedPhoneError struct{ Name string }
+
+func (e *SharedPhoneError) Error() string { return "this number is already saved for " + e.Name }
+
 // LastFour shows a saved number as …0002, the most of it the shop's pages and replies show.
 func LastFour(phone string) string {
 	d := []rune(strings.Map(func(r rune) rune {
@@ -200,9 +205,10 @@ func samePhone(a, b string) bool {
 // SetCustomerPhone saves phone as the customer's number, or clears it when phone is "", and logs
 // it as memberID's change with only the last four digits. A new number has not replied yet, and
 // gets neither the reminders approved for the old one nor a reminder question still waiting on
-// this customer, since the owner saw the old number's digits. changed is false when the number
-// stays the same.
-func (s *Store) SetCustomerPhone(ctx context.Context, shopID, customerID int64, phone string, memberID *int64) (changed bool, err error) {
+// this customer, since the owner saw the old number's digits. A number already saved for another
+// customer of the shop gets a *SharedPhoneError unless shared allows it. changed is false when the
+// number stays the same.
+func (s *Store) SetCustomerPhone(ctx context.Context, shopID, customerID int64, phone string, shared bool, memberID *int64) (changed bool, err error) {
 	err = s.inShop(ctx, shopID, func(tx pgx.Tx) error {
 		var name, old string
 		err := tx.QueryRow(ctx, `SELECT name, COALESCE(phone, '') FROM customers WHERE id = $2 AND shop_id = $1 FOR UPDATE`,
@@ -229,6 +235,17 @@ func (s *Store) SetCustomerPhone(ctx context.Context, shopID, customerID int64, 
 		}
 		if samePhone(old, phone) {
 			return nil
+		}
+		if phone != "" && !shared {
+			var other string
+			err := tx.QueryRow(ctx, `SELECT name FROM customers WHERE shop_id = $1 AND id <> $2 AND `+phoneKey("phone")+` = ANY($3)
+ORDER BY id LIMIT 1`, shopID, customerID, PhoneKeys(phone)).Scan(&other)
+			if err == nil {
+				return &SharedPhoneError{Name: other}
+			}
+			if !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
 		}
 		changed = true
 		if _, err := tx.Exec(ctx, `UPDATE customers SET phone = NULLIF($3, ''), replied_at = NULL WHERE id = $2 AND shop_id = $1`,

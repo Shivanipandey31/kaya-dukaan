@@ -10,7 +10,9 @@ import (
 )
 
 // customerPhone saves (PUT) or clears (DELETE) the number Kaya sends a customer's reminders to. The
-// app picks it from the phone's contacts and sends only the one number the owner chose.
+// app picks it from the phone's contacts and sends only the one number the owner chose. A number
+// already saved for another customer answers 409 phone_saved with that customer's name, and is
+// saved once the owner confirms with "shared": true.
 func (s *Server) customerPhone(w http.ResponseWriter, r *http.Request) {
 	id, ok := s.shopID(w, r)
 	if !ok {
@@ -22,9 +24,11 @@ func (s *Server) customerPhone(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var phone string
+	var shared bool
 	if r.Method == http.MethodPut {
 		var body struct {
-			Phone string `json:"phone"`
+			Phone  string `json:"phone"`
+			Shared bool   `json:"shared"`
 		}
 		if err := decodeJSON(w, r, &body); err != nil {
 			if !tooLarge(w, err) {
@@ -32,6 +36,7 @@ func (s *Server) customerPhone(w http.ResponseWriter, r *http.Request) {
 			}
 			return
 		}
+		shared = body.Shared
 		if phone, ok = agent.SignupPhone(body.Phone); !ok {
 			fail(w, http.StatusBadRequest, "bad_phone", "an Indian mobile number is needed, like 98123 45678")
 			return
@@ -50,8 +55,12 @@ func (s *Server) customerPhone(w http.ResponseWriter, r *http.Request) {
 	if who != nil {
 		by = &who.ID
 	}
-	changed, err := s.Store.SetCustomerPhone(ctx, id, customerID, phone, by)
+	changed, err := s.Store.SetCustomerPhone(ctx, id, customerID, phone, shared, by)
+	var taken *store.SharedPhoneError
 	switch {
+	case errors.As(err, &taken):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "phone_saved", "message": taken.Error(), "name": taken.Name})
+		return
 	case errors.Is(err, store.ErrNotFound):
 		fail(w, http.StatusNotFound, "no_customer", "no customer with that id in this shop")
 		return
