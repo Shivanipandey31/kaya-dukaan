@@ -36,7 +36,7 @@ var fractions = map[string]float64{"dedh": 1.5, "derh": 1.5, "dhai": 2.5, "adhai
 var fractionAdds = map[string]float64{"sava": 0.25, "sawa": 0.25, "sade": 0.5, "sadhe": 0.5, "saade": 0.5, "saadhe": 0.5, "paune": -0.25}
 
 // beforeUnit are amounts said only before a unit: "aadha kilo", "paav kilo". "Ek paav" is a unit.
-var beforeUnit = map[string]float64{"adha": 0.5, "adhi": 0.5, "adhe": 0.5, "half": 0.5, "pav": 0.25, "pao": 0.25, "quarter": 0.25}
+var beforeUnit = map[string]float64{"adha": 0.5, "adhi": 0.5, "adhe": 0.5, "half": 0.5, "pav": 0.25, "pao": 0.25, "pau": 0.25, "quarter": 0.25}
 
 func unitNext(toks []string, i int) bool {
 	return i+1 < len(toks) && isUnit(toks[i+1])

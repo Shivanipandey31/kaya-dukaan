@@ -12,7 +12,7 @@ var unitTable = map[string]string{
 	"kg":      "kg kgs kilo kilos kilogram kilograms kila",
 	"g":       "g gm gms gram grams gramme",
 	"quintal": "quintal quintals kuintal kvintal kwintal qtl",
-	"paav":    "paav pav paaw pao",
+	"paav":    "paav pav paaw pao pau",
 	"l":       "l ltr litre litres liter liters litar",
 	"ml":      "ml millilitre milliliter",
 	"dozen":   "dozen dozens darjan darjen dozan",
