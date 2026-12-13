@@ -2,11 +2,13 @@ package com.kayadukaan.app.ui.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.kayadukaan.app.data.api.ApiError
 import com.kayadukaan.app.data.api.DeviceSession
 import com.kayadukaan.app.data.api.Outcome
 import com.kayadukaan.app.data.session.SessionRepository
 import com.kayadukaan.app.data.session.SettingsStore
 import com.kayadukaan.app.data.shop.ShopRepository
+import com.kayadukaan.app.ui.whatsapp.WhatsAppLink
 import com.kayadukaan.app.util.Lang
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,12 +28,17 @@ data class SettingsUi(
     val loadingDevices: Boolean = true,
     val mocked: Boolean = false,
     val serverUrl: String = "",
+    /** The last four digits of the owner's linked WhatsApp, "" for none. */
+    val whatsappLinked: String = "",
+    val unlinking: Boolean = false,
 )
 
 sealed interface SettingsEvent {
     data object LoggedOut : SettingsEvent
     data object ServerSaved : SettingsEvent
     data object ServerInvalid : SettingsEvent
+    data object WhatsAppUnlinked : SettingsEvent
+    data class Failed(val error: ApiError) : SettingsEvent
 }
 
 class SettingsViewModel(
@@ -45,12 +52,17 @@ class SettingsViewModel(
     private val _events = Channel<SettingsEvent>(Channel.BUFFERED)
     val events = _events.receiveAsFlow()
 
+    /** "Chat with Kaya on WhatsApp", for linking again after Unlink or moving to another number. */
+    val link = WhatsAppLink(viewModelScope, sessions)
+
     init {
         viewModelScope.launch {
             val s = sessions.session.first()
             _ui.update { it.copy(shopId = s?.shopId ?: 0, role = s?.role.orEmpty(), serverUrl = settings.serverUrl.first()) }
             when (val me = sessions.me()) {
-                is Outcome.Ok -> _ui.update { it.copy(role = me.value.role.ifEmpty { it.role }, shopName = me.value.shopName) }
+                is Outcome.Ok -> _ui.update {
+                    it.copy(role = me.value.role.ifEmpty { it.role }, shopName = me.value.shopName, whatsappLinked = me.value.whatsappLinked)
+                }
                 is Outcome.Fail -> Unit
             }
         }
@@ -74,6 +86,24 @@ class SettingsViewModel(
                 return@launch
             }
             if (sessions.removeDevice(d.id) is Outcome.Ok) loadDevices()
+        }
+    }
+
+    fun unlinkWhatsApp() {
+        if (_ui.value.unlinking) return
+        _ui.update { it.copy(unlinking = true) }
+        viewModelScope.launch {
+            val r = sessions.unlinkWhatsApp()
+            _ui.update { it.copy(unlinking = false, whatsappLinked = if (r is Outcome.Ok) "" else it.whatsappLinked) }
+            when (r) {
+                is Outcome.Ok -> _events.send(SettingsEvent.WhatsAppUnlinked)
+                // Unlinked elsewhere meanwhile: the box is out of date, not wrong.
+                is Outcome.Fail -> if (r.error.code == ApiError.NOT_LINKED) {
+                    _ui.update { it.copy(whatsappLinked = "") }
+                } else {
+                    _events.send(SettingsEvent.Failed(r.error))
+                }
+            }
         }
     }
 

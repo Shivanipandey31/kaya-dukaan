@@ -1,40 +1,33 @@
 package com.kayadukaan.app.ui.login
 
+import com.kayadukaan.app.data.api.OtpStartResponse
 import com.kayadukaan.app.data.api.Outcome
-import com.kayadukaan.app.data.api.StartResponse
-import com.kayadukaan.app.data.api.StatusResponse
+import com.kayadukaan.app.data.api.SignedIn
 import com.kayadukaan.app.data.auth.AuthRepository
 import kotlinx.coroutines.CompletableDeferred
 
 class FakeAuth : AuthRepository {
     val starts = mutableListOf<Pair<String, String>>()
-    val polls = mutableListOf<String>()
-    var startResults = ArrayDeque<Outcome<StartResponse>>()
-    var status: Outcome<StatusResponse> = Outcome.Ok(StatusResponse(StatusResponse.WAITING))
+    val verifies = mutableListOf<Pair<String, String>>()
+    var startResults = ArrayDeque<Outcome<OtpStartResponse>>()
+    var verifyResults = ArrayDeque<Outcome<SignedIn>>()
 
-    /** When set, status calls wait for it, so a test can hold one in flight. */
+    /** When set, verify calls wait for it, so a test can hold one in flight. */
     var gate: CompletableDeferred<Unit>? = null
 
-    override suspend fun start(phone: String, lang: String): Outcome<StartResponse> {
+    override suspend fun start(phone: String, lang: String): Outcome<OtpStartResponse> {
         starts += phone to lang
-        return startResults.removeFirstOrNull() ?: Outcome.Ok(started(starts.size))
+        return startResults.removeFirstOrNull() ?: Outcome.Ok(OtpStartResponse(sent = true, phone = "91$phone", resendAfter = 60))
     }
 
-    override suspend fun status(token: String): Outcome<StatusResponse> {
-        polls += token
+    override suspend fun verify(phone: String, code: String): Outcome<SignedIn> {
+        verifies += phone to code
         gate?.await()
-        return status
+        return verifyResults.removeFirstOrNull() ?: Outcome.Ok(signedIn())
     }
 
     companion object {
-        fun started(n: Int) = StartResponse(
-            token = "token-$n",
-            code = "48291$n",
-            phone = "919812345678",
-            expiresAt = "not a time",
-            kayaNumber = "919800000001",
-            message = "KAYA 48291$n",
-            waLink = "https://wa.me/919800000001?text=KAYA%2048291$n",
-        )
+        fun signedIn(role: String = "owner", new: Boolean = false, link: Boolean = false) =
+            SignedIn(signedIn = true, shopId = 7, memberId = 9, role = role, new = new, linkWhatsApp = link, session = "sess")
     }
 }

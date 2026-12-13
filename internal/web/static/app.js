@@ -89,7 +89,7 @@ const T = {
     loadFail: "खाता नहीं खुल पाया: ", waLinkedToast: "WhatsApp जुड़ गया। इस नंबर पर वॉइस नोट भेजिए: +", noSR: "इस ब्राउज़र में आवाज़ पहचानने की सुविधा नहीं है। Chrome या Edge खोलिए, GROQ_API_KEY लगाइए, या नीचे लिखकर भेजिए।",
     micDenied: "काया से बात करने के लिए माइक की इजाज़त दीजिए।", holdLonger: "बोलते समय माइक दबाए रखिए, फिर छोड़िए।", noAudio: "आवाज़ रिकॉर्ड नहीं हुई। माइक देखिए।", startFail: "काया शुरू नहीं हो पाई: ",
     noCustomers: "अभी कोई ग्राहक नहीं। “रमेश ने 200 उधार लिया” बोलिए, काया खाता खोल देगी।", remindersOff: "रिमाइंडर बंद", remindersOn: "रिमाइंडर चालू", noRecent: "हाल की कोई एंट्री नहीं।", nothingYet: "अभी कुछ नहीं लिखा।",
-    undone: "हटाया गया", undoneLbl: "हटा दिया", playOriginal: "असली वॉइस नोट सुनिए", sentWa: "WhatsApp पर भेजा", sent: "भेजा", ready: "तैयार", confirmed: "पक्का", cancelled: "रद्द", expired: "पुराना हो गया", readySend: "भेजने को तैयार",
+    undone: "हटाया गया", undoneLbl: "हटा दिया", playOriginal: "असली वॉइस नोट सुनिए", sentWa: "WhatsApp पर भेजा", sent: "भेजा", ready: "तैयार", confirmed: "पक्का", cancelled: "रद्द", awaitedTitle: "माल आना बाकी", goodsCame: "आ गया", goodsDrop: "हटाओ", goodsAwaited: "माल pending", goodsReceived: "माल आ गया", goodsDropped: "माल नहीं आएगा", expired: "पुराना हो गया", readySend: "भेजने को तैयार",
     ideasFoot: "कोई लाइन दबाकर भेजिए, या माइक दबाकर अपने शब्दों में बोलिए।", summary9: "रात 9 बजे का हिसाब", playSaid: "जो बोला गया वो सुनिए", hearAgain: "फिर से सुनिए", kaya: "काया",
     kindCustomer: "ग्राहक", kindDistributor: "डिस्ट्रीब्यूटर", sumCredit: "उधार दिया", sumPaid: "वापस आए", heard: "सुना (सेव नहीं हुआ)",
     waOff: "अभी WhatsApp बंद है।", waOffText: "दुकानदार को यह पेज खोलने की ज़रूरत ही नहीं: वो काया के WhatsApp नंबर पर वॉइस नोट भेजते हैं और जवाब भी वॉइस नोट में आता है। यहाँ खाता अपने आप बदलता रहता है।",
@@ -121,7 +121,7 @@ const T = {
     loadFail: "Couldn't load the khata: ", waLinkedToast: "WhatsApp linked. Send a voice note to +", noSR: "This browser has no built-in speech recognition. Use Chrome or Edge, set GROQ_API_KEY, or type below.",
     micDenied: "Microphone permission is needed to speak to Kaya.", holdLonger: "Hold the mic while you speak, then let go.", noAudio: "No audio was recorded. Check the microphone.", startFail: "Kaya couldn't start: ",
     noCustomers: "No customers yet. Say “Ramesh ne 200 udhaar liya” and Kaya opens the khata.", remindersOff: "reminders off", remindersOn: "reminders on", noRecent: "No recent entries.", nothingYet: "Nothing written yet.",
-    undone: "undone", undoneLbl: "Undone", playOriginal: "Play the original voice note", sentWa: "sent on WhatsApp", sent: "sent", ready: "ready", confirmed: "confirmed", cancelled: "cancelled", expired: "expired", readySend: "ready to send",
+    undone: "undone", undoneLbl: "Undone", playOriginal: "Play the original voice note", sentWa: "sent on WhatsApp", sent: "sent", ready: "ready", confirmed: "confirmed", cancelled: "cancelled", awaitedTitle: "Goods on the way", goodsCame: "Came", goodsDrop: "Remove", goodsAwaited: "goods pending", goodsReceived: "goods came", goodsDropped: "not coming", expired: "expired", readySend: "ready to send",
     ideasFoot: "Tap a line to send it, or hold the mic and say it in your own words.", summary9: "9 pm summary", playSaid: "Play what was said", hearAgain: "Hear it again", kaya: "Kaya",
     kindCustomer: "customer", kindDistributor: "distributor", sumCredit: "Credit given", sumPaid: "Paid back", heard: "Heard (not saved)",
     waOff: "WhatsApp is off in this run.", waOffText: "Owners don't need this page at all: they send voice notes to Kaya's WhatsApp number and get a voice note back. The khata here updates live.",
@@ -153,7 +153,7 @@ const T = {
     loadFail: "ಖಾತೆ ತೆರೆಯಲಾಗಲಿಲ್ಲ: ", waLinkedToast: "WhatsApp ಜೋಡಣೆ ಆಯಿತು. ಈ ನಂಬರ್\u200cಗೆ ವಾಯ್ಸ್ ನೋಟ್ ಕಳುಹಿಸಿ: +", noSR: "ಈ ಬ್ರೌಸರ್\u200cನಲ್ಲಿ ಮಾತು ಗುರುತಿಸುವ ಸೌಲಭ್ಯ ಇಲ್ಲ. Chrome ಅಥವಾ Edge ಬಳಸಿ, GROQ_API_KEY ಹಾಕಿ, ಅಥವಾ ಕೆಳಗೆ ಟೈಪ್ ಮಾಡಿ.",
     micDenied: "ಕಾಯಾ ಜೊತೆ ಮಾತನಾಡಲು ಮೈಕ್ ಅನುಮತಿ ಕೊಡಿ.", holdLonger: "ಮಾತನಾಡುವಾಗ ಮೈಕ್ ಒತ್ತಿ ಹಿಡಿಯಿರಿ, ನಂತರ ಬಿಡಿ.", noAudio: "ಧ್ವನಿ ರೆಕಾರ್ಡ್ ಆಗಲಿಲ್ಲ. ಮೈಕ್ ನೋಡಿ.", startFail: "ಕಾಯಾ ಶುರುವಾಗಲಿಲ್ಲ: ",
     noCustomers: "ಇನ್ನೂ ಗ್ರಾಹಕರಿಲ್ಲ. “ರಮೇಶ್ 200 ಸಾಲ ತಗೊಂಡ್ರು” ಎಂದು ಹೇಳಿ, ಕಾಯಾ ಖಾತೆ ತೆರೆಯುತ್ತಾಳೆ.", remindersOff: "ನೆನಪಿಸುವುದು ಆಫ್", remindersOn: "ನೆನಪಿಸುವುದು ಆನ್", noRecent: "ಇತ್ತೀಚಿನ ನಮೂದುಗಳಿಲ್ಲ.", nothingYet: "ಇನ್ನೂ ಏನೂ ಬರೆದಿಲ್ಲ.",
-    undone: "ತೆಗೆದುಹಾಕಲಾಗಿದೆ", undoneLbl: "ತೆಗೆದುಹಾಕಲಾಗಿದೆ", playOriginal: "ಮೂಲ ವಾಯ್ಸ್ ನೋಟ್ ಕೇಳಿ", sentWa: "WhatsApp ನಲ್ಲಿ ಕಳುಹಿಸಲಾಗಿದೆ", sent: "ಕಳುಹಿಸಲಾಗಿದೆ", ready: "ಸಿದ್ಧ", confirmed: "ಖಚಿತ", cancelled: "ರದ್ದು", expired: "ಅವಧಿ ಮುಗಿದಿದೆ", readySend: "ಕಳುಹಿಸಲು ಸಿದ್ಧ",
+    undone: "ತೆಗೆದುಹಾಕಲಾಗಿದೆ", undoneLbl: "ತೆಗೆದುಹಾಕಲಾಗಿದೆ", playOriginal: "ಮೂಲ ವಾಯ್ಸ್ ನೋಟ್ ಕೇಳಿ", sentWa: "WhatsApp ನಲ್ಲಿ ಕಳುಹಿಸಲಾಗಿದೆ", sent: "ಕಳುಹಿಸಲಾಗಿದೆ", ready: "ಸಿದ್ಧ", confirmed: "ಖಚಿತ", cancelled: "ರದ್ದು", awaitedTitle: "ಬರಬೇಕಾದ ಸರಕು", goodsCame: "ಬಂತು", goodsDrop: "ತೆಗೆದುಹಾಕಿ", goodsAwaited: "ಸರಕು ಬಾಕಿ", goodsReceived: "ಸರಕು ಬಂತು", goodsDropped: "ಬರುವುದಿಲ್ಲ", expired: "ಅವಧಿ ಮುಗಿದಿದೆ", readySend: "ಕಳುಹಿಸಲು ಸಿದ್ಧ",
     ideasFoot: "ಕಳುಹಿಸಲು ಒಂದು ಸಾಲನ್ನು ಒತ್ತಿ, ಅಥವಾ ಮೈಕ್ ಒತ್ತಿ ನಿಮ್ಮದೇ ಮಾತಿನಲ್ಲಿ ಹೇಳಿ.", summary9: "ರಾತ್ರಿ 9ರ ಲೆಕ್ಕ", playSaid: "ಹೇಳಿದ್ದನ್ನು ಕೇಳಿ", hearAgain: "ಮತ್ತೆ ಕೇಳಿ", kaya: "ಕಾಯಾ",
     kindCustomer: "ಗ್ರಾಹಕ", kindDistributor: "ಡಿಸ್ಟ್ರಿಬ್ಯೂಟರ್", sumCredit: "ಕೊಟ್ಟ ಸಾಲ", sumPaid: "ವಾಪಸ್ ಬಂದದ್ದು", heard: "ಕೇಳಿದ್ದು (ಉಳಿಸಿಲ್ಲ)",
     waOff: "ಈಗ WhatsApp ಆಫ್ ಆಗಿದೆ.", waOffText: "ಮಾಲೀಕರಿಗೆ ಈ ಪುಟವೇ ಬೇಡ: ಅವರು ಕಾಯಾದ WhatsApp ನಂಬರ್\u200cಗೆ ವಾಯ್ಸ್ ನೋಟ್ ಕಳುಹಿಸುತ್ತಾರೆ, ಉತ್ತರವೂ ವಾಯ್ಸ್ ನೋಟ್\u200cನಲ್ಲೇ ಬರುತ್ತದೆ. ಇಲ್ಲಿ ಖಾತೆ ತಾನಾಗಿಯೇ ಬದಲಾಗುತ್ತದೆ.",
@@ -186,7 +186,7 @@ const T = {
     loadFail: "கணக்கைத் திறக்க முடியவில்லை: ", waLinkedToast: "WhatsApp இணைந்தது. இந்த எண்ணுக்கு வாய்ஸ் நோட் அனுப்புங்கள்: +", noSR: "இந்த பிரவுசரில் பேச்சை அறியும் வசதி இல்லை. Chrome அல்லது Edge பயன்படுத்தவும், GROQ_API_KEY சேர்க்கவும், அல்லது கீழே டைப் செய்யவும்.",
     micDenied: "காயாவுடன் பேச மைக் அனுமதி தேவை.", holdLonger: "பேசும்போது மைக்கை அழுத்திப் பிடித்து, பிறகு விடுங்கள்.", noAudio: "குரல் பதிவாகவில்லை. மைக்கைச் சரிபாருங்கள்.", startFail: "காயா தொடங்கவில்லை: ",
     noCustomers: "இன்னும் வாடிக்கையாளர்கள் இல்லை. “ரமேஷ் 200 கடன் வாங்கினார்” என்று சொல்லுங்கள், காயா கணக்கைத் திறப்பாள்.", remindersOff: "நினைவூட்டல் ஆஃப்", remindersOn: "நினைவூட்டல் ஆன்", noRecent: "சமீபத்திய பதிவுகள் இல்லை.", nothingYet: "இன்னும் எதுவும் எழுதவில்லை.",
-    undone: "நீக்கப்பட்டது", undoneLbl: "நீக்கப்பட்டது", playOriginal: "அசல் வாய்ஸ் நோட்டைக் கேளுங்கள்", sentWa: "WhatsApp-ல் அனுப்பியது", sent: "அனுப்பியது", ready: "தயார்", confirmed: "உறுதி", cancelled: "ரத்து", expired: "காலாவதி", readySend: "அனுப்பத் தயார்",
+    undone: "நீக்கப்பட்டது", undoneLbl: "நீக்கப்பட்டது", playOriginal: "அசல் வாய்ஸ் நோட்டைக் கேளுங்கள்", sentWa: "WhatsApp-ல் அனுப்பியது", sent: "அனுப்பியது", ready: "தயார்", confirmed: "உறுதி", cancelled: "ரத்து", awaitedTitle: "வர வேண்டிய சரக்கு", goodsCame: "வந்தது", goodsDrop: "நீக்கு", goodsAwaited: "சரக்கு நிலுவை", goodsReceived: "சரக்கு வந்தது", goodsDropped: "வராது", expired: "காலாவதி", readySend: "அனுப்பத் தயார்",
     ideasFoot: "அனுப்ப ஒரு வரியை அழுத்துங்கள், அல்லது மைக்கை அழுத்தி உங்கள் வார்த்தைகளில் சொல்லுங்கள்.", summary9: "இரவு 9 மணி கணக்கு", playSaid: "சொன்னதைக் கேளுங்கள்", hearAgain: "மீண்டும் கேளுங்கள்", kaya: "காயா",
     kindCustomer: "வாடிக்கையாளர்", kindDistributor: "விநியோகஸ்தர்", sumCredit: "கொடுத்த கடன்", sumPaid: "திரும்ப வந்தது", heard: "கேட்டது (சேமிக்கவில்லை)",
     waOff: "இப்போது WhatsApp ஆஃப்.", waOffText: "கடைக்காரர்களுக்கு இந்தப் பக்கமே தேவையில்லை: காயாவின் WhatsApp எண்ணுக்கு வாய்ஸ் நோட் அனுப்பினால், பதிலும் வாய்ஸ் நோட்டாக வரும். இங்கே கணக்கு தானாக மாறும்.",
@@ -639,10 +639,22 @@ function renderStock(products, orders) {
     })
     .join("");
   $("#ordersWrap").hidden = !orders.length;
+  const goods = { awaited: "goodsAwaited", received: "goodsReceived", dropped: "goodsDropped" };
   $("#orders").innerHTML = orders
     .map(
-      (o) => `<li><span>${o.qty} ${esc(o.unit)} ${esc(o.product_name)} → ${esc(o.distributor_name)}<br><span class="sm">${ago(o.created_at)}</span></span>
+      (o) => `<li><span>${o.qty} ${esc(o.unit)} ${esc(o.product_name)} → ${esc(o.distributor_name)}<br><span class="sm">${ago(o.created_at)}${o.status !== "cancelled" && goods[o.goods] ? " · " + esc(t(goods[o.goods])) : ""}</span></span>
       <span class="chip ${o.status === "sent" ? "ok" : o.status === "cancelled" ? "grey" : "warn"}">${esc(o.status === "sent" ? t("sentWa") : t(o.status))}</span></li>`
+    )
+    .join("");
+  renderAwaited(S.data.awaited || []);
+}
+
+function renderAwaited(list) {
+  $("#awaitedWrap").hidden = !list.length;
+  $("#awaited").innerHTML = list
+    .map(
+      (a) => `<li data-order="${a.id}"><span>${esc(String(a.qty))} ${esc(a.unit)} ${esc(a.product)} ← ${esc(a.distributor)}<br><span class="sm">${ago(a.created_at)}</span></span>
+      <span class="right goods"><button data-goods="came" data-id="${a.id}">${esc(t("goodsCame"))}</button><button class="ghost" data-goods="drop" data-id="${a.id}">${esc(t("goodsDrop"))}</button></span></li>`
     )
     .join("");
 }
@@ -879,7 +891,7 @@ function showTab(tab) {
   document.querySelectorAll(".panel").forEach((p) => (p.hidden = p.id !== "panel-" + tab));
 }
 
-const tabFor = { stock: "stock", entry: "khata", balance: "khata", undo: "ledger", order_confirm: "stock", order_placed: "stock", stock: "stock", reminders: "khata", summary: "khata", dues: "khata" };
+const tabFor = { stock: "stock", entry: "khata", balance: "khata", undo: "ledger", order_confirm: "stock", order_placed: "stock", goods_awaited: "stock", stock: "stock", reminders: "khata", summary: "khata", dues: "khata" };
 
 async function handleResult(res, shopId) {
   const r = res.reply;
@@ -1437,6 +1449,20 @@ function bindUI() {
     if (!e.target.closest(".pop, .sheet")) closePops();
     const say = e.target.closest("[data-say]");
     if (say) return sendText(say.dataset.say, "tap");
+    const gd = e.target.closest("[data-goods]");
+    if (gd) {
+      if (gd.disabled) return;
+      gd.disabled = true;
+      try {
+        const res = await api(`/api/shops/${S.shopId}/goods/${gd.dataset.id}/${gd.dataset.goods}`, { method: "POST" });
+        if (res.reply && res.reply.text) toast(res.reply.text);
+        await loadState();
+      } catch (err) {
+        toast(err.message);
+        gd.disabled = false;
+      }
+      return;
+    }
     const au = e.target.closest("[data-audio]");
     if (au) return playURL(`/api/shops/${S.shopId}/audio/${au.dataset.audio}`);
     const sp = e.target.closest("[data-speak]");

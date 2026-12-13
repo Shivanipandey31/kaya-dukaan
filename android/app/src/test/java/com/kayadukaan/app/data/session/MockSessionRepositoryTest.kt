@@ -2,7 +2,7 @@ package com.kayadukaan.app.data.session
 
 import com.kayadukaan.app.data.api.DeviceSession
 import com.kayadukaan.app.data.api.Outcome
-import com.kayadukaan.app.data.api.StatusResponse
+import com.kayadukaan.app.data.api.SignedIn
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -13,7 +13,7 @@ import org.junit.Test
 class MockSessionRepositoryTest {
     private val store = FakeSessionStore()
     private val repo = MockSessionRepository(store, device = "Pixel 7", now = { 1_000L }, newToken = { "mock-1" })
-    private val verified = StatusResponse(StatusResponse.VERIFIED, shopId = 12, memberId = 34, role = "owner", new = true)
+    private val verified = SignedIn(signedIn = true, shopId = 12, memberId = 34, role = "owner", new = true)
 
     @Test
     fun isMarkedAsMocked() {
@@ -35,9 +35,9 @@ class MockSessionRepositoryTest {
     }
 
     @Test
-    fun signInRefusesAnUnverifiedStatus() = runTest {
-        assertTrue(repo.signIn(StatusResponse(StatusResponse.WAITING)) is Outcome.Fail)
-        assertTrue(repo.signIn(StatusResponse(StatusResponse.VERIFIED)) is Outcome.Fail)
+    fun signInRefusesAnAnswerThatIsNotSignedIn() = runTest {
+        assertTrue(repo.signIn(SignedIn(signedIn = false, shopId = 12)) is Outcome.Fail)
+        assertTrue(repo.signIn(SignedIn(signedIn = true)) is Outcome.Fail)
         assertNull(store.session.value)
     }
 
@@ -94,5 +94,12 @@ class MockSessionRepositoryTest {
         repo.signIn(verified)
         repo.forget()
         assertNull(store.session.value)
+    }
+
+    @Test
+    fun aMadeUpSessionCannotLinkWhatsApp() = runTest {
+        repo.signIn(verified)
+        assertTrue(repo.linkCode() is Outcome.Fail)
+        assertTrue(repo.unlinkWhatsApp() is Outcome.Fail)
     }
 }
