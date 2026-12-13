@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -165,6 +167,10 @@ func (s *Store) IsMember(ctx context.Context, phone string) (bool, error) {
 	return yes, err
 }
 
+// ErrMemberPhone is a number of the shop's own owner or helper. Kaya reads its messages as the
+// shop's, so it cannot also be one of the shop's customers.
+var ErrMemberPhone = errors.New("this number is a member of the shop")
+
 // LastFour shows a saved number as …0002, the most of it the shop's pages and replies show.
 func LastFour(phone string) string {
 	d := []rune(strings.Map(func(r rune) rune {
@@ -177,4 +183,64 @@ func LastFour(phone string) string {
 		return ""
 	}
 	return "…" + string(d[len(d)-4:])
+}
+
+func samePhone(a, b string) bool {
+	for _, x := range PhoneKeys(a) {
+		if slices.Contains(PhoneKeys(b), x) {
+			return true
+		}
+	}
+	return a == b
+}
+
+// SetCustomerPhone saves phone as the customer's number, or clears it when phone is "", and logs
+// it as memberID's change with only the last four digits. A new number has not replied yet, and
+// gets neither the reminders approved for the old one nor a reminder question still waiting on
+// this customer, since the owner saw the old number's digits. changed is false when the number
+// stays the same.
+func (s *Store) SetCustomerPhone(ctx context.Context, shopID, customerID int64, phone string, memberID *int64) (changed bool, err error) {
+	err = s.inShop(ctx, shopID, func(tx pgx.Tx) error {
+		var name, old string
+		err := tx.QueryRow(ctx, `SELECT name, COALESCE(phone, '') FROM customers WHERE id = $2 AND shop_id = $1 FOR UPDATE`,
+			shopID, customerID).Scan(&name, &old)
+		if err != nil {
+			return found(err)
+		}
+		if phone != "" {
+			var member bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM shop_members WHERE shop_id = $1 AND removed_at IS NULL
+  AND phone NOT LIKE '`+WebPhonePrefix+`%' AND `+phoneKey("phone")+` = ANY($2))`, shopID, PhoneKeys(phone)).Scan(&member); err != nil {
+				return err
+			}
+			if member {
+				return ErrMemberPhone
+			}
+		}
+		if samePhone(old, phone) {
+			return nil
+		}
+		changed = true
+		if _, err := tx.Exec(ctx, `UPDATE customers SET phone = NULLIF($3, ''), replied_at = NULL WHERE id = $2 AND shop_id = $1`,
+			shopID, customerID, phone); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `UPDATE reminders SET status = CASE WHEN $3 = '' THEN 'no_phone' ELSE 'expired' END
+WHERE shop_id = $1 AND customer_id = $2 AND status = 'approved'`, shopID, customerID, phone); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM pending WHERE shop_id = $1 AND kind = 'send_reminders'
+  AND payload->'customers' @> jsonb_build_array($2::bigint)`, shopID, customerID); err != nil {
+			return err
+		}
+		summary := "Number hataya: " + name
+		if phone != "" {
+			summary = "Number save kiya: " + name + " (" + LastFour(phone) + ")"
+		}
+		_, err = tx.Exec(ctx, `
+INSERT INTO actions (shop_id, kind, summary, ref_table, ref_id, member_id) VALUES ($1, 'customer', $2, 'customers', $3, `+memberOf("$1", "$4")+`)`,
+			shopID, summary, customerID, memberID)
+		return err
+	})
+	return changed, err
 }
