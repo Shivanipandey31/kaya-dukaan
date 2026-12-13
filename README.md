@@ -895,7 +895,8 @@ All optional. See [.env.example](.env.example).
 | `WHATSAPP_OWNER_PHONE` | not set | Owner number that maps to the demo shop |
 | `WHATSAPP_SIGNUP` | `open` | `open`: any number that messages Kaya starts a shop. `code`: a new number signs up on the website or the app with the code Kaya sends it, or joins with a helper code or a link code. Any other value stops the start |
 | `WEB_LOGIN` | `open` | `open`: the dashboard can open any shop. `required`: the website and the app sign in with the code Kaya sends on WhatsApp and see only their own shop (see [Staying signed in](#staying-signed-in)). Any other value stops the start, so a typo never leaves it open |
-| `SIGNUP_URL` | not set | Where a number that belongs to no shop is sent to sign up (the app's download page) with `WHATSAPP_SIGNUP=code`; left out of the reply when empty |
+| `SIGNUP_URL` | not set | Where a number that belongs to no shop is sent to sign up (the app's download link, like `https://your-host/kaya.apk`) with `WHATSAPP_SIGNUP=code`; left out of the reply when empty |
+| `APK_FILE` | not set | The Android app's `.apk` file, offered for download at `/kaya.apk`; that path answers 404 when unset |
 | `DEMO_DISTRIBUTOR_PHONE` | not set | Real number that receives Gupta Traders' orders |
 | `DEMO_CUSTOMER_PHONE` | not set | Real number that receives payment reminders |
 | `SUMMARY_TIME` | `21:00` | Daily spoken summary, IST (`9:00` works too). The first-entry message tells the owner this time |
