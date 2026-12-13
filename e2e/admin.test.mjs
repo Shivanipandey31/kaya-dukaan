@@ -136,8 +136,8 @@ test("a shop name with markup is shown as text", { skip: (!PASSWORD || !DB_EXEC)
   const owner = `<b onmouseover="window.__xss=2">Bold</b> ji`;
   const q = (v) => "'" + v.replaceAll("'", "''") + "'";
   const sql = (input) => execSync(DB_EXEC, { input, stdio: ["pipe", "ignore", "inherit"] });
-  sql(`INSERT INTO shops (name, owner_name, phone, onboarded) VALUES (${q(name)}, ${q(owner)}, '919800000999', TRUE)
-       ON CONFLICT (phone) DO UPDATE SET name = EXCLUDED.name, owner_name = EXCLUDED.owner_name;`);
+  sql(`DELETE FROM shops WHERE phone = '919800000999';
+       INSERT INTO shops (name, owner_name, phone, onboarded) VALUES (${q(name)}, ${q(owner)}, '919800000999', TRUE);`);
   t.after(() => sql(`DELETE FROM shops WHERE phone = '919800000999';`));
   const page = await openAdmin();
   await logIn(page);

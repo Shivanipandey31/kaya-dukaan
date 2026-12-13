@@ -21,7 +21,7 @@ func TestStockStatusIsAlwaysSaid(t *testing.T) {
 		p := c.p
 		text, _ := tr.stockStatus(&p).in("hi")
 		if text != c.want {
-			t.Errorf("%s at %d: got %q want %q", p.Name, p.Stock, text, c.want)
+			t.Errorf("%s at %v: got %q want %q", p.Name, p.Stock, text, c.want)
 		}
 	}
 	en, _ := tr.stockStatus(&store.Product{Name: "Cheeni", Stock: 0, ReorderLevel: 3}).in("en")
@@ -31,7 +31,7 @@ func TestStockStatusIsAlwaysSaid(t *testing.T) {
 }
 
 func TestOutOfStockLinesNameTheProblem(t *testing.T) {
-	for _, l := range []line{lStockOutAsk.f("Cheeni", "Shree Balaji Agencies", 5, "bori"), lStockNowOut.f("Cheeni", 2, "bori", "Cheeni")} {
+	for _, l := range []line{lStockOutAsk.f("Cheeni", "Shree Balaji Agencies", "5 bori"), lStockNowOut.f("Cheeni", "2 bori", "Cheeni")} {
 		text, speak := l.in("hi")
 		if !strings.Contains(text, "खत्म") || !strings.Contains(speak, "खत्म") {
 			t.Errorf("out of stock not said plainly: %q", text)
@@ -40,7 +40,7 @@ func TestOutOfStockLinesNameTheProblem(t *testing.T) {
 }
 
 func TestEmptiedStockIsNotAlsoCalledLow(t *testing.T) {
-	l := lStockNowOut.f("Cheeni", 2, "bori", "Cheeni").join(lOrderAskShort.f("Shree Balaji Agencies", 5, "bori"))
+	l := lStockNowOut.f("Cheeni", "2 bori", "Cheeni").join(lOrderAskShort.f("Shree Balaji Agencies", "5 bori"))
 	text, _ := l.in("hi")
 	if strings.Contains(text, "कम है") {
 		t.Fatalf("out of stock should not also say low: %q", text)

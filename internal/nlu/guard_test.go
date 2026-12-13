@@ -126,7 +126,7 @@ func TestInjectedModelOutputIsDefused(t *testing.T) {
 func TestStockMovesInRules(t *testing.T) {
 	cases := []struct {
 		text, intent, product string
-		qty                   int
+		qty                   float64
 	}{
 		{"aate ki 10 bori aa gayi", StockIn, "Aata", 10},
 		{"chawal ki 5 bori aayi hai", StockIn, "Chawal", 5},
@@ -138,7 +138,7 @@ func TestStockMovesInRules(t *testing.T) {
 	for _, c := range cases {
 		in, _ := Rules{}.Parse(context.Background(), c.text, "", testCtx)
 		if in.Type != c.intent || in.Product != c.product || in.Qty != c.qty {
-			t.Errorf("%q: got %s/%s/%d want %s/%s/%d", c.text, in.Type, in.Product, in.Qty, c.intent, c.product, c.qty)
+			t.Errorf("%q: got %s/%s/%v want %s/%s/%v", c.text, in.Type, in.Product, in.Qty, c.intent, c.product, c.qty)
 		}
 	}
 	in, _ := Rules{}.Parse(context.Background(), "Sharma ji ke paise aa gaye 500", "", testCtx)

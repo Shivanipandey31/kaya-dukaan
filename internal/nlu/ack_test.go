@@ -16,7 +16,7 @@ var (
 )
 
 func TestABareOkIsAnAckNotAYes(t *testing.T) {
-	for _, asking := range []string{"", "confirm"} {
+	for _, asking := range []string{"", "confirm", AskOrder} {
 		for _, text := range bareAcks {
 			in, _ := Rules{}.Parse(context.Background(), text, "hi", Context{Asking: asking})
 			if in.Type != Ack {
@@ -27,16 +27,18 @@ func TestABareOkIsAnAckNotAYes(t *testing.T) {
 }
 
 func TestAClearYesConfirms(t *testing.T) {
-	for _, text := range clearYeses {
-		in, _ := Rules{}.Parse(context.Background(), text, "hi", Context{Asking: "confirm"})
-		if in.Type != Yes {
-			t.Errorf("%q: got %s, want yes", text, in.Type)
+	for _, asking := range []string{"confirm", AskOrder} {
+		for _, text := range clearYeses {
+			in, _ := Rules{}.Parse(context.Background(), text, "hi", Context{Asking: asking})
+			if in.Type != Yes {
+				t.Errorf("asking %q, %q: got %s, want yes", asking, text, in.Type)
+			}
 		}
 	}
 }
 
 func TestANoStaysANo(t *testing.T) {
-	for _, asking := range []string{"", "confirm"} {
+	for _, asking := range []string{"", "confirm", AskOrder} {
 		for _, text := range clearNos {
 			in, _ := Rules{}.Parse(context.Background(), text, "hi", Context{Asking: asking})
 			if in.Type != No {

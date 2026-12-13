@@ -24,6 +24,8 @@ type AdminShop struct {
 	Paused      bool          `json:"paused"`
 	IsDemo      bool          `json:"is_demo"`
 	Billing     billing.State `json:"billing"`
+	// OwnerShops is how many shops the owner's number owns, this one included. Each pays on its own.
+	OwnerShops int `json:"owner_shops"`
 }
 
 // AdminCounts sums up the shops other than the demo shop.
@@ -45,11 +47,13 @@ type AdminOverview struct {
 
 const adminShopQuery = `
 SELECT s.id, s.name, s.owner_name, COALESCE(s.phone, ''), s.created_at, s.onboarded, s.paused, s.is_demo,
-       s.paid_until, s.plan, s.admin_paused, now(), m.at, e.n
+       s.paid_until, s.plan, s.admin_paused, now(), m.at, e.n, o.n
 FROM shops s
 LEFT JOIN LATERAL (SELECT created_at AS at FROM messages WHERE shop_id = s.id AND role = 'owner' ORDER BY id DESC LIMIT 1) m ON true
 CROSS JOIN LATERAL (SELECT count(*)::int AS n FROM entries
                     WHERE shop_id = s.id AND undone_at IS NULL AND created_at > now() - interval '7 days') e
+CROSS JOIN LATERAL (SELECT count(*)::int AS n FROM shop_members
+                    WHERE phone = s.phone AND role = 'owner' AND removed_at IS NULL) o
 %s
 ORDER BY s.is_demo DESC, s.id`
 
@@ -64,7 +68,7 @@ func (s *Store) scanAdminShop(r pgx.CollectableRow) (adminRow, error) {
 	var plan string
 	var adminPaused bool
 	err := r.Scan(&a.ID, &a.Name, &a.OwnerName, &a.Phone, &a.CreatedAt, &a.Onboarded, &a.Paused, &a.IsDemo,
-		&paidUntil, &plan, &adminPaused, &a.now, &a.LastActive, &a.EntriesWeek)
+		&paidUntil, &plan, &adminPaused, &a.now, &a.LastActive, &a.EntriesWeek, &a.OwnerShops)
 	a.Billing = billing.Derive(a.now, paidUntil, plan, adminPaused, a.IsDemo, s.Periods.Grace)
 	return a, err
 }

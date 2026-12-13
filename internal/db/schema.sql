@@ -1,7 +1,7 @@
 CREATE TABLE IF NOT EXISTS shops (
     id          BIGSERIAL PRIMARY KEY,
     name        TEXT NOT NULL DEFAULT '',
-    phone       TEXT UNIQUE,
+    phone       TEXT,
     lang        TEXT NOT NULL DEFAULT 'hi',
     onboarded   BOOLEAN NOT NULL DEFAULT FALSE,
     paused      BOOLEAN NOT NULL DEFAULT FALSE,
@@ -55,9 +55,9 @@ CREATE TABLE IF NOT EXISTS products (
     name           TEXT NOT NULL,
     aliases        TEXT[] NOT NULL DEFAULT '{}',
     unit           TEXT NOT NULL DEFAULT '',
-    stock          INT NOT NULL DEFAULT 0,
-    reorder_level  INT NOT NULL DEFAULT 0,
-    reorder_qty    INT NOT NULL DEFAULT 0,
+    stock          NUMERIC(18,6) NOT NULL DEFAULT 0,
+    reorder_level  NUMERIC(18,6) NOT NULL DEFAULT 0,
+    reorder_qty    NUMERIC(18,6) NOT NULL DEFAULT 0,
     distributor_id BIGINT REFERENCES distributors(id) ON DELETE SET NULL
 );
 
@@ -66,7 +66,7 @@ CREATE TABLE IF NOT EXISTS orders (
     shop_id        BIGINT NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
     distributor_id BIGINT NOT NULL REFERENCES distributors(id) ON DELETE CASCADE,
     product_id     BIGINT REFERENCES products(id) ON DELETE SET NULL,
-    qty            INT NOT NULL,
+    qty            NUMERIC(18,6) NOT NULL,
     unit           TEXT NOT NULL DEFAULT '',
     message        TEXT NOT NULL,
     status         TEXT NOT NULL DEFAULT 'confirmed',
@@ -120,7 +120,7 @@ CREATE TABLE IF NOT EXISTS stock_moves (
     id          BIGSERIAL PRIMARY KEY,
     shop_id     BIGINT NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
     product_id  BIGINT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
-    delta       INT NOT NULL,
+    delta       NUMERIC(18,6) NOT NULL,
     transcript  TEXT NOT NULL DEFAULT '',
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
     undone_at   TIMESTAMPTZ
@@ -153,7 +153,9 @@ CREATE TABLE IF NOT EXISTS shop_members (
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
     removed_at  TIMESTAMPTZ
 );
-CREATE UNIQUE INDEX IF NOT EXISTS shop_members_phone ON shop_members (phone) WHERE removed_at IS NULL;
+DROP INDEX IF EXISTS shop_members_phone;
+CREATE UNIQUE INDEX IF NOT EXISTS shop_members_shop_phone ON shop_members (shop_id, phone) WHERE removed_at IS NULL;
+CREATE INDEX IF NOT EXISTS shop_members_by_phone ON shop_members (phone) WHERE removed_at IS NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS shop_members_one_owner ON shop_members (shop_id) WHERE role = 'owner' AND removed_at IS NULL;
 CREATE INDEX IF NOT EXISTS shop_members_shop ON shop_members (shop_id);
 
@@ -215,6 +217,7 @@ CREATE INDEX IF NOT EXISTS contact_state_expires ON contact_state (expires_at);
 
 -- A check is added NOT VALID so old rows never stop a start, then validated once they all pass.
 -- To change one, give it a new name and drop the old one.
+ALTER TABLE actions DROP CONSTRAINT IF EXISTS actions_ref_table_check;
 DO $$
 DECLARE
     c record;
@@ -222,7 +225,7 @@ BEGIN
     FOR c IN SELECT * FROM (VALUES
         ('orders', 'orders_status_check', $q$status IN ('confirmed', 'sent')$q$),
         ('reminders', 'reminders_status_check', $q$status IN ('approved', 'sent', 'no_phone', 'expired', 'opted_out')$q$),
-        ('actions', 'actions_ref_table_check', $q$ref_table IN ('', 'customers', 'entries', 'orders', 'reminders', 'stock_moves', 'shop_members')$q$),
+        ('actions', 'actions_ref_table_check2', $q$ref_table IN ('', 'customers', 'entries', 'orders', 'reminders', 'stock_moves', 'shop_members', 'pack_changes')$q$),
         ('shops', 'shops_plan_check', $q$plan IN ('trial', 'paid')$q$),
         ('shops', 'shops_paid_has_end', $q$plan <> 'paid' OR paid_until IS NOT NULL$q$),
         ('entries', 'entries_amount_cap', $q$amount <= 1000000 OR undone_at IS NOT NULL$q$)
@@ -277,6 +280,39 @@ ALTER TABLE push_tokens DROP CONSTRAINT IF EXISTS push_tokens_token_key;
 CREATE UNIQUE INDEX IF NOT EXISTS push_tokens_shop_token ON push_tokens (shop_id, token);
 CREATE INDEX IF NOT EXISTS push_tokens_shop ON push_tokens (shop_id);
 CREATE INDEX IF NOT EXISTS push_tokens_member ON push_tokens (member_id);
+
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'shops'::regclass AND conname = 'shops_phone_key') THEN
+        ALTER TABLE shops DROP CONSTRAINT shops_phone_key;
+    END IF;
+END $$;
+ALTER TABLE shop_members ADD COLUMN IF NOT EXISTS active_at TIMESTAMPTZ;
+
+DO $$
+BEGIN
+    IF (SELECT format_type(atttypid, atttypmod) FROM pg_attribute WHERE attrelid = 'products'::regclass AND attname = 'stock') = 'integer' THEN
+        ALTER TABLE products ALTER COLUMN stock TYPE NUMERIC(18,6), ALTER COLUMN reorder_level TYPE NUMERIC(18,6), ALTER COLUMN reorder_qty TYPE NUMERIC(18,6);
+    END IF;
+    IF (SELECT format_type(atttypid, atttypmod) FROM pg_attribute WHERE attrelid = 'orders'::regclass AND attname = 'qty') = 'integer' THEN
+        ALTER TABLE orders ALTER COLUMN qty TYPE NUMERIC(18,6);
+    END IF;
+    IF (SELECT format_type(atttypid, atttypmod) FROM pg_attribute WHERE attrelid = 'stock_moves'::regclass AND attname = 'delta') = 'integer' THEN
+        ALTER TABLE stock_moves ALTER COLUMN delta TYPE NUMERIC(18,6);
+    END IF;
+END $$;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS packs JSONB NOT NULL DEFAULT '{}';
+
+CREATE TABLE IF NOT EXISTS pack_changes (
+    id          BIGSERIAL PRIMARY KEY,
+    shop_id     BIGINT NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+    product_id  BIGINT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    before      JSONB NOT NULL,
+    after       JSONB NOT NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    undone_at   TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS pack_changes_shop ON pack_changes (shop_id);
 
 CREATE TABLE IF NOT EXISTS shop_locks (
     shop_id     BIGINT PRIMARY KEY,

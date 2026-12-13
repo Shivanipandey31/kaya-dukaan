@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!-- Debug builds only, not exported: it reads a file in the app's private storage. -->
+        <provider
+            android:name=".DebugSessionProvider"
+            android:authorities="${applicationId}.debugsession"
+            android:exported="false" />
+    </application>
+</manifest>

@@ -42,15 +42,47 @@ func hindiNumber(n int64) string {
 	return strings.Join(parts, " ")
 }
 
-var digitsRe = regexp.MustCompile(`\d[\d,]*`)
+var digitsRe = regexp.MustCompile(`\d[\d,]*(?:\.\d+)?`)
 
 // spellNumbersHindi replaces every number in a Hindi spoken line with words.
 func spellNumbersHindi(s string) string {
 	return digitsRe.ReplaceAllStringFunc(s, func(m string) string {
-		n, err := strconv.ParseInt(strings.ReplaceAll(m, ",", ""), 10, 64)
+		whole, frac, _ := strings.Cut(strings.ReplaceAll(m, ",", ""), ".")
+		n, err := strconv.ParseInt(whole, 10, 64)
 		if err != nil {
 			return m
 		}
+		if frac = strings.TrimRight(frac, "0"); frac != "" {
+			return hindiFraction(n, frac)
+		}
 		return hindiNumber(n)
 	})
+}
+
+// hindiFraction says n.frac: halves and quarters the way people say them, साढ़े सोलह, सवा सोलह,
+// पौने सत्रह, and anything else as दशमलव and its digits, so 16.5 is never read "सोलह.पाँच".
+func hindiFraction(n int64, frac string) string {
+	switch {
+	case frac == "5" && n == 0:
+		return "आधा"
+	case frac == "5" && n == 1:
+		return "डेढ़"
+	case frac == "5" && n == 2:
+		return "ढाई"
+	case frac == "5":
+		return "साढ़े " + hindiNumber(n)
+	case frac == "25" && n == 0:
+		return "पाव"
+	case frac == "25":
+		return "सवा " + hindiNumber(n)
+	case frac == "75" && n == 0:
+		return "पौन"
+	case frac == "75":
+		return "पौने " + hindiNumber(n+1)
+	}
+	digits := make([]string, 0, len(frac))
+	for _, d := range frac {
+		digits = append(digits, hindiNumber(int64(d-'0')))
+	}
+	return hindiNumber(n) + " दशमलव " + strings.Join(digits, " ")
 }
