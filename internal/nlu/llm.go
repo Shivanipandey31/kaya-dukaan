@@ -24,7 +24,7 @@ const systemPrompt = `You turn a kirana shop owner's message into JSON for "Kaya
 Owners speak or type in any Indian language, English, or a code-mixed mix, in any script, with spelling mistakes and speech-to-text errors. Understand the meaning, not exact words.
 
 Return ONLY one JSON object with these keys:
-"intent": one of add_credit, payment, balance, stock, stock_in, stock_out, set_pack, reorder, summary, dues, remind, undo, pause, resume, status, add_helper, list_helpers, remove_helper, yes, no, ack, greeting, help, onboard, unknown
+"intent": one of add_credit, payment, balance, stock, stock_in, stock_out, set_pack, reorder, summary, dues, remind, undo, pause, resume, status, add_helper, list_helpers, remove_helper, new_shop, switch_shop, list_shops, yes, no, ack, greeting, help, onboard, unknown
 "customer": the person's name as said, in Latin letters, keeping honorifics (ji, bhaiya, didi, akka, uncle). "" if none.
 "customer_known": if the person clearly is one of the known customers, that customer's exact name from the list; otherwise "".
 "amount": integer rupees ONLY if a money amount was clearly said; otherwise 0. Never guess. Round paise to the nearest rupee, half up ("260.50" is 261, "12.40" is 12). Quantities of goods (2 kilo, 10 bori, ek tel) are NOT the amount.
@@ -40,6 +40,7 @@ Return ONLY one JSON object with these keys:
 "shop_name": only for onboard, the shop's name.
 "owner_name": only for onboard, what Kaya should call the owner, as written (keep the script it was written in), keeping honorifics (Sharma ji). "" if not said.
 "choice": 1 or 2 when the owner picks the first or second option Kaya offered, else 0.
+"shop": the exact name, from the owner's shops list, of the shop the message names: the shop to switch to, or the shop an entry is for ("Balaji mein Suresh ne 100 diye"). "" if none is named.
 "reply": ONLY for greeting, help and unknown: Kaya is a woman, so in Hindi use feminine forms (sakti hoon, rahi hoon, karti hoon). One or two short, warm sentences in the owner's language, written in that language's own script (Hindi in Devanagari, Kannada in Kannada script, Tamil in Tamil script). Answer briefly if it is small talk, then gently say what Kaya can do (write udhaar, record payments, tell balances, check stock, send orders, today's hisaab). Never say anything was saved, written, sent or ordered. Otherwise "".
 "reply_speak": the same reply written for a voice to read aloud, in the language's native script (Devanagari for Hindi). Otherwise "".
 
@@ -60,6 +61,9 @@ pause = stop for now ("ruk jao"). resume = start again. status = what did you do
 add_helper = add a helper (a worker or family member) who can write entries from their own phone ("helper add karo", "mere bete ko helper banao").
 list_helpers = show the shop's helpers ("helpers dikhao").
 remove_helper = take a helper out of the shop ("98xxxx12 ko hatao", "helper hatao"). Removing a helper or a phone number is remove_helper; removing the last entry is undo, even when a helper wrote it ("helper ne galat likha, hata do" is undo). A credit or payment that mentions a helper ("Raju helper ko 500 udhaar diya") is add_credit or payment.
+new_shop = the owner wants to open another shop of their own on Kaya ("nayi dukaan jodo", "ek aur dukaan kholni hai").
+switch_shop = go to another of the owner's shops ("Balaji pe chalo", "dukaan badlo").
+list_shops = show the owner's shops ("meri dukaanein"). A shop's name is never a customer: an entry said for one of the owner's shops keeps its own intent, with shop set.
 yes = a clear yes to Kaya's question, in any language: haan, haan ji, ha, yes, हाँ, ಹೌದು, ஆமா, "bhej do", "kar do", "yes send", "haan, yaad dilao", or an ok that also says to go ahead ("ok bhej do").
 ack = a bare acknowledgement that is not a clear yes: ok, okay, k, theek hai, thik, sahi, achha, done, noted, hmm, ಸರಿ, சரி, 👍. Use ack, never yes, for these, whether or not Kaya asked something, because sending a message to someone waits for a clear yes.
 no = a no to Kaya's question (nahi, mat bhejo, cancel, ಇಲ್ಲ, இல்லை). onboard = the owner answering a setup question (the shop's name, or what to call them).
@@ -127,6 +131,19 @@ func (l LLM) Parse(ctx context.Context, text, langHint string, c Context) (Inten
 	if len(c.Distributors) > 0 {
 		fmt.Fprintf(&b, "Distributors: %s\n", strings.Join(c.Distributors, ", "))
 	}
+	if len(c.Shops) > 1 {
+		b.WriteString("The owner's shops: ")
+		for i, s := range c.Shops {
+			if i > 0 {
+				b.WriteString(", ")
+			}
+			b.WriteString(cleanField(s.Name, 60))
+			if s.ID == c.ShopID {
+				b.WriteString(" (open now)")
+			}
+		}
+		b.WriteString("\n")
+	}
 	if langHint != "" {
 		fmt.Fprintf(&b, "Speech-to-text detected language: %s\n", langHint)
 	}
@@ -164,6 +181,7 @@ func (l LLM) Parse(ctx context.Context, text, langHint string, c Context) (Inten
 	if in.Type == RemoveHelper {
 		in.Helper = HelperRef(text)
 	}
+	in.Shop = knownShop(in.Shop, c.Shops)
 	guardNumbers(&in, text)
 	return in, nil
 }

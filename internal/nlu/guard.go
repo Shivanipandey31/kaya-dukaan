@@ -24,6 +24,7 @@ var validIntents = map[string]bool{
 	Summary: true, Dues: true, Remind: true, Undo: true, Pause: true, Resume: true, Status: true,
 	Yes: true, No: true, Ack: true, Greeting: true, Help: true, Onboard: true, Unknown: true,
 	AddHelper: true, ListHelpers: true, RemoveHelper: true,
+	NewShop: true, SwitchShop: true, ListShops: true,
 }
 
 var (
@@ -105,6 +106,7 @@ func Sanitize(in *Intent) {
 		in.UnitPlus = ""
 	}
 	in.ShopName = cleanField(in.ShopName, 60)
+	in.Shop = cleanField(in.Shop, 60)
 	in.OwnerName = cleanField(in.OwnerName, 40)
 	in.AmountSaid = cleanField(in.AmountSaid, 40)
 	if len(in.Lang) != 2 {
