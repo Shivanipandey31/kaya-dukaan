@@ -1220,3 +1220,31 @@ func (Rules) ContactWants(_ context.Context, text string) (string, error) {
 	}
 	return "", nil
 }
+
+// joinPhrases ask to use Kaya for one's own shop. The list is short on purpose: a roman "app" is
+// also "aap", so it counts only next to download or as a Devanagari ऐप, and a bare "kaya" in a
+// reply ("Kaya ne message bheja") is not enough.
+var joinPhrases = []string{
+	"kaya chahiye", "kaya chahie", "kaya chaiye", "kaya use", "use kaya", "kaya istemal",
+	"kaya kaise milega", "kaya kaise milegi", "want kaya", "get kaya", "join kaya", "try kaya",
+	"sign up kaise", "signup kaise", "sign up kese", "signup kese", "sain ap kaise", "sainap kaise",
+	"kaise sign up", "kaise signup", "kaise sain ap", "kaise sainap", "sign up karna", "signup karna", "sain ap karna",
+	"how to sign up", "how to signup", "how do i sign up", "how can i sign up", "how do i signup", "how can i signup",
+	"app kaise milega", "app kaise milegi", "aip kaise milega", "aip kaise milegi", "aip kahan se",
+	"app download", "aip download", "download app", "download the app", "download kaya",
+	"aip chahie", "aip chahiye", "aip ka link", "aip link",
+}
+
+// WantsKaya reads a short message from a customer or distributor that asks to use Kaya
+// themselves: "mujhe bhi kaya chahiye", "sign up kaise karu", "ऐप कैसे मिलेगा".
+func WantsKaya(text string) bool {
+	toks := Tokens(text)
+	if len(toks) == 0 || len(toks) > 12 {
+		return false
+	}
+	canon := make([]string, len(toks))
+	for i, t := range toks {
+		canon[i] = Canon(t)
+	}
+	return anyOf(canon, joinPhrases...)
+}

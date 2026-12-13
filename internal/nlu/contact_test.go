@@ -87,3 +87,37 @@ func TestBothParsersReadContacts(t *testing.T) {
 	var _ ContactReader = Rules{}
 	var _ ContactReader = LLM{}
 }
+
+func TestWantsKayaTakesOnlyAClearAskToUseKaya(t *testing.T) {
+	cases := map[string]bool{
+		"mujhe bhi kaya chahiye":            true,
+		"Mujhe bhi Kaya chahiye bhai":       true,
+		"sign up kaise karu":                true,
+		"Signup kaise kare?":                true,
+		"app kaise milega":                  true,
+		"I want to use Kaya":                true,
+		"how do I sign up?":                 true,
+		"kaya app download kaise kare":      true,
+		"मुझे भी काया चाहिए":                true,
+		"साइन अप कैसे करूँ":                 true,
+		"ऐप कैसे मिलेगा":                    true,
+		"okay kal bhejunga":                 false,
+		"Okay":                              false,
+		"Hello":                             false,
+		"Mera account 0 kr do":              false,
+		"kya chahiye":                       false,
+		"क्या चाहिए":                        false,
+		"aap kaise ho":                      false,
+		"aap kahan se ho":                   false,
+		"Kaya ne message bheja, kaun hai?":  false,
+		"maal kal aayega, kya chahiye aur?": false,
+		"kal tak de dunga":                  false,
+		"STOP":                              false,
+		"sign up kaise karu, ye bahut lambi baat hai jo main aapko bata raha hoon": false,
+	}
+	for text, want := range cases {
+		if got := WantsKaya(text); got != want {
+			t.Errorf("WantsKaya(%q) = %v, want %v", text, got, want)
+		}
+	}
+}

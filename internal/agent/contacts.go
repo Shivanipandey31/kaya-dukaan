@@ -31,6 +31,8 @@ const (
 	cStopped   = "Theek hai, ab *%s* ki taraf se aapko reminder nahi aayenge. Dobara chahiye to START likhiye."
 	cStarted   = "Theek hai, *%s* ki taraf se reminder phir se chalu ho gaye."
 	cVoiceNote = "🎙️ voice note"
+	cClosed    = "Ye Kaya ka automatic number hai, yahan baat nahi hoti. Dukaan se seedhe baat kijiye."
+	cJoin      = "📲 Apni dukaan ke liye Kaya chahiye? App download karke sign up kijiye: %s"
 )
 
 // ContactInput is a message to Kaya's number from a phone that a shop saved as a customer or
@@ -87,8 +89,13 @@ func (a *Agent) Contact(ctx context.Context, in ContactInput) (reply string, han
 	if err != nil || ref == nil {
 		return reply, true, err
 	}
-	customer := slices.ContainsFunc(refs, func(r store.ContactRef) bool { return r.ShopID == ref.ShopID && r.Kind == store.KindCustomer })
-	reply, err = a.contactSaid(ctx, *ref, in, msgs, picked, customer)
+	var mine []store.ContactRef
+	for _, r := range refs {
+		if r.ShopID == ref.ShopID {
+			mine = append(mine, r)
+		}
+	}
+	reply, err = a.contactSaid(ctx, *ref, mine, in, msgs, picked)
 	return reply, true, err
 }
 
@@ -263,8 +270,12 @@ func canonJoin(toks []string) string {
 
 // contactSaid passes the messages on to the shop, each with any STOP or START it carries, and
 // tells the owner which fixed reply went back. A suspended shop gets nothing but a customer's STOP
-// or START; the contact is told once a day that the shop is not on Kaya.
-func (a *Agent) contactSaid(ctx context.Context, ref store.ContactRef, in ContactInput, msgs []contactMsg, picked, customer bool) (string, error) {
+// or START; the contact is told once a day that the shop is not on Kaya. Otherwise only
+// store.RepliesPerWindow messages within store.ReplyWindow of the shop's last order, cancel or
+// reminder to the number are passed on, a STOP, START or wrong number always; past that the contact
+// is told once a day that nobody reads this number, and a voice note is not heard. A message
+// asking to use Kaya gets the sign-up link instead, when there is one.
+func (a *Agent) contactSaid(ctx context.Context, ref store.ContactRef, refs []store.ContactRef, in ContactInput, msgs []contactMsg, picked bool) (string, error) {
 	shop, err := a.Store.Shop(ctx, ref.ShopID)
 	if err != nil || shop == nil {
 		return "", err
@@ -277,8 +288,19 @@ func (a *Agent) contactSaid(ctx context.Context, ref store.ContactRef, in Contac
 		return "", err
 	}
 	suspended := shop.Billing.Status == billing.Suspended
+	customer := slices.ContainsFunc(refs, func(r store.ContactRef) bool { return r.Kind == store.KindCustomer })
+	room, err := a.contactRoom(ctx, shop.ID, refs)
+	if err != nil {
+		return "", err
+	}
 	texts, wants, cut := make([]string, len(msgs)), make([]string, len(msgs)), make([]bool, len(msgs))
+	skip, join := make([]bool, len(msgs)), make([]bool, len(msgs))
+	dropped, joined := false, false
 	for i, m := range msgs {
+		if !suspended && m.voice && room <= 0 {
+			skip[i], dropped = true, true
+			continue
+		}
 		text := m.text
 		if m.voice && len(m.audio) > 0 && !suspended && in.Hear != nil {
 			if text, err = in.Hear(ctx, shop); err != nil {
@@ -292,6 +314,17 @@ func (a *Agent) contactSaid(ctx context.Context, ref store.ContactRef, in Contac
 		if customer {
 			wants[i] = a.contactWants(ctx, texts[i], !suspended)
 		}
+		switch {
+		case suspended, texts[i] == "" && !m.voice:
+		case wants[i] != "" || !customer && nlu.ReminderWord(texts[i]) != "":
+			room--
+		case room <= 0:
+			skip[i], dropped = true, true
+		case a.SignupURL != "" && nlu.WantsKaya(texts[i]):
+			join[i], joined = true, true
+		default:
+			room--
+		}
 	}
 	ctx, unlock, err := a.lockShop(ctx, shop.ID)
 	if err != nil {
@@ -301,7 +334,7 @@ func (a *Agent) contactSaid(ctx context.Context, ref store.ContactRef, in Contac
 	reply := ""
 	var forwards [][]line
 	for i, m := range msgs {
-		if texts[i] == "" && !m.voice {
+		if skip[i] || join[i] || texts[i] == "" && !m.voice {
 			continue
 		}
 		said := shown(texts[i], m.voice)
@@ -356,10 +389,12 @@ func (a *Agent) contactSaid(ctx context.Context, ref store.ContactRef, in Contac
 		forwards = append(forwards, append([]line{lContactSaid.fl(same(c.Name), contactKind(c.Kind), same(quoted(said)), same(showPhone(in.Phone)))}, notes...))
 		a.changed(shop.ID)
 	}
-	if len(forwards) == 0 && !suspended && reply == "" {
-		return "", nil
+	if len(forwards) > 0 || suspended || reply != "" {
+		if reply, err = a.contactReply(ctx, in.Phone, shop, reply, picked, suspended); err != nil {
+			return "", err
+		}
 	}
-	if reply, err = a.contactReply(ctx, in.Phone, shop, reply, picked, suspended); err != nil {
+	if reply, err = a.contactMore(ctx, in.Phone, reply, joined, dropped); err != nil {
 		return "", err
 	}
 	if n := len(forwards); n > 0 && reply != "" {
@@ -392,6 +427,52 @@ func (a *Agent) contactReply(ctx context.Context, phone string, shop *store.Shop
 		return fmt.Sprintf(cShopOff, shop.Name), nil
 	}
 	return fmt.Sprintf(cAck, shop.Name), nil
+}
+
+// contactRoom is how many more of this contact's messages the shop takes now: none once
+// store.ReplyWindow has passed since it last wrote to the number.
+func (a *Agent) contactRoom(ctx context.Context, shopID int64, refs []store.ContactRef) (int, error) {
+	var since time.Time
+	open := false
+	for _, r := range refs {
+		open = open || r.Open
+		if r.Sent.After(since) {
+			since = r.Sent
+		}
+	}
+	if !open {
+		return 0, nil
+	}
+	n, err := a.Store.ContactRepliesSince(ctx, shopID, refs, since)
+	return store.RepliesPerWindow - n, err
+}
+
+// contactMore adds to reply the sign-up link for a contact who asked for Kaya, and the line that
+// nobody reads this number for one whose message was not passed on, each at most once a day.
+func (a *Agent) contactMore(ctx context.Context, phone, reply string, joined, dropped bool) (string, error) {
+	var lines []string
+	link := fmt.Sprintf(cJoin, a.SignupURL)
+	if reply != "" {
+		lines = append(lines, reply)
+	}
+	if joined {
+		if due, err := a.Store.ClaimContactState(ctx, phone, "join", contactAckEvery); err != nil {
+			return "", err
+		} else if due {
+			lines = append(lines, link)
+		}
+	}
+	if dropped {
+		if due, err := a.Store.ClaimContactState(ctx, phone, "closed", contactAckEvery); err != nil {
+			return "", err
+		} else if due {
+			lines = append(lines, cClosed)
+			if a.SignupURL != "" && !slices.Contains(lines, link) {
+				lines = append(lines, link)
+			}
+		}
+	}
+	return strings.Join(lines, "\n\n"), nil
 }
 
 // quoted marks every line of a contact's message as a WhatsApp quote, so nothing they write can

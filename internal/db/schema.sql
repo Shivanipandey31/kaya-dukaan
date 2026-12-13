@@ -178,6 +178,7 @@ ALTER TABLE pending ADD COLUMN IF NOT EXISTS member_id BIGINT REFERENCES shop_me
 CREATE INDEX IF NOT EXISTS entries_member ON entries (member_id);
 CREATE INDEX IF NOT EXISTS actions_member ON actions (member_id);
 CREATE INDEX IF NOT EXISTS messages_member ON messages (member_id);
+CREATE INDEX IF NOT EXISTS messages_contact ON messages (shop_id, created_at) WHERE role = 'contact';
 CREATE INDEX IF NOT EXISTS shop_members_added_by ON shop_members (added_by);
 CREATE INDEX IF NOT EXISTS join_codes_created_by ON join_codes (created_by);
 
