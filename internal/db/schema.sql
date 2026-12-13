@@ -222,7 +222,15 @@ CREATE INDEX IF NOT EXISTS contact_state_expires ON contact_state (expires_at);
 
 -- A check is added NOT VALID so old rows never stop a start, then validated once they all pass.
 -- To change one, give it a new name and drop the old one.
+-- An order's goods: 'awaited' until the owner says they came ('received', with the stock move that
+-- added them) or stops waiting ('dropped'). Orders from before this are 'none'.
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS goods TEXT NOT NULL DEFAULT 'none';
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS goods_move_id BIGINT REFERENCES stock_moves(id) ON DELETE SET NULL;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS goods_at TIMESTAMPTZ;
+CREATE INDEX IF NOT EXISTS orders_goods_awaited ON orders (shop_id) WHERE goods = 'awaited';
+
 ALTER TABLE actions DROP CONSTRAINT IF EXISTS actions_ref_table_check;
+ALTER TABLE actions DROP CONSTRAINT IF EXISTS actions_ref_table_check2;
 DO $$
 DECLARE
     c record;
@@ -230,7 +238,8 @@ BEGIN
     FOR c IN SELECT * FROM (VALUES
         ('orders', 'orders_status_check', $q$status IN ('confirmed', 'sent')$q$),
         ('reminders', 'reminders_status_check', $q$status IN ('approved', 'sent', 'no_phone', 'expired', 'opted_out')$q$),
-        ('actions', 'actions_ref_table_check2', $q$ref_table IN ('', 'customers', 'entries', 'orders', 'reminders', 'stock_moves', 'shop_members', 'pack_changes')$q$),
+        ('orders', 'orders_goods_check', $q$goods IN ('none', 'awaited', 'received', 'dropped')$q$),
+        ('actions', 'actions_ref_table_check3', $q$ref_table IN ('', 'customers', 'entries', 'orders', 'reminders', 'stock_moves', 'shop_members', 'pack_changes', 'products', 'distributors')$q$),
         ('shops', 'shops_plan_check', $q$plan IN ('trial', 'paid')$q$),
         ('shops', 'shops_paid_has_end', $q$plan <> 'paid' OR paid_until IS NOT NULL$q$),
         ('entries', 'entries_amount_cap', $q$amount <= 1000000 OR undone_at IS NOT NULL$q$)
