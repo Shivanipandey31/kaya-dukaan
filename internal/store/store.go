@@ -348,7 +348,15 @@ func (s *Store) SetShopName(ctx context.Context, shopID int64, name string) erro
 }
 
 func (s *Store) SetLang(ctx context.Context, shopID int64, lang string) error {
-	return changed(s.shop(shopID).exec(ctx, `UPDATE shops SET lang = $2 WHERE id = $1`, shopID, lang))
+	return changed(s.shop(shopID).exec(ctx, `UPDATE shops SET lang = $2,
+  lang_soon_at = CASE WHEN lang = $2 THEN lang_soon_at END WHERE id = $1`, shopID, lang))
+}
+
+// LangSoonOnce reports whether this is the first time WhatsApp tells the shop that its language,
+// picked in the app, is coming soon, and records that it has. A new language is told again.
+func (s *Store) LangSoonOnce(ctx context.Context, shopID int64) (bool, error) {
+	tag, err := s.shop(shopID).exec(ctx, `UPDATE shops SET lang_soon_at = now() WHERE id = $1 AND lang_soon_at IS NULL`, shopID)
+	return err == nil && tag.RowsAffected() == 1, err
 }
 
 func (s *Store) SetPaused(ctx context.Context, shopID int64, paused bool) error {

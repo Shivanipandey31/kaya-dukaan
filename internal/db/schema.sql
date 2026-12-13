@@ -213,6 +213,8 @@ ALTER TABLE customers ADD COLUMN IF NOT EXISTS replied_at TIMESTAMPTZ;
 -- A number picked from the owner's phone contacts that Kaya shows and asks about once, before the
 -- first reminder goes to it.
 ALTER TABLE customers ADD COLUMN IF NOT EXISTS phone_check BOOLEAN NOT NULL DEFAULT FALSE;
+-- When WhatsApp told the shop its language (picked in the app) is coming soon; cleared when it changes.
+ALTER TABLE shops ADD COLUMN IF NOT EXISTS lang_soon_at TIMESTAMPTZ;
 
 ALTER TABLE reminders ADD COLUMN IF NOT EXISTS sent_at TIMESTAMPTZ;
 ALTER TABLE orders ADD COLUMN IF NOT EXISTS sent_at TIMESTAMPTZ;

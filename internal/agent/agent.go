@@ -76,7 +76,7 @@ type Agent struct {
 	// OnNewKhata is told of a khata opened without a number, so the owner's app can look it up in
 	// the phone's contacts. It must not block.
 	OnNewKhata func(shopID, customerID int64)
-	Log           *slog.Logger
+	Log        *slog.Logger
 }
 
 type Input struct {
@@ -611,8 +611,19 @@ func (a *Agent) respond(ctx context.Context, shop *store.Shop, in Input) (*Reply
 		intent.Lang = hint
 	}
 	lang = intent.Lang
+	if in.Source == "whatsapp" {
+		lang, _ = whatsappLang(lang, text, shop.Lang)
+	}
 	t := turn{a: a, shop: shop, data: data, in: in, intent: &intent, lang: lang, text: text, member: in.Member}
+	r, err := t.respond(ctx, pending, setup)
+	if err == nil {
+		err = a.tellSoon(ctx, &t, r)
+	}
+	return r, err
+}
 
+func (t *turn) respond(ctx context.Context, pending *store.Pending, setup setupState) (*Reply, error) {
+	shop, intent, lang := t.shop, t.intent, t.lang
 	if !shop.Onboarded {
 		r, err := t.onboard(ctx, setup)
 		return t.tag(r), err
@@ -656,6 +667,8 @@ type turn struct {
 	lang   string
 	text   string
 	member *store.Member
+	// soonSaid is set once the reply already says which languages are coming.
+	soonSaid bool
 }
 
 func (t *turn) tag(r *Reply) *Reply {
@@ -1890,10 +1903,12 @@ func (t *turn) status(ctx context.Context) (*Reply, error) {
 // setupState is where a new shop is in setup. The step comes from the shop row: no name yet, or a
 // name and no owner answer. Entries said before setup is done wait in the pending question.
 type setupState struct {
-	Held    []heldEntry `json:"held,omitempty"`
-	expired []heldEntry
-	greeted bool
-	away    bool
+	Held []heldEntry `json:"held,omitempty"`
+	// LangAsked is set while the WhatsApp welcome's language question waits for an answer.
+	LangAsked bool `json:"lang_asked,omitempty"`
+	expired   []heldEntry
+	greeted   bool
+	away      bool
 }
 
 // heldEntry is an entry said before setup was done. Kaya reads it back ("phir Ramesh ke ₹200 likh
@@ -2003,6 +2018,11 @@ func (t *turn) onboard(ctx context.Context, s setupState) (*Reply, error) {
 
 func (t *turn) setupStep(ctx context.Context, s setupState) (*Reply, error) {
 	q := s.question(t.shop)
+	if s.LangAsked && q != nlu.SetupOwner {
+		if r, done, err := t.langAnswer(ctx, &s); done {
+			return r, err
+		}
+	}
 	switched, err := t.setupLang(ctx, q == nlu.SetupStart)
 	if err != nil {
 		return nil, err
@@ -2050,6 +2070,8 @@ func (t *turn) askedShop(ctx context.Context, s setupState, q string, switched b
 		}
 		return sayRich(rDropHeld.then(rAskShop), t.lang).with("cancelled", nil), nil
 	case in.Type == nlu.Onboard && name != "":
+	case q == nlu.SetupStart && t.whatsapp():
+		return t.askLang(ctx, s)
 	case q == nlu.SetupStart:
 		return sayRich(rIntro.then(rPitch).then(rAskShop), t.lang).with("welcome", nil), nil
 	default:
@@ -2191,6 +2213,11 @@ func (t *turn) setupLang(ctx context.Context, first bool) (bool, error) {
 	case nlu.EnglishSentence(t.text):
 		lang = "en"
 	}
+	// On WhatsApp a language not spoken yet changes nothing: the reply stays Hindi or English and the
+	// shop keeps the language picked in the app, unless the owner picks Hindi or English.
+	if t.whatsapp() && (!spoken(lang) || !spoken(t.shop.Lang) && nlu.AskedLang(t.text) == "") {
+		return false, nil
+	}
 	t.lang = lang
 	if lang == t.shop.Lang {
 		return false, nil
@@ -2218,7 +2245,12 @@ func (t *turn) askAgain(hint, question rich, switched bool, s setupState, restar
 }
 
 func (t *turn) finishSetup(ctx context.Context, owner string) error {
-	if err := t.a.Store.FinishOnboarding(ctx, t.shop.ID, t.shop.Name, owner, t.lang); err != nil {
+	lang := t.lang
+	if t.whatsapp() && !spoken(t.shop.Lang) {
+		// Kannada or Tamil, picked in the app, stays the shop's language while WhatsApp speaks Hindi.
+		lang = t.shop.Lang
+	}
+	if err := t.a.Store.FinishOnboarding(ctx, t.shop.ID, t.shop.Name, owner, lang); err != nil {
 		return err
 	}
 	if err := t.a.Store.StartTrial(ctx, t.shop.ID); err != nil {
