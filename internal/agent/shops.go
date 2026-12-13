@@ -298,7 +298,11 @@ func (t *turn) shopIntent(ctx context.Context) (*Reply, error) {
 			target = &t.in.Shops[i]
 		}
 	}
-	r, in, err := t.a.shopTurn(ctx, t.member.Phone, t.intent.Type, target, t.in.Shops, t.lang)
+	phone := t.in.Phone
+	if phone == "" {
+		phone = t.member.Phone
+	}
+	r, in, err := t.a.shopTurn(ctx, phone, t.intent.Type, target, t.in.Shops, t.lang)
 	if err != nil || in.Shop == nil || in.Shop.ID == t.shop.ID {
 		return r, err
 	}

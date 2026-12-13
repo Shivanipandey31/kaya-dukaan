@@ -1,6 +1,9 @@
 package agent
 
 import (
+	"bytes"
+	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -28,126 +31,6 @@ func TestSignupPhone(t *testing.T) {
 		if got != want || ok != (want != "") {
 			t.Errorf("SignupPhone(%q) = %q, %v; want %q", in, got, ok, want)
 		}
-	}
-}
-
-func TestSignupCode(t *testing.T) {
-	for in, want := range map[string]string{
-		"KAYA 482913":   "482913",
-		"kaya: 482 913": "482913",
-		"Kaaya 482913":  "482913",
-		"kayaa-482913":  "482913",
-		"काया ४८२९१३":   "482913",
-		"482913":        "482913",
-		"KAYA 48291":    "",
-		"KAYA":          "",
-		"Ramesh ne 200": "",
-		"KAYA 4829131":  "",
-	} {
-		if got, _ := signupCode(in); got != want {
-			t.Errorf("signupCode(%q) = %q, want %q", in, got, want)
-		}
-	}
-}
-
-func TestSignupCodeNamed(t *testing.T) {
-	for in, want := range map[string]bool{"KAYA 482913": true, "काया ४८२९१३": true, "482913": false, "code 482913": false} {
-		if _, named := signupCode(in); named != want {
-			t.Errorf("signupCode(%q) named %v, want %v", in, named, want)
-		}
-	}
-}
-
-func TestStartSignup(t *testing.T) {
-	a := &Agent{}
-	now := time.Now()
-	if _, err := a.StartSignup("12345", now); err != ErrBadPhone {
-		t.Fatalf("a short number: %v", err)
-	}
-	first, err := a.StartSignup("9812345678", now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(first.Code) != 6 || first.Phone != "919812345678" || first.Token == "" || !first.Expires.Equal(now.Add(signupFor)) {
-		t.Fatalf("start: %+v", first)
-	}
-	if st := a.SignupStatus(first.Token, now); st.Status != "waiting" {
-		t.Fatalf("a new sign-up is %+v", st)
-	}
-	if st := a.SignupStatus(first.Token, now.Add(signupFor+time.Second)); st.Status != "expired" {
-		t.Fatalf("a sign-up past ten minutes is %+v", st)
-	}
-	if st := a.SignupStatus("made-up", now); st.Status != "expired" {
-		t.Fatalf("an unknown token is %+v", st)
-	}
-}
-
-func TestANumberKeepsItsLastFiveCodes(t *testing.T) {
-	a := &Agent{}
-	now := time.Now()
-	var starts []*SignupStart
-	for i := range signupLive + 1 {
-		st, err := a.StartSignup("9812345678", now.Add(time.Duration(i)*time.Second))
-		if err != nil {
-			t.Fatalf("code %d: %v", i+1, err)
-		}
-		starts = append(starts, st)
-	}
-	at := now.Add(time.Minute)
-	if st := a.SignupStatus(starts[0].Token, at); st.Status != "expired" {
-		t.Fatalf("the oldest of six codes is %+v", st)
-	}
-	for i, s := range starts[1:] {
-		if st := a.SignupStatus(s.Token, at); st.Status != "waiting" {
-			t.Fatalf("code %d is %+v", i+2, st)
-		}
-		a.su.mu.Lock()
-		_, su := a.su.waiting("919812345678", s.Code, at)
-		a.su.mu.Unlock()
-		if su == nil {
-			t.Fatalf("code %d does not count", i+2)
-		}
-	}
-	a.su.mu.Lock()
-	_, su := a.su.waiting("919812345678", starts[1].Code, now.Add(signupFor+2*time.Second))
-	a.su.mu.Unlock()
-	if su != nil {
-		t.Fatal("a code past ten minutes still counts")
-	}
-}
-
-func TestTheWaitingListIsCapped(t *testing.T) {
-	a := &Agent{}
-	now := time.Now()
-	for i := range signupMax {
-		if _, err := a.StartSignup(fmt.Sprintf("9%09d", i), now); err != nil {
-			t.Fatalf("sign-up %d: %v", i+1, err)
-		}
-	}
-	if _, err := a.StartSignup("9812345678", now); err != ErrBusy {
-		t.Fatalf("past the cap: %v", err)
-	}
-	if _, err := a.StartSignup("9812345678", now.Add(signupFor+time.Second)); err != nil {
-		t.Fatalf("once the old ones expire: %v", err)
-	}
-}
-
-func TestAVerifiedSignUpIsKeptHalfAnHour(t *testing.T) {
-	a := &Agent{}
-	now := time.Now()
-	st, err := a.StartSignup("9812345678", now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	a.su.mu.Lock()
-	su := a.su.byToken[hashOf(st.Token)]
-	su.shopID, su.doneAt = 7, now
-	a.su.mu.Unlock()
-	if got := a.SignupStatus(st.Token, now.Add(signupKept-time.Second)); got.Status != "verified" || got.ShopID != 7 {
-		t.Fatalf("just inside the window: %+v", got)
-	}
-	if got := a.SignupStatus(st.Token, now.Add(signupKept+time.Second)); got.Status != "expired" {
-		t.Fatalf("after the window: %+v", got)
 	}
 }
 
@@ -181,53 +64,190 @@ func TestStrangerIsToldOnceADay(t *testing.T) {
 	}
 }
 
-func TestAVerifiedSignupGivesASessionOnce(t *testing.T) {
-	a := &Agent{}
-	now := time.Now()
-	st, err := a.StartSignup("9812345678", now)
+const otpPhone = "919800000011"
+
+func mustOTP(t *testing.T, a *Agent, phone, lang string, now time.Time) *OTP {
+	t.Helper()
+	o, err := a.StartOTP(phone, lang, now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, first := a.SignupSession(st.Token, now); got.Status != "waiting" || first {
-		t.Fatalf("waiting: %+v %v", got, first)
+	return o
+}
+
+func TestAnOTPIsSixDigitsInTheChosenLanguageWithNoLink(t *testing.T) {
+	a := &Agent{}
+	now := time.Now()
+	for i, lang := range []string{"hi", "en", "kn", "ta", "fr", ""} {
+		o := mustOTP(t, a, fmt.Sprintf("98000000%02d", 20+i), lang, now)
+		if len(o.Code) != 6 || strings.Trim(o.Code, "0123456789") != "" {
+			t.Fatalf("%s: code %q", lang, o.Code)
+		}
+		if !strings.Contains(o.Text, "*"+o.Code+"*") || !strings.Contains(o.Text, "🔐") || strings.Count(o.Text, "\n") != 2 {
+			t.Fatalf("%s: message %q", lang, o.Text)
+		}
+		if strings.Contains(o.Text, "http") || strings.Contains(o.Text, "wa.me") || strings.Contains(o.Text, "www") {
+			t.Fatalf("%s: the code message carries a link: %q", lang, o.Text)
+		}
+		if !o.Expires.Equal(now.Add(otpFor)) || !o.ResendAt.Equal(now.Add(otpEvery)) {
+			t.Fatalf("%s: expires %v resend %v", lang, o.Expires, o.ResendAt)
+		}
 	}
-	a.su.mu.Lock()
-	for _, su := range a.su.byToken {
-		su.doneAt, su.shopID, su.memberID, su.role = now, 7, 9, "owner"
+	want := map[string]string{"hi": "किसी को मत बताइए", "en": "Don't share it", "kn": "ಯಾರಿಗೂ ಹೇಳಬೇಡಿ", "ta": "யாரிடமும் சொல்லாதீர்கள்", "": "किसी को मत बताइए"}
+	for lang, w := range want {
+		// The sign-in code is called OTP in every language, so it never reads like the link code.
+		if got := otpMessage("482913", lang); !strings.Contains(got, w) || !strings.Contains(got, "Kaya Dukaan OTP: *482913*") {
+			t.Errorf("%q: %q, want it to contain %q", lang, got, w)
+		}
 	}
-	a.su.mu.Unlock()
-	if got, first := a.SignupSession(st.Token, now); got.Status != "verified" || got.ShopID != 7 || !first {
-		t.Fatalf("first: %+v %v", got, first)
-	}
-	if got, first := a.SignupSession(st.Token, now); got.Status != "verified" || first {
-		t.Fatalf("second: %+v %v", got, first)
-	}
-	if _, first := a.SignupSession("nope", now); first {
-		t.Fatal("an unknown token gave a session")
+	if _, err := a.StartOTP("12345", "hi", now); !errors.Is(err, ErrBadPhone) {
+		t.Fatalf("a bad number: %v", err)
 	}
 }
 
-func TestAFailedSessionCanBeTriedAgain(t *testing.T) {
+func TestOnlyAHashOfTheCodeIsKept(t *testing.T) {
+	a := &Agent{}
+	o := mustOTP(t, a, otpPhone, "hi", time.Now())
+	c := a.su.numbers[otpPhone].code
+	if bytes.Contains(c.hash, []byte(o.Code)) || strings.Contains(fmt.Sprintf("%+v", *c), o.Code) {
+		t.Fatalf("the code is kept as it is: %+v", *c)
+	}
+	b := &Agent{}
+	mustOTP(t, b, otpPhone, "hi", time.Now())
+	if bytes.Equal(a.su.hash(otpPhone, o.Code), b.su.hash(otpPhone, o.Code)) {
+		t.Fatal("two servers hash a code the same way")
+	}
+}
+
+func TestANumberGetsOneCodeAMinuteAndFiveADay(t *testing.T) {
 	a := &Agent{}
 	now := time.Now()
-	st, err := a.StartSignup("9812345678", now)
-	if err != nil {
-		t.Fatal(err)
+	mustOTP(t, a, otpPhone, "hi", now)
+	var limit *LimitError
+	if _, err := a.StartOTP("98000 00011", "hi", now.Add(30*time.Second)); !errors.As(err, &limit) || !errors.Is(err, ErrOTPWait) || limit.After != 30*time.Second {
+		t.Fatalf("a second code within a minute: %v", err)
 	}
-	a.su.mu.Lock()
-	for _, su := range a.su.byToken {
-		su.doneAt, su.shopID, su.memberID, su.role = now, 7, 9, "owner"
+	if _, err := a.StartOTP("919800000012", "hi", now.Add(30*time.Second)); err != nil {
+		t.Fatalf("another number waits for nothing: %v", err)
 	}
-	a.su.mu.Unlock()
-	if _, first := a.SignupSession(st.Token, now); !first {
-		t.Fatal("no first session")
+	for i := 1; i < otpPerDay; i++ {
+		mustOTP(t, a, otpPhone, "hi", now.Add(time.Duration(i)*otpEvery))
 	}
-	a.SignupSessionFailed(st.Token)
-	if _, first := a.SignupSession(st.Token, now); !first {
-		t.Fatal("saving failed, and the sign-up stayed used up")
+	at := now.Add(time.Hour)
+	if _, err := a.StartOTP(otpPhone, "hi", at); !errors.As(err, &limit) || !errors.Is(err, ErrOTPDaily) || limit.After != otpDay-time.Hour {
+		t.Fatalf("a sixth code the same day: %v", err)
 	}
-	if _, first := a.SignupSession(st.Token, now); first {
-		t.Fatal("a second session after the retry")
+	mustOTP(t, a, otpPhone, "hi", now.Add(otpDay))
+}
+
+func TestAllNumbersTogetherGetACapAnHour(t *testing.T) {
+	a := &Agent{}
+	now := time.Now()
+	for i := range otpPerHour {
+		mustOTP(t, a, fmt.Sprintf("9198%08d", i), "hi", now)
 	}
-	a.SignupSessionFailed("nope")
+	var limit *LimitError
+	if _, err := a.StartOTP("919899999999", "hi", now.Add(time.Minute)); !errors.As(err, &limit) || !errors.Is(err, ErrBusy) || limit.After != 59*time.Minute {
+		t.Fatalf("past the hourly cap: %v", err)
+	}
+	mustOTP(t, a, "919899999999", "hi", now.Add(time.Hour))
+}
+
+func TestTheNumbersTrackedAreCapped(t *testing.T) {
+	a := &Agent{}
+	now := time.Now()
+	mustOTP(t, a, otpPhone, "hi", now)
+	for i := len(a.su.numbers); i < signupMax; i++ {
+		a.su.numbers[fmt.Sprintf("9198%08d", 1000+i)] = &otpNumber{sent: []time.Time{now}}
+	}
+	if _, err := a.StartOTP("919899999999", "hi", now.Add(otpEvery)); !errors.Is(err, ErrBusy) {
+		t.Fatalf("past the numbers cap: %v", err)
+	}
+	if _, err := a.StartOTP(otpPhone, "hi", now.Add(otpEvery)); err != nil {
+		t.Fatalf("a number already tracked: %v", err)
+	}
+	if _, err := a.StartOTP("919899999999", "hi", now.Add(otpDay)); err != nil {
+		t.Fatalf("a day later: %v", err)
+	}
+}
+
+func TestAWrongCodeCountsAndFiveLockTheCode(t *testing.T) {
+	a := &Agent{}
+	now := time.Now()
+	o := mustOTP(t, a, otpPhone, "hi", now)
+	wrong := "000000"
+	if o.Code == wrong {
+		wrong = "111111"
+	}
+	never := func(SignIn) error { t.Fatal("a wrong code signed in"); return nil }
+	for left := otpTries - 1; left > 0; left-- {
+		_, err := a.VerifyOTP(context.Background(), otpPhone, wrong, now, never)
+		var w *WrongCodeError
+		if !errors.As(err, &w) || !errors.Is(err, ErrOTPWrong) || w.Left != left {
+			t.Fatalf("wrong code with %d left: %v", left, err)
+		}
+	}
+	if _, err := a.VerifyOTP(context.Background(), otpPhone, wrong, now, never); !errors.Is(err, ErrOTPLocked) {
+		t.Fatalf("the fifth wrong code: %v", err)
+	}
+	if _, err := a.VerifyOTP(context.Background(), otpPhone, o.Code, now, never); !errors.Is(err, ErrOTPNone) {
+		t.Fatalf("the right code after the lock: %v", err)
+	}
+}
+
+func TestAnExpiredOrMissingCodeIsRefused(t *testing.T) {
+	a := &Agent{}
+	now := time.Now()
+	never := func(SignIn) error { t.Fatal("signed in"); return nil }
+	o := mustOTP(t, a, otpPhone, "hi", now)
+	if _, err := a.VerifyOTP(context.Background(), otpPhone, o.Code, now.Add(otpFor), never); !errors.Is(err, ErrOTPNone) {
+		t.Fatalf("after ten minutes: %v", err)
+	}
+	if _, err := a.VerifyOTP(context.Background(), "919800000099", o.Code, now, never); !errors.Is(err, ErrOTPNone) {
+		t.Fatalf("a number that was sent nothing: %v", err)
+	}
+	first := mustOTP(t, a, otpPhone, "hi", now.Add(otpFor))
+	second := mustOTP(t, a, otpPhone, "hi", now.Add(otpFor+otpEvery))
+	if first.Code != second.Code {
+		if _, err := a.VerifyOTP(context.Background(), otpPhone, first.Code, now.Add(otpFor+otpEvery), never); !errors.Is(err, ErrOTPWrong) {
+			t.Fatalf("the code a newer one replaced: %v", err)
+		}
+	}
+	for _, bad := range []string{"", "12345", "1234567", "12a456", "abcdef"} {
+		if _, err := a.VerifyOTP(context.Background(), otpPhone, bad, now, never); !errors.Is(err, ErrBadCode) {
+			t.Fatalf("%q: %v", bad, err)
+		}
+	}
+	if _, err := a.VerifyOTP(context.Background(), "12345", "123456", now, never); !errors.Is(err, ErrBadPhone) {
+		t.Fatalf("a bad number: %v", err)
+	}
+}
+
+func TestOTPDigits(t *testing.T) {
+	for in, want := range map[string]string{"482913": "482913", "482 913": "482913", "482-913": "482913", "४८२९१३": "482913", "48291": "", "4829134": "", "48291x": "", "": ""} {
+		if got := otpDigits(in); got != want {
+			t.Errorf("otpDigits(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestACodeThatCouldNotBeSentIsDropped(t *testing.T) {
+	a := &Agent{}
+	now := time.Now()
+	o := mustOTP(t, a, otpPhone, "hi", now)
+	a.DropOTP(otpPhone)
+	if _, err := a.VerifyOTP(context.Background(), otpPhone, o.Code, now, func(SignIn) error { return nil }); !errors.Is(err, ErrOTPNone) {
+		t.Fatalf("a dropped code: %v", err)
+	}
+	if _, err := a.StartOTP(otpPhone, "hi", now.Add(time.Second)); !errors.Is(err, ErrOTPWait) {
+		t.Fatalf("a dropped code still counts for the minute: %v", err)
+	}
+}
+
+func TestGreetingIsInTheShopsLanguage(t *testing.T) {
+	for lang, want := range map[string]string{"hi": "नमस्ते", "en": "Hi Kaya", "kn": "ನಮಸ್ಕಾರ", "ta": "வணக்கம்", "fr": "नमस्ते", "": "नमस्ते"} {
+		if got := Greeting(lang); !strings.Contains(got, want) {
+			t.Errorf("Greeting(%q) = %q", lang, got)
+		}
+	}
 }

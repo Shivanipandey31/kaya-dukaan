@@ -17,11 +17,6 @@ type line struct {
 	hi, hiSpeak, en string
 }
 
-// is reports whether r says l, in any language.
-func (r *Reply) is(l line) bool {
-	return r != nil && (r.Text == l.hi || r.Text == l.hiSpeak || r.Text == l.en)
-}
-
 func (l line) f(args ...any) line {
 	return line{fmt.Sprintf(l.hi, args...), fmt.Sprintf(l.hiSpeak, args...), fmt.Sprintf(l.en, args...)}
 }
@@ -220,15 +215,7 @@ func sayRich(r rich, lang string) *Reply {
 }
 
 var (
-	// What Kaya says in WhatsApp sign-up and sign-in.
-	rSignupStale = rich{
-		line{"Ye code nahi chala ❌\nGalat hai, purana ho gaya ya pehle hi use ho chuka.\n👉 App mein naya code lekar phir bhejiye.", "ये कोड नहीं चला ❌\nगलत है, पुराना हो गया या पहले ही इस्तेमाल हो चुका।\n👉 ऐप में नया कोड लेकर फिर भेजिए।", "That code didn't work ❌\nIt's wrong, expired or already used.\n👉 Get a new code in the app and send it again."},
-		line{"Ye code nahi chala. Galat hai, purana ho gaya ya pehle hi use ho chuka. App mein naya code lekar phir bhejiye.", "ये कोड नहीं चला। गलत है, पुराना हो गया या पहले ही इस्तेमाल हो चुका। ऐप में नया कोड लेकर फिर भेजिए।", "That code didn't work. It's wrong, expired or already used. Get a new code in the app and send it again."},
-	}
-	rSignedIn = rich{
-		line{"Number verify ho gaya ✅\nAap app ya website mein login ho gaye 📱\n⚠️ Ye code sirf aapke apne phone ya computer ke liye tha.\nKisi aur ke kehne par bheja hai? Kaya app ki Settings ya website ke ⋯ menu mein login wale devices kholkar us device ko turant sign out kijiye.", "नंबर वेरिफ़ाई हो गया ✅\nआप ऐप या वेबसाइट में लॉगिन हो गए 📱\n⚠️ ये कोड सिर्फ़ आपके अपने फ़ोन या कंप्यूटर के लिए था।\nकिसी और के कहने पर भेजा है? काया ऐप की सेटिंग्स या वेबसाइट के ⋯ मेन्यू में लॉगिन वाले डिवाइस खोलकर उस डिवाइस को तुरंत साइन आउट कीजिए।", "Your number is verified ✅\nYou're signed in on the app or the website 📱\n⚠️ This code was only for your own phone or computer.\nDid someone else ask you to send it? Open the signed-in devices in the Kaya app's Settings or the website's ⋯ menu, and sign that device out right away."},
-		line{"Number verify ho gaya, aap app ya website mein login ho gaye. Ye code sirf aapke apne phone ya computer ke liye tha. Agar kisi aur ke kehne par bheja hai, to Kaya app ki Settings ya website ke menu mein login wale devices kholkar us device ko turant sign out kijiye.", "नंबर वेरिफ़ाई हो गया, आप ऐप या वेबसाइट में लॉगिन हो गए। ये कोड सिर्फ़ आपके अपने फ़ोन या कंप्यूटर के लिए था। अगर किसी और के कहने पर भेजा है, तो काया ऐप की सेटिंग्स या वेबसाइट के मेन्यू में लॉगिन वाले डिवाइस खोलकर उस डिवाइस को तुरंत साइन आउट कीजिए।", "Your number is verified and you're signed in on the app or the website. This code was only for your own phone or computer. If someone else asked you to send it, open the signed-in devices in the Kaya app's Settings or the website's menu, and sign that device out right away."},
-	}
+	// What Kaya says to a number that has not signed up.
 	rNotSignedUp = rich{
 		line{"Namaste 🙏\nKaya Dukaan sirf registered dukaanon ke liye hai.\n👉 Judne ke liye Kaya app se sign up kijiye.", "नमस्ते 🙏\nकाया दुकान सिर्फ़ रजिस्टर्ड दुकानों के लिए है।\n👉 जुड़ने के लिए काया ऐप से साइन अप कीजिए।", "Namaste 🙏\nKaya Dukaan is only for registered shops.\n👉 To join, please sign up in the Kaya app."},
 		line{"Namaste! Kaya Dukaan sirf registered dukaanon ke liye hai. Judne ke liye Kaya app se sign up kijiye.", "नमस्ते! काया दुकान सिर्फ़ रजिस्टर्ड दुकानों के लिए है। जुड़ने के लिए काया ऐप से साइन अप कीजिए।", "Namaste! Kaya Dukaan is only for registered shops. To join, please sign up in the Kaya app."},
@@ -237,9 +224,9 @@ var (
 		line{"🔗 Yahan se: %s", "🔗 यहाँ से: %s", "🔗 Here: %s"},
 		line{"Link chat mein hai.", "लिंक चैट में है।", "The link is in the chat."},
 	}
-	rSignedUp = rich{
-		line{"Number verify ho gaya ✅", "नंबर वेरिफ़ाई हो गया ✅", "Your number is verified ✅"},
-		line{"Number verify ho gaya.", "नंबर वेरिफ़ाई हो गया।", "Your number is verified."},
+	rLinkHint = rich{
+		line{"📱 Doosre number se sign up kiya hai? App ya website mein \"Chat with Kaya on WhatsApp\" dabakar ye WhatsApp jodiye.", "📱 दूसरे नंबर से साइन अप किया है? ऐप या वेबसाइट में \"WhatsApp पर काया से बात करें\" दबाकर ये WhatsApp जोड़िए।", "📱 Signed up with another number? Tap \"Chat with Kaya on WhatsApp\" in the app or on the website to link this WhatsApp."},
+		line{"Doosre number se sign up kiya hai, to app ya website mein WhatsApp par Kaya se baat karein dabakar ye WhatsApp jodiye.", "दूसरे नंबर से साइन अप किया है, तो ऐप या वेबसाइट में व्हाट्सऐप पर काया से बात करें दबाकर ये व्हाट्सऐप जोड़िए।", "Signed up with another number? Tap Chat with Kaya on WhatsApp in the app or on the website to link this WhatsApp."},
 	}
 	rIntro = rich{
 		line{"Namaste 🙏 Main Kaya hoon, aapki dukaan ki munim.", "नमस्ते 🙏 मैं काया हूँ, आपकी दुकान की मुनीम।", "Namaste 🙏 I'm Kaya, your shop's munim."},
@@ -356,6 +343,129 @@ var (
 		line{"Ab ek baar try kijiye. Koi bhi udhaar bolke bhejiye, jaise, Ramesh ne 200 ka udhaar liya.", "अब एक बार ट्राई कीजिए। कोई भी उधार बोलकर भेजिए, जैसे, रमेश ने 200 का उधार लिया।", "Now give it a try. Send any credit by voice, like: Ramesh took 200 on credit."},
 	}
 )
+
+// otpLines is the sign-in OTP Kaya sends, in each language the app offers. Kannada and Tamil are
+// written here too, so a code never goes to the translator. It carries no link.
+var otpLines = map[string]string{
+	"hi": "🔐 Kaya Dukaan OTP: *%s*\nये OTP किसी को मत बताइए, 10 मिनट चलेगा।\nआपने नहीं माँगा? इस मैसेज को अनदेखा कीजिए।",
+	"en": "🔐 Kaya Dukaan OTP: *%s*\nDon't share it with anyone. It works for 10 minutes.\nDidn't ask for it? Just ignore this message.",
+	"kn": "🔐 Kaya Dukaan OTP: *%s*\nಇದನ್ನು ಯಾರಿಗೂ ಹೇಳಬೇಡಿ, 10 ನಿಮಿಷ ಮಾತ್ರ ನಡೆಯುತ್ತದೆ.\nನೀವು ಕೇಳಿಲ್ಲವೇ? ಈ ಮೆಸೇಜ್ ಅನ್ನು ಬಿಟ್ಟುಬಿಡಿ.",
+	"ta": "🔐 Kaya Dukaan OTP: *%s*\nஇதை யாரிடமும் சொல்லாதீர்கள், 10 நிமிடம் மட்டுமே செல்லும்.\nநீங்கள் கேட்கவில்லையா? இந்தச் செய்தியைப் புறக்கணியுங்கள்.",
+}
+
+func otpMessage(code, lang string) string {
+	l, ok := otpLines[lang]
+	if !ok {
+		l = otpLines["hi"]
+	}
+	return fmt.Sprintf(l, code)
+}
+
+// greetings starts the line the website and the app fill in for a shop's first WhatsApp message to
+// Kaya. It is a plain hello in the shop's language, so setup goes on in that language.
+var greetings = map[string]string{
+	"hi": "नमस्ते काया 🙏",
+	"en": "Hi Kaya 🙏",
+	"kn": "ನಮಸ್ಕಾರ ಕಾಯಾ 🙏",
+	"ta": "வணக்கம் காயா 🙏",
+}
+
+// Greeting is the hello for a shop in lang, Hindi for any other language.
+func Greeting(lang string) string {
+	if g, ok := greetings[lang]; ok {
+		return g
+	}
+	return greetings["hi"]
+}
+
+var linkCodeWords = map[string]string{
+	"hi": "मेरा लिंक कोड: %s",
+	"en": "My link code: %s",
+	"kn": "ನನ್ನ ಲಿಂಕ್ ಕೋಡ್: %s",
+	"ta": "என் இணைப்புக் குறியீடு: %s",
+}
+
+// linkMessage is the hello with the link code, as wa.me fills it in.
+func linkMessage(code, lang string) string {
+	w, ok := linkCodeWords[lang]
+	if !ok {
+		w = linkCodeWords["hi"]
+	}
+	return Greeting(lang) + " " + fmt.Sprintf(w, code)
+}
+
+type linkKind int
+
+const (
+	linkDone linkKind = iota
+	linkBad
+	linkTaken
+	linkWait
+	linkNotice
+	linkGone
+	linkOther
+)
+
+// linkLines is what Kaya says about linking a WhatsApp, in each language the app offers. They go
+// only to WhatsApp, so they are written out here rather than translated.
+var linkLines = map[linkKind]map[string]string{
+	linkDone: {
+		"hi": "WhatsApp जुड़ गया ✅\nअब इसी चैट में काया से बात कीजिए 💬",
+		"en": "WhatsApp linked ✅\nChat with Kaya right here from now on 💬",
+		"kn": "WhatsApp ಜೋಡಣೆ ಆಯಿತು ✅\nಇನ್ನು ಮುಂದೆ ಇದೇ ಚಾಟ್\u200cನಲ್ಲಿ ಕಾಯಾ ಜೊತೆ ಮಾತಾಡಿ 💬",
+		"ta": "WhatsApp இணைந்தது ✅\nஇனி இந்த உரையாடலிலேயே காயாவிடம் பேசுங்கள் 💬",
+	},
+	linkBad: {
+		"hi": "ये लिंक कोड नहीं चला ❌\nगलत है, पुराना हो गया या पहले ही इस्तेमाल हो चुका।\n👉 वेबसाइट या ऐप में \"WhatsApp पर काया से बात करें\" फिर से दबाइए।",
+		"en": "That link code didn't work ❌\nIt's wrong, expired or already used.\n👉 Tap \"Chat with Kaya on WhatsApp\" again on the website or in the app.",
+		"kn": "ಈ ಲಿಂಕ್ ಕೋಡ್ ಕೆಲಸ ಮಾಡಲಿಲ್ಲ ❌\nತಪ್ಪಾಗಿದೆ, ಹಳೆಯದಾಗಿದೆ ಅಥವಾ ಈಗಾಗಲೇ ಬಳಸಲಾಗಿದೆ.\n👉 ವೆಬ್\u200cಸೈಟ್ ಅಥವಾ ಆ್ಯಪ್\u200cನಲ್ಲಿ \"WhatsApp ನಲ್ಲಿ ಕಾಯಾ ಜೊತೆ ಮಾತಾಡಿ\" ಮತ್ತೆ ಒತ್ತಿ.",
+		"ta": "இந்த இணைப்புக் குறியீடு வேலை செய்யவில்லை ❌\nதவறானது, காலாவதியானது அல்லது ஏற்கனவே பயன்படுத்தப்பட்டது.\n👉 இணையதளத்தில் அல்லது ஆப்பில் \"WhatsApp-ல் காயாவிடம் பேசுங்கள்\" மீண்டும் அழுத்துங்கள்.",
+	},
+	linkTaken: {
+		"hi": "ये WhatsApp नंबर इस दुकान में पहले से हेल्पर है ⚠️\nइसलिए इसे मालिक के WhatsApp की तरह नहीं जोड़ा।\n👉 दूसरे WhatsApp से लिंक कोड भेजिए, या पहले इस नंबर को हेल्पर से हटाइए।",
+		"en": "This WhatsApp number is already a helper in this shop ⚠️\nSo it wasn't linked as the owner's WhatsApp.\n👉 Send the link code from another WhatsApp, or remove this number as a helper first.",
+		"kn": "ಈ WhatsApp ನಂಬರ್ ಈಗಾಗಲೇ ಈ ಅಂಗಡಿಯಲ್ಲಿ ಸಹಾಯಕರಾಗಿದೆ ⚠️\nಹಾಗಾಗಿ ಮಾಲೀಕರ WhatsApp ಆಗಿ ಜೋಡಿಸಲಿಲ್ಲ.\n👉 ಬೇರೆ WhatsApp ನಿಂದ ಲಿಂಕ್ ಕೋಡ್ ಕಳುಹಿಸಿ, ಅಥವಾ ಮೊದಲು ಈ ನಂಬರನ್ನು ಸಹಾಯಕರಿಂದ ತೆಗೆದುಹಾಕಿ.",
+		"ta": "இந்த WhatsApp எண் ஏற்கனவே இந்தக் கடையில் உதவியாளராக உள்ளது ⚠️\nஅதனால் உரிமையாளரின் WhatsApp ஆக இணைக்கவில்லை.\n👉 வேறு WhatsApp-லிருந்து இணைப்புக் குறியீட்டை அனுப்புங்கள், அல்லது முதலில் இந்த எண்ணை உதவியாளரிலிருந்து நீக்குங்கள்.",
+	},
+	linkWait: {
+		"hi": "बहुत गलत लिंक कोड आए ⏳\nथोड़ी देर बाद कोशिश कीजिए।",
+		"en": "Too many wrong link codes ⏳\nPlease try again later.",
+		"kn": "ತುಂಬಾ ತಪ್ಪು ಲಿಂಕ್ ಕೋಡ್\u200cಗಳು ಬಂದಿವೆ ⏳\nಸ್ವಲ್ಪ ಸಮಯದ ನಂತರ ಪ್ರಯತ್ನಿಸಿ.",
+		"ta": "பல தவறான இணைப்புக் குறியீடுகள் வந்தன ⏳\nசிறிது நேரம் கழித்து முயலுங்கள்.",
+	},
+	linkNotice: {
+		"hi": "🔗 WhatsApp …%s अब आपकी Kaya Dukaan दुकान से जुड़ गया है।\nआपने नहीं किया? वेबसाइट के ⋯ मेन्यू या ऐप की सेटिंग्स में लॉगिन वाले डिवाइस खोलकर इसे हटाइए।",
+		"en": "🔗 WhatsApp …%s is now linked to your Kaya Dukaan shop.\nNot you? Open the signed-in devices in the website's ⋯ menu or the app's Settings and unlink it.",
+		"kn": "🔗 WhatsApp …%s ಈಗ ನಿಮ್ಮ Kaya Dukaan ಅಂಗಡಿಗೆ ಜೋಡಣೆಯಾಗಿದೆ.\nನೀವಲ್ಲವೇ? ವೆಬ್\u200cಸೈಟ್\u200cನ ⋯ ಮೆನು ಅಥವಾ ಆ್ಯಪ್\u200cನ ಸೆಟ್ಟಿಂಗ್ಸ್\u200cನಲ್ಲಿ ಲಾಗಿನ್ ಆಗಿರುವ ಸಾಧನಗಳನ್ನು ತೆರೆದು ಅದನ್ನು ತೆಗೆದುಹಾಕಿ.",
+		"ta": "🔗 WhatsApp …%s இப்போது உங்கள் Kaya Dukaan கடையுடன் இணைக்கப்பட்டுள்ளது.\nநீங்கள் இல்லையா? இணையதளத்தின் ⋯ மெனுவில் அல்லது ஆப்பின் அமைப்புகளில் உள்நுழைந்த சாதனங்களைத் திறந்து அதை நீக்குங்கள்.",
+	},
+	linkOther: {
+		"hi": "🔗 ये WhatsApp अब *%[1]s* से भी मालिक के तौर पर जुड़ गया है।\nआपके मैसेज अभी भी उसी दुकान में जाएँगे जिसमें आप थे। वहाँ लिखने के लिए बोलिए: \"%[2]s\"।\nआपने ये लिंक कोड नहीं भेजा था? कुछ नहीं बदलेगा जब तक आप वहाँ नहीं जाते।",
+		"en": "🔗 This WhatsApp is now also linked to *%[1]s* as its owner.\nYour messages still go to the shop you were in. To write there, say \"%[2]s\".\nDidn't mean to send this link code? Nothing changes unless you switch.",
+		"kn": "🔗 ಈ WhatsApp ಈಗ *%[1]s* ಗೂ ಮಾಲೀಕರಾಗಿ ಜೋಡಣೆಯಾಗಿದೆ.\nನಿಮ್ಮ ಮೆಸೇಜ್\u200cಗಳು ಈಗಲೂ ನೀವು ಇದ್ದ ಅಂಗಡಿಗೇ ಹೋಗುತ್ತವೆ. ಅಲ್ಲಿ ಬರೆಯಲು \"%[2]s\" ಎನ್ನಿ.\nಈ ಲಿಂಕ್ ಕೋಡ್ ಕಳುಹಿಸಬೇಕಿರಲಿಲ್ಲವೇ? ನೀವು ಬದಲಿಸದಿದ್ದರೆ ಏನೂ ಬದಲಾಗುವುದಿಲ್ಲ.",
+		"ta": "🔗 இந்த WhatsApp இப்போது *%[1]s* கடையுடனும் உரிமையாளராக இணைக்கப்பட்டுள்ளது.\nஉங்கள் செய்திகள் இன்னும் நீங்கள் இருந்த கடைக்கே போகும். அங்கே எழுத \"%[2]s\" என்று சொல்லுங்கள்.\nஇந்த இணைப்புக் குறியீட்டை அனுப்ப நினைக்கவில்லையா? நீங்கள் மாறாத வரை எதுவும் மாறாது.",
+	},
+	linkGone: {
+		"hi": "ℹ️ ये WhatsApp अब आपकी Kaya Dukaan दुकान से जुड़ा नहीं है।",
+		"en": "ℹ️ This WhatsApp is no longer linked to your Kaya Dukaan shop.",
+		"kn": "ℹ️ ಈ WhatsApp ಇನ್ನು ನಿಮ್ಮ Kaya Dukaan ಅಂಗಡಿಗೆ ಜೋಡಣೆಯಾಗಿಲ್ಲ.",
+		"ta": "ℹ️ இந்த WhatsApp இனி உங்கள் Kaya Dukaan கடையுடன் இணைக்கப்படவில்லை.",
+	},
+}
+
+func linkLine(k linkKind, lang string) string {
+	if l, ok := linkLines[k][lang]; ok {
+		return l
+	}
+	return linkLines[k]["hi"]
+}
+
+func linkReply(k linkKind, lang string) *Reply {
+	if !signupLangs[lang] {
+		lang = "hi"
+	}
+	return &Reply{Text: linkLine(k, lang), Lang: lang}
+}
 
 // in returns the shown and spoken text. Hindi is shown in Devanagari, like it is spoken, with
 // amounts kept as ₹ figures for reading at a glance.

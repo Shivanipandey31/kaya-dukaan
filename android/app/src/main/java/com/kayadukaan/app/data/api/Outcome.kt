@@ -10,8 +10,17 @@ sealed interface Outcome<out T> {
     data class Fail(val error: ApiError) : Outcome<Nothing>
 }
 
-/** [name] is the customer a phone_saved answer names. */
-data class ApiError(val status: Int, val code: String, val message: String? = null, val name: String? = null) {
+data class ApiError(
+    val status: Int,
+    val code: String,
+    val message: String? = null,
+    /** The customer a phone_saved answer names. */
+    val name: String? = null,
+    /** Seconds to wait before asking again, on a 429 or 503 that can be retried. */
+    val retryAfter: Long? = null,
+    /** Tries left on a wrong code. */
+    val triesLeft: Int? = null,
+) {
     val isNetwork get() = code == NETWORK
     val isLoggedOut get() = status == 401
 
@@ -19,8 +28,15 @@ data class ApiError(val status: Int, val code: String, val message: String? = nu
         const val NETWORK = "network"
         const val BAD_PHONE = "bad_phone"
         const val TOO_MANY = "too_many"
+        const val WAIT = "wait"
+        const val BUSY = "busy"
         const val WHATSAPP_OFF = "whatsapp_off"
-        const val BAD_TOKEN = "bad_token"
+        const val SEND_FAILED = "send_failed"
+        const val BAD_CODE = "bad_code"
+        const val WRONG_CODE = "wrong_code"
+        const val TOO_MANY_TRIES = "too_many_tries"
+        const val CODE_EXPIRED = "code_expired"
+        const val NOT_LINKED = "not_linked"
         const val LOGIN = "login"
         const val NOT_YOUR_SHOP = "not_your_shop"
         const val KEY_NOT_SET = "key_not_set"
@@ -34,7 +50,7 @@ data class ApiError(val status: Int, val code: String, val message: String? = nu
                 runCatching { KayaJson.decodeFromString(ApiErrorBody.serializer(), it) }.getOrNull()
             }
             val code = parsed?.error?.takeIf { it.isNotEmpty() } ?: "http_$status"
-            return ApiError(status, code, parsed?.message, parsed?.name)
+            return ApiError(status, code, parsed?.message, parsed?.name, parsed?.retryAfter, parsed?.triesLeft)
         }
     }
 }

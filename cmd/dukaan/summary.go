@@ -81,7 +81,7 @@ func (s *summaries) run(ctx context.Context, now time.Time) {
 	for range min(summaryWorkers, len(groups)) {
 		wg.Go(func() {
 			for group := range jobs {
-				s.sendSummary(ctx, group, day, voices)
+				s.ownerSummaries(ctx, group, day, voices)
 			}
 		})
 	}
@@ -121,9 +121,10 @@ type summaryPart struct {
 	reply *agent.Reply
 }
 
-// sendSummary makes the summary of each shop in group, which share an owner's number, and sends
-// them as one message: with a part for each, under its name, when there is more than one.
-func (s *summaries) sendSummary(ctx context.Context, group []store.Shop, day string, voices chan struct{}) {
+// ownerSummaries makes the summary of each shop in group, which share an owner's number, and sends
+// them as one message: with a part for each, under its name, when there is more than one. A shop
+// whose owner linked another WhatsApp gets its part there instead.
+func (s *summaries) ownerSummaries(ctx context.Context, group []store.Shop, day string, voices chan struct{}) {
 	var parts []summaryPart
 	for _, shop := range group {
 		if r := s.summary(ctx, shop, day); r != nil {
@@ -137,10 +138,40 @@ func (s *summaries) sendSummary(ctx context.Context, group []store.Shop, day str
 	for _, p := range parts {
 		defer summaryByPush(ctx, s.pusher, p.shop.ID, p.reply)
 	}
-	phone := parts[0].shop.Phone
-	if s.srv.WA == nil || phone == "" || strings.HasPrefix(phone, "web-") {
+	if s.srv.WA == nil {
 		return
 	}
+	var order []string
+	to := map[string][]summaryPart{}
+	for _, p := range parts {
+		phone := s.chatPhone(ctx, p.shop)
+		if phone == "" || strings.HasPrefix(phone, "web-") {
+			continue
+		}
+		if _, ok := to[phone]; !ok {
+			order = append(order, phone)
+		}
+		to[phone] = append(to[phone], p)
+	}
+	for _, phone := range order {
+		s.sendSummary(ctx, phone, to[phone], voices)
+	}
+}
+
+// chatPhone is where a shop's owner reads Kaya: the WhatsApp they linked, or the shop's number.
+func (s *summaries) chatPhone(ctx context.Context, shop store.Shop) string {
+	owner, err := s.st.Owner(ctx, shop.ID)
+	if err != nil {
+		s.log.Warn("daily summary owner", "shop", shop.ID, "err", err)
+	}
+	if owner == nil {
+		return shop.Phone
+	}
+	return owner.ChatPhone()
+}
+
+// sendSummary sends one owner's summaries to phone, as a voice note when it can.
+func (s *summaries) sendSummary(ctx context.Context, phone string, parts []summaryPart, voices chan struct{}) {
 	if !s.srv.WA.Connected() {
 		s.log.Warn("daily summary kept on the dashboard only: whatsapp is not connected", "shop", parts[0].shop.ID)
 		return

@@ -429,16 +429,16 @@ test("the menu and the signed-in devices box switch to Hindi", async () => {
   await page.goto(BASE + "/app", { waitUntil: "domcontentloaded" });
   await ready(page);
   await page.waitForFunction(() => [".top-right", "#panel-khata"].every((q) => getComputedStyle(document.querySelector(q)).opacity === "1"), { timeout: WAIT });
-  const english = ["Play today's summary", "New shop (try onboarding)", "Reset demo shop", "Sign in with WhatsApp", "Signed-in devices", "Log out"];
+  const english = ["Play today's summary", "New shop (try onboarding)", "Reset demo shop", "Chat with Kaya on WhatsApp", "Signed-in devices", "Log out"];
   const menu = () => page.$$eval("#menuPop button", (bs) => bs.filter((b) => !b.hidden).map((b) => b.textContent));
   try {
-    assert.deepEqual(await menu(), ["Play today's summary", "New shop (try onboarding)", "Reset demo shop", "Signed-in devices", "Log out"]);
+    assert.deepEqual(await menu(), ["Play today's summary", "New shop (try onboarding)", "Reset demo shop", "Chat with Kaya on WhatsApp", "Signed-in devices", "Log out"]);
     await page.click('#langs [data-lang="hi-IN"]');
     await page.waitForFunction(() => document.documentElement.lang === "hi", { timeout: WAIT });
     await page.click("#menuBtn");
     const hindi = await menu();
-    assert.equal(hindi.length, 5);
-    assert.ok(hindi.includes("आज का हिसाब सुनिए") && hindi.includes("लॉगिन वाले डिवाइस"), hindi.join(" | "));
+    assert.equal(hindi.length, 6);
+    assert.ok(hindi.includes("आज का हिसाब सुनिए") && hindi.includes("WhatsApp पर काया से बात करें") && hindi.includes("लॉगिन वाले डिवाइस"), hindi.join(" | "));
     for (const label of hindi) assert.match(label, /[ऀ-ॿ]/, `"${label}" is not in Hindi`);
     assert.deepEqual(hindi.filter((l) => english.includes(l)), []);
     assert.equal(await page.$eval("#menuBtn", (b) => b.getAttribute("aria-label")), "और");

@@ -8,13 +8,13 @@ import android.net.Uri
 import android.os.Bundle
 import android.util.Log
 import com.kayadukaan.app.data.api.Outcome
-import com.kayadukaan.app.data.api.StatusResponse
+import com.kayadukaan.app.data.api.SignedIn
 import kotlinx.coroutines.runBlocking
 import java.io.File
 
 /**
  * Debug builds only: signs the phone in with a session made on the server by hand, so the
- * signed-in screens can be checked without sending the WhatsApp message. The session comes from
+ * signed-in screens can be checked without a code from Kaya. The session comes from
  * a file in the app's private storage, which only `adb shell run-as` can write, and only for a
  * debuggable build:
  *
@@ -42,8 +42,8 @@ class DebugSessionProvider : ContentProvider() {
         if (!file.exists()) return
         val parts = file.readText().trim().split(Regex("\\s+"))
         file.delete()
-        val status = StatusResponse(
-            status = StatusResponse.VERIFIED,
+        val status = SignedIn(
+            signedIn = true,
             shopId = parts.getOrNull(1)?.toLongOrNull() ?: 0,
             memberId = parts.getOrNull(2)?.toLongOrNull() ?: 0,
             role = parts.getOrNull(3) ?: "owner",

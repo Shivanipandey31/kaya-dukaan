@@ -11,16 +11,13 @@ class JsonParsingTest {
     private inline fun <reified T> parse(json: String): T = KayaJson.decodeFromString(json)
 
     @Test
-    fun startResponse() {
-        val r = parse<StartResponse>(
-            """{"token":"tkn","code":"482913","phone":"919812345678","expires_at":"2026-12-12T10:10:00.123456789+05:30",
-               "kaya_number":"919800000001","message":"KAYA 482913","wa_link":"https://wa.me/919800000001?text=KAYA%20482913"}""",
+    fun otpStartResponse() {
+        val r = parse<OtpStartResponse>(
+            """{"sent":true,"phone":"919800000047","expires_at":"2026-12-12T10:10:00.123456789+05:30","resend_after":60}""",
         )
-        assertEquals("tkn", r.token)
-        assertEquals("482913", r.code)
-        assertEquals("919800000001", r.kayaNumber)
-        assertEquals("KAYA 482913", r.message)
-        assertEquals("https://wa.me/919800000001?text=KAYA%20482913", r.waLink)
+        assertTrue(r.sent)
+        assertEquals("919800000047", r.phone)
+        assertEquals(60L, r.resendAfter)
         assertEquals("2026-12-12T10:10:00.123456789+05:30", r.expiresAt)
     }
 
@@ -38,32 +35,59 @@ class JsonParsingTest {
     }
 
     @Test
-    fun statusWaitingAndExpired() {
-        assertEquals(StatusResponse(StatusResponse.WAITING), parse<StatusResponse>("""{"status":"waiting"}"""))
-        assertEquals(StatusResponse(StatusResponse.EXPIRED), parse<StatusResponse>("""{"status":"expired"}"""))
+    fun otpErrorsCarryTriesLeftAndRetryAfter() {
+        val wrong = ApiError.from(400, """{"error":"wrong_code","message":"wrong","tries_left":3}""")
+        assertEquals(ApiError.WRONG_CODE, wrong.code)
+        assertEquals(3, wrong.triesLeft)
+        val wait = ApiError.from(429, """{"error":"wait","message":"later","retry_after":42}""")
+        assertEquals(ApiError.WAIT, wait.code)
+        assertEquals(42L, wait.retryAfter)
+        assertNull(ApiError.from(410, """{"error":"code_expired"}""").triesLeft)
     }
 
     @Test
-    fun statusVerifiedToday() {
-        val s = parse<StatusResponse>("""{"status":"verified","shop_id":12,"member_id":34,"role":"helper"}""")
+    fun signedInForTheApp() {
+        val s = parse<SignedIn>(
+            """{"signed_in":true,"shop_id":12,"member_id":34,"role":"owner","new":true,"link_whatsapp":true,"session":"opaque.session"}""",
+        )
+        assertTrue(s.signedIn)
         assertEquals(12L, s.shopId)
         assertEquals(34L, s.memberId)
-        assertEquals("helper", s.role)
-        assertFalse(s.new)
-        assertNull(s.session)
-    }
-
-    @Test
-    fun statusVerifiedWithSession() {
-        val s = parse<StatusResponse>("""{"status":"verified","shop_id":12,"member_id":34,"role":"owner","new":true,"session":"opaque.session"}""")
         assertTrue(s.new)
+        assertTrue(s.linkWhatsApp)
         assertEquals("opaque.session", s.session)
     }
 
     @Test
-    fun statusRequestCarriesClientAndDevice() {
-        val json = KayaJson.encodeToString(StatusRequest.serializer(), StatusRequest("tkn", device = "Pixel 7"))
-        assertEquals("""{"token":"tkn","client":"app","device":"Pixel 7"}""", json)
+    fun signedInWithoutTheNewFieldsIsAKnownShop() {
+        val s = parse<SignedIn>("""{"signed_in":true,"shop_id":12,"member_id":34,"role":"helper"}""")
+        assertFalse(s.new)
+        assertFalse(s.linkWhatsApp)
+        assertNull(s.session)
+    }
+
+    @Test
+    fun verifyRequestCarriesClientAndDevice() {
+        val json = KayaJson.encodeToString(OtpVerifyRequest.serializer(), OtpVerifyRequest("9800000047", "482913", device = "Pixel 7"))
+        assertEquals("""{"phone":"9800000047","code":"482913","client":"app","device":"Pixel 7"}""", json)
+    }
+
+    @Test
+    fun linkCode() {
+        val c = parse<LinkCode>(
+            """{"code":"KAYA-7Q4M2X","message":"Hi Kaya 🙏 My link code: KAYA-7Q4M2X","wa_link":"https://wa.me/919800000001?text=Hi","kaya_number":"919800000001",
+               "expires_at":"2026-12-12T10:25:00Z","wa_qr":"data:image/png;base64,AAAA"}""",
+        )
+        assertEquals("KAYA-7Q4M2X", c.code)
+        assertEquals("https://wa.me/919800000001?text=Hi", c.waLink)
+    }
+
+    @Test
+    fun meWithWhatsApp() {
+        val m = parse<Me>("""{"shop_id":12,"role":"owner","whatsapp_chatted":true,"whatsapp_linked":"0061"}""")
+        assertTrue(m.whatsappChatted)
+        assertEquals("0061", m.whatsappLinked)
+        assertEquals("", parse<Me>("""{"shop_id":12}""").whatsappLinked)
     }
 
     @Test
@@ -85,18 +109,6 @@ class JsonParsingTest {
         assertTrue(list[0].current)
         assertEquals("42", list[1].id)
         assertEquals("web", list[1].client)
-    }
-
-    @Test
-    fun firstVerifiedStatusFromTheSessionsServer() {
-        val s = parse<StatusResponse>(
-            """{"status":"verified","shop_id":12,"member_id":34,"role":"owner","new":true,"session":"Zm9vYmFyYmF6","signed_in":true}""",
-        )
-        assertEquals("Zm9vYmFyYmF6", s.session)
-        assertTrue(s.signedIn)
-        val later = parse<StatusResponse>("""{"status":"verified","shop_id":12,"member_id":34,"role":"owner"}""")
-        assertNull(later.session)
-        assertFalse(later.signedIn)
     }
 
     @Test

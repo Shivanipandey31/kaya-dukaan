@@ -13,37 +13,54 @@
     <string name="lang_continue">Continue</string>
 
     <string name="login_title">Sign in or open your shop</string>
-    <string name="login_subtitle">Enter your WhatsApp number. Already on Kaya? You\'ll sign in. New? Your shop is made in the same step.</string>
+    <string name="login_subtitle">Enter your mobile number. Kaya will send a 6-digit OTP to its WhatsApp. Already on Kaya? You\'ll sign in. New? Your shop is made in the same step.</string>
     <string name="login_phone_label">WhatsApp number</string>
     <string name="login_phone_prefix" translatable="false">+91</string>
     <string name="login_phone_invalid">Enter a 10-digit mobile number that starts with 6, 7, 8 or 9</string>
-    <string name="login_send">Send on WhatsApp</string>
-    <string name="login_sending">Getting your code…</string>
-    <string name="login_privacy">Sign in with the WhatsApp you already use.</string>
+    <string name="login_send">Send OTP</string>
+    <string name="login_sending">Sending the OTP…</string>
+    <string name="login_privacy">The OTP comes on WhatsApp, not SMS.</string>
+    <string name="otp_title">Enter the OTP</string>
+    <string name="otp_body">Kaya sent a 6-digit OTP on WhatsApp to +91 %1$s.</string>
+    <string name="otp_label">6-digit OTP</string>
+    <string name="otp_paste">Paste</string>
+    <string name="otp_verify">Sign in</string>
+    <string name="otp_verifying">Checking the OTP…</string>
+    <string name="otp_resend">Send the OTP again</string>
+    <string name="otp_resend_in">Send again in %1$s</string>
+    <string name="otp_change_number">Change number</string>
+    <string name="otp_signed_in">Signed in. Opening your khata…</string>
+    <string name="link_title">Chat with Kaya on WhatsApp</string>
+    <string name="link_body">Tap the button: WhatsApp opens with your link code typed to Kaya. Just press Send, and Kaya chats with you right there.</string>
+    <string name="link_note">Send it from the WhatsApp you\'ll run your shop on: this number or another one, like WhatsApp Business.</string>
+    <string name="link_later">Open my khata</string>
+    <string name="link_pick_title">Open Kaya\'s chat in which app?</string>
+    <string name="link_failed">Couldn\'t get your link code. Try again.</string>
+    <string name="link_too_many">Too many link codes asked for. Try again later.</string>
+    <string name="link_no_app">WhatsApp didn\'t open. Install WhatsApp on this phone and try again.</string>
+    <string name="error_wait">An OTP was just sent. Ask again in a minute.</string>
+    <string name="error_busy">Kaya is sending a lot of OTPs right now. Try again soon.</string>
+    <string name="error_send_failed">The OTP couldn\'t go out on WhatsApp. Try again in a minute.</string>
+    <string name="error_bad_code">Enter the 6-digit OTP.</string>
+    <string name="error_wrong_code">That OTP is wrong. Tries left: %1$d</string>
+    <string name="error_wrong_code_plain">That OTP is wrong. Try again.</string>
+    <string name="error_too_many_tries">Too many wrong OTPs. Get a new one.</string>
+    <string name="error_code_expired">This OTP has expired. Get a new one.</string>
+    <string name="settings_whatsapp">Kaya on WhatsApp</string>
+    <string name="settings_wa_linked">Shop WhatsApp: …%1$s</string>
+    <string name="settings_wa_none">Kaya chats on your sign-in number.</string>
+    <string name="settings_wa_unlink">Unlink</string>
+    <string name="settings_wa_unlink_confirm">Unlink this WhatsApp from the shop? Kaya will then chat on your sign-in number.</string>
+    <string name="settings_wa_unlinked">WhatsApp unlinked.</string>
+    <string name="settings_logout_body">To sign in again, Kaya will send an OTP to your WhatsApp.</string>
+    <string name="link_pick_whatsapp" translatable="false">WhatsApp</string>
+    <string name="link_pick_business" translatable="false">WhatsApp Business</string>
 
-    <string name="waiting_title">Send the message on WhatsApp</string>
-    <string name="waiting_body">WhatsApp opens with the message typed to Kaya. Just tap Send.</string>
-    <string name="waiting_message_label">Message</string>
-    <string name="waiting_to">To Kaya: +%1$s</string>
-    <string name="waiting_checking">Waiting for your message…</string>
-    <string name="waiting_time_left">Code works for %1$s more</string>
-    <string name="waiting_offline">Can\'t reach the server. Still trying…</string>
-    <string name="waiting_open_again">Open WhatsApp again</string>
-    <string name="waiting_resend">Get a new code</string>
-    <string name="waiting_change_number">Change number</string>
-    <string name="waiting_no_whatsapp">WhatsApp is not installed. Send the message above to +%1$s from WhatsApp on any phone with this number.</string>
-    <string name="waiting_verified">Verified. Opening your khata…</string>
-    <string name="login_open_shop">Open my shop</string>
-    <string name="login_new_body">Kaya just asked your shop\'s name on WhatsApp. Answer there; setup takes 30 seconds.</string>
-    <string name="login_new_title">Your shop is ready 🎉</string>
-    <string name="waiting_expired_title">This code has expired</string>
-    <string name="waiting_expired_body">Codes work for 10 minutes. Get a new one and send it again.</string>
 
     <string name="error_bad_phone">That doesn\'t look like an Indian mobile number. Check it and try again.</string>
-    <string name="error_too_many">Too many codes asked for. Wait a little and try again.</string>
+    <string name="error_too_many">Too many OTPs asked for. Wait a little and try again.</string>
     <string name="error_whatsapp_off">Kaya\'s WhatsApp is not connected right now. Try again in a few minutes.</string>
-    <string name="error_expired">The code expired. Get a new one.</string>
-    <string name="error_no_session">Your number was checked, but signing in didn\'t finish. Get a new code and send it again.</string>
+    <string name="error_no_session">Your OTP was right, but signing in didn\'t finish. Get a new OTP and try again.</string>
     <string name="error_network">Can\'t reach the Kaya server. Check the internet and try again.</string>
     <string name="error_server">Something went wrong on the server. Try again.</string>
     <string name="error_logged_out">You were logged out. Please log in again.</string>
@@ -121,7 +138,7 @@
     <string name="settings_remove_device">Log out this device</string>
     <string name="settings_devices_failed">Couldn\'t load the devices.</string>
     <string name="settings_logout">Log out</string>
-    <string name="settings_logout_confirm">Log out of Kaya on this phone?</string>
+    <string name="settings_logout_confirm">Log out of Kaya on this device?</string>
     <string name="settings_cancel">Cancel</string>
     <string name="settings_server">Server URL</string>
     <string name="settings_server_note">Debug builds only. Emulator: http://10.0.2.2:3000. A real phone: http://&lt;your computer\'s LAN IP&gt;:3000.</string>

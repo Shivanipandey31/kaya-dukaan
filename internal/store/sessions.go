@@ -34,12 +34,13 @@ func scanSession(r pgx.Row) (*Session, error) {
 	return &x, nil
 }
 
-// CreateSession keeps a new session for a current member of the shop and returns its id.
-func (s *Store) CreateSession(ctx context.Context, shopID, memberID int64, tokenHash, client, device string, expires time.Time) (int64, error) {
+// CreateSession keeps a new session for a current member of the shop and returns its id. phone is
+// the number that signed in, so the session ends when that number stops being the member's.
+func (s *Store) CreateSession(ctx context.Context, shopID, memberID int64, tokenHash, phone, client, device string, expires time.Time) (int64, error) {
 	var id int64
-	err := s.shop(shopID).row(ctx, `INSERT INTO sessions (shop_id, member_id, token_hash, client, device, expires_at)
-SELECT $1, m.id, $3, $4, $5, $6 FROM shop_members m WHERE m.id = $2 AND m.shop_id = $1 AND m.removed_at IS NULL
-RETURNING id`, shopID, memberID, tokenHash, client, device, expires).Scan(&id)
+	err := s.shop(shopID).row(ctx, `INSERT INTO sessions (shop_id, member_id, token_hash, phone, client, device, expires_at)
+SELECT $1, m.id, $3, $4, $5, $6, $7 FROM shop_members m WHERE m.id = $2 AND m.shop_id = $1 AND m.removed_at IS NULL
+RETURNING id`, shopID, memberID, tokenHash, phone, client, device, expires).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, ErrNotFound
 	}

@@ -13,11 +13,17 @@ import retrofit2.http.Part
 import retrofit2.http.Path
 
 interface KayaApi {
-    @POST("api/auth/whatsapp/start")
-    suspend fun start(@Body body: StartRequest): StartResponse
+    @POST("api/auth/otp/start")
+    suspend fun otpStart(@Body body: OtpStartRequest): OtpStartResponse
 
-    @POST("api/auth/whatsapp/status")
-    suspend fun status(@Body body: StatusRequest): StatusResponse
+    @POST("api/auth/otp/verify")
+    suspend fun otpVerify(@Body body: OtpVerifyRequest): SignedIn
+
+    @POST("api/auth/whatsapp/link-code")
+    suspend fun linkCode(): LinkCode
+
+    @DELETE("api/auth/whatsapp/link")
+    suspend fun unlinkWhatsApp(): Response<Unit>
 
     @GET("api/me")
     suspend fun me(): Me

@@ -163,7 +163,7 @@ func (s *Store) IsMember(ctx context.Context, phone string) (bool, error) {
 		keys = append(keys, "91"+ten)
 	}
 	var yes bool
-	err := s.system().row(ctx, `SELECT EXISTS (SELECT 1 FROM shop_members WHERE phone = ANY($1) AND removed_at IS NULL)`, keys).Scan(&yes)
+	err := s.system().row(ctx, `SELECT EXISTS (SELECT 1 FROM shop_members WHERE (phone = ANY($1) OR wa_phone = ANY($1)) AND removed_at IS NULL)`, keys).Scan(&yes)
 	return yes, err
 }
 

@@ -3,7 +3,7 @@ package com.kayadukaan.app.data.session
 import com.kayadukaan.app.data.api.ApiError
 import com.kayadukaan.app.data.api.AuthInterceptor
 import com.kayadukaan.app.data.api.Outcome
-import com.kayadukaan.app.data.api.StatusResponse
+import com.kayadukaan.app.data.api.SignedIn
 import com.kayadukaan.app.data.api.baseClient
 import com.kayadukaan.app.data.api.kayaApi
 import kotlinx.coroutines.flow.first
@@ -24,9 +24,7 @@ class HttpSessionRepositoryTest {
     private var loggedOut = 0
     private lateinit var repo: HttpSessionRepository
 
-    private val first = StatusResponse(
-        StatusResponse.VERIFIED, shopId = 12, memberId = 34, role = "owner", new = true, session = "real-token", signedIn = true,
-    )
+    private val first = SignedIn(signedIn = true, shopId = 12, memberId = 34, role = "owner", new = true, session = "real-token")
 
     @Before
     fun setUp() {
@@ -47,15 +45,15 @@ class HttpSessionRepositoryTest {
     }
 
     @Test
-    fun signInKeepsTheSessionFromTheFirstVerifiedAnswer() = runTest {
+    fun signInKeepsTheSessionFromTheRightCode() = runTest {
         val s = (repo.signIn(first) as Outcome.Ok).value
         assertEquals(Session("real-token", 12, 34, "owner", "Pixel 7", 5_000L, mock = false), s)
         assertEquals(s, store.session.value)
     }
 
     @Test
-    fun aVerifiedAnswerWithoutASessionSavesNothing() = runTest {
-        for (later in listOf(first.copy(session = null, signedIn = false), first.copy(session = ""))) {
+    fun aSignInWithoutASessionSavesNothing() = runTest {
+        for (later in listOf(first.copy(session = null), first.copy(session = ""))) {
             val r = repo.signIn(later)
             assertEquals(ApiError.NO_SESSION, (r as Outcome.Fail).error.code)
             assertNull(store.session.value)
@@ -63,8 +61,8 @@ class HttpSessionRepositoryTest {
     }
 
     @Test
-    fun signInRefusesAnAnswerThatIsNotVerified() = runTest {
-        assertTrue(repo.signIn(first.copy(status = StatusResponse.WAITING)) is Outcome.Fail)
+    fun signInRefusesAnAnswerThatIsNotSignedIn() = runTest {
+        assertTrue(repo.signIn(first.copy(signedIn = false)) is Outcome.Fail)
         assertTrue(repo.signIn(first.copy(shopId = 0)) is Outcome.Fail)
         assertNull(store.session.value)
     }
@@ -167,5 +165,54 @@ class HttpSessionRepositoryTest {
         assertNull(repo.session.first())
         repo.signIn(first)
         assertEquals("real-token", repo.session.first()?.token)
+    }
+
+    @Test
+    fun linkCodeIsAskedWithTheSession() = runTest {
+        repo.signIn(first)
+        server.enqueue(
+            json(
+                200,
+                """{"code":"KAYA-7Q4M2X","message":"Hi Kaya 🙏 My link code: KAYA-7Q4M2X","wa_link":"https://wa.me/919800000001?text=Hi",
+                   "kaya_number":"919800000001","expires_at":"2026-12-12T10:25:00Z"}""",
+            ),
+        )
+        val c = (repo.linkCode() as Outcome.Ok).value
+        assertEquals("https://wa.me/919800000001?text=Hi", c.waLink)
+        val req = server.takeRequest()
+        assertEquals("POST", req.method)
+        assertEquals("/api/auth/whatsapp/link-code", req.path)
+        assertEquals("Bearer real-token", req.getHeader("Authorization"))
+    }
+
+    @Test
+    fun linkCodeErrorsFromTheContract() = runTest {
+        repo.signIn(first)
+        server.enqueue(json(403, """{"error":"owner_only"}"""))
+        server.enqueue(json(503, """{"error":"whatsapp_off"}"""))
+        server.enqueue(json(429, """{"error":"too_many"}"""))
+        assertEquals(ApiError.OWNER_ONLY, (repo.linkCode() as Outcome.Fail).error.code)
+        assertEquals(ApiError.WHATSAPP_OFF, (repo.linkCode() as Outcome.Fail).error.code)
+        assertEquals(ApiError.TOO_MANY, (repo.linkCode() as Outcome.Fail).error.code)
+        assertEquals(0, loggedOut)
+    }
+
+    @Test
+    fun unlinkDeletesTheLinkAndSaysWhenNoneIsLinked() = runTest {
+        repo.signIn(first)
+        server.enqueue(MockResponse().setResponseCode(204))
+        server.enqueue(json(404, """{"error":"not_linked"}"""))
+        assertTrue(repo.unlinkWhatsApp() is Outcome.Ok)
+        val req = server.takeRequest()
+        assertEquals("DELETE", req.method)
+        assertEquals("/api/auth/whatsapp/link", req.path)
+        assertEquals(ApiError.NOT_LINKED, (repo.unlinkWhatsApp() as Outcome.Fail).error.code)
+    }
+
+    @Test
+    fun meReadsTheLinkedWhatsApp() = runTest {
+        repo.signIn(first)
+        server.enqueue(json(200, """{"shop_id":12,"role":"owner","whatsapp_chatted":false,"whatsapp_linked":"0061"}"""))
+        assertEquals("0061", (repo.me() as Outcome.Ok).value.whatsappLinked)
     }
 }

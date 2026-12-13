@@ -59,6 +59,7 @@ func (w *summaryWA) Status() wa.Status                                { return w
 func (w *summaryWA) Fresh(context.Context) error                      { return nil }
 func (w *summaryWA) PairCode(context.Context, string) (string, error) { return "", nil }
 func (w *summaryWA) Connected() bool                                  { return true }
+func (w *summaryWA) SendText(context.Context, string, string) error   { return nil }
 func (w *summaryWA) SendVoice(_ context.Context, phone string, out *wa.Outgoing) error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -116,7 +117,7 @@ func TestTheSummaryGoesToWhatsAppAndAlsoToTheOwnersApp(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sid, err := st.CreateSession(ctx, demo.ID, owner.ID, "h1", "app", "", time.Now().Add(time.Hour))
+	sid, err := st.CreateSession(ctx, demo.ID, owner.ID, "h1", "", "app", "", time.Now().Add(time.Hour))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,7 +176,7 @@ func TestAFullPushQueueNeverHoldsUpTheSummaries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sid, err := st.CreateSession(ctx, demo.ID, owner.ID, "h1", "app", "", time.Now().Add(time.Hour))
+	sid, err := st.CreateSession(ctx, demo.ID, owner.ID, "h1", "", "app", "", time.Now().Add(time.Hour))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -215,5 +216,5 @@ func TestAFullPushQueueNeverHoldsUpTheSummaries(t *testing.T) {
 // sendOnce sends the shop's summary for its own made-up day, since a day's summary goes only once.
 func sendOnce(ctx context.Context, srv *web.Server, ag *agent.Agent, st *store.Store, p *push.Pusher, log *slog.Logger, shop store.Shop, day int) {
 	s := &summaries{srv: srv, ag: ag, st: st, log: log, pusher: p, speak: func(context.Context, string) ([]byte, uint32) { return nil, 0 }}
-	s.sendSummary(ctx, []store.Shop{shop}, fmt.Sprintf("2026-01-%02d", day), make(chan struct{}, 1))
+	s.ownerSummaries(ctx, []store.Shop{shop}, fmt.Sprintf("2026-01-%02d", day), make(chan struct{}, 1))
 }

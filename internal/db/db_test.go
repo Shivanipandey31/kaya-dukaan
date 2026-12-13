@@ -455,7 +455,7 @@ SELECT string_agg(indexname, ',' ORDER BY indexname) FROM pg_indexes
 WHERE tablename = 'shop_members' AND indexname LIKE 'shop_members_%phone%'`).Scan(&got); err != nil {
 		t.Fatal(err)
 	}
-	if got != "shop_members_by_phone,shop_members_shop_phone" {
+	if got != "shop_members_by_phone,shop_members_by_wa_phone,shop_members_shop_phone,shop_members_shop_wa_phone" {
 		t.Fatalf("phone indexes after migrate: %s", got)
 	}
 	asSystem(t, pool, `

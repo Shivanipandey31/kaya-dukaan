@@ -50,7 +50,7 @@ func call(t *testing.T, method, url, body, bearer string, cookie *http.Cookie, o
 func signIn(t *testing.T, st *store.Store, shopID, memberID int64, client string) string {
 	t.Helper()
 	token, hash := newSessionToken()
-	if _, err := st.CreateSession(context.Background(), shopID, memberID, hash, client, "test", time.Now().Add(time.Hour)); err != nil {
+	if _, err := st.CreateSession(context.Background(), shopID, memberID, hash, "", client, "test", time.Now().Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	return token
@@ -89,52 +89,6 @@ func twoShops(t *testing.T, st *store.Store) shops {
 	return x
 }
 
-func TestTheAppGetsASessionOnceAfterTheCodeIsSent(t *testing.T) {
-	st := testStore(t)
-	s, ts := newTestServer(t, &fakeWA{status: wa.Status{State: "connected", Phone: "919900000001"}})
-	s.Store = st
-	s.Agent = &agent.Agent{Store: st, Fallback: nlu.Rules{}}
-
-	_, out := call(t, "POST", ts.URL+"/api/auth/whatsapp/start", `{"phone":"9812345678"}`, "", nil, "")
-	token, _ := out["token"].(string)
-	body := `{"token":"` + token + `","client":"app","device":"Pixel 7"}`
-	if _, st := call(t, "POST", ts.URL+"/api/auth/whatsapp/status", body, "", nil, ""); st["status"] != "waiting" || st["session"] != nil {
-		t.Fatalf("waiting: %v", st)
-	}
-	if _, handled, err := s.Agent.VerifySignup(context.Background(), "919812345678", "KAYA "+out["code"].(string), nil, nil); err != nil || !handled {
-		t.Fatalf("verify: %v %v", handled, err)
-	}
-	resp, got := call(t, "POST", ts.URL+"/api/auth/whatsapp/status", body, "", nil, "")
-	session, _ := got["session"].(string)
-	if got["status"] != "verified" || got["role"] != "owner" || session == "" || len(resp.Cookies()) != 0 {
-		t.Fatalf("verified: %v cookies %v", got, resp.Cookies())
-	}
-	if _, again := call(t, "POST", ts.URL+"/api/auth/whatsapp/status", body, "", nil, ""); again["status"] != "verified" || again["session"] != nil {
-		t.Fatalf("asked again: %v", again)
-	}
-	if _, plain := call(t, "POST", ts.URL+"/api/auth/whatsapp/status", `{"token":"`+token+`"}`, "", nil, ""); plain["session"] != nil {
-		t.Fatalf("without a client: %v", plain)
-	}
-
-	resp, me := call(t, "GET", ts.URL+"/api/me", "", session, nil, "")
-	if resp.StatusCode != http.StatusOK || me["shop_id"] != got["shop_id"] || me["role"] != "owner" {
-		t.Fatalf("me: %d %v", resp.StatusCode, me)
-	}
-	if resp, me := call(t, "GET", ts.URL+"/api/me", "", "", nil, ""); resp.StatusCode != http.StatusUnauthorized || me["error"] != "login" {
-		t.Fatalf("me without a session: %d %v", resp.StatusCode, me)
-	}
-	if resp, _ := call(t, "GET", ts.URL+"/api/me", "", "made-up", nil, ""); resp.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("me with a made-up token: %d", resp.StatusCode)
-	}
-	resp, list := callList(t, ts.URL+"/api/auth/sessions", session)
-	if resp.StatusCode != http.StatusOK || len(list) != 1 || list[0]["device"] != "Pixel 7" || list[0]["client"] != "app" || list[0]["current"] != true {
-		t.Fatalf("sessions: %d %v", resp.StatusCode, list)
-	}
-	if resp, out := call(t, "POST", ts.URL+"/api/auth/whatsapp/status", `{"token":"x","client":"tv"}`, "", nil, ""); resp.StatusCode != http.StatusBadRequest {
-		t.Fatalf("a bad client: %d %v", resp.StatusCode, out)
-	}
-}
-
 func callList(t *testing.T, url, bearer string) (*http.Response, []map[string]any) {
 	t.Helper()
 	req, _ := http.NewRequest("GET", url, nil)
@@ -147,44 +101,6 @@ func callList(t *testing.T, url, bearer string) (*http.Response, []map[string]an
 	var out []map[string]any
 	_ = json.NewDecoder(resp.Body).Decode(&out)
 	return resp, out
-}
-
-func TestTheWebsiteGetsACookieOnlyOnItsOwnPage(t *testing.T) {
-	st := testStore(t)
-	s, ts := newTestServer(t, &fakeWA{status: wa.Status{State: "connected", Phone: "919900000001"}})
-	s.Store = st
-	s.Agent = &agent.Agent{Store: st, Fallback: nlu.Rules{}}
-	_, out := call(t, "POST", ts.URL+"/api/auth/whatsapp/start", `{"phone":"9812345678"}`, "", nil, "")
-	if _, _, err := s.Agent.VerifySignup(context.Background(), "919812345678", "KAYA "+out["code"].(string), nil, nil); err != nil {
-		t.Fatal(err)
-	}
-	body := `{"token":"` + out["token"].(string) + `","client":"web"}`
-	if resp, got := call(t, "POST", ts.URL+"/api/auth/whatsapp/status", body, "", nil, "https://evil.example"); resp.StatusCode != http.StatusForbidden || got["error"] != "cross_site" {
-		t.Fatalf("another site: %d %v", resp.StatusCode, got)
-	}
-	resp, got := call(t, "POST", ts.URL+"/api/auth/whatsapp/status", body, "", nil, ts.URL)
-	var cookie *http.Cookie
-	for _, c := range resp.Cookies() {
-		if c.Name == userCookie {
-			cookie = c
-		}
-	}
-	if got["status"] != "verified" || got["session"] != nil || cookie == nil || !cookie.HttpOnly || cookie.SameSite != http.SameSiteLaxMode {
-		t.Fatalf("own page: %v cookie %+v", got, cookie)
-	}
-	if resp, me := call(t, "GET", ts.URL+"/api/me", "", "", cookie, ""); resp.StatusCode != http.StatusOK || me["role"] != "owner" {
-		t.Fatalf("me by cookie: %d %v", resp.StatusCode, me)
-	}
-	if resp, out := call(t, "POST", ts.URL+"/api/auth/logout", "", "", cookie, "https://evil.example"); resp.StatusCode != http.StatusForbidden {
-		t.Fatalf("logout from another site: %d %v", resp.StatusCode, out)
-	}
-	resp, _ = call(t, "POST", ts.URL+"/api/auth/logout", "", "", cookie, ts.URL)
-	if resp.StatusCode != http.StatusNoContent || len(resp.Cookies()) == 0 || resp.Cookies()[0].MaxAge >= 0 {
-		t.Fatalf("logout: %d %v", resp.StatusCode, resp.Cookies())
-	}
-	if resp, _ := call(t, "GET", ts.URL+"/api/me", "", "", cookie, ""); resp.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("me after logout: %d", resp.StatusCode)
-	}
 }
 
 func TestWithLoginRequiredEachShopSeesOnlyItself(t *testing.T) {

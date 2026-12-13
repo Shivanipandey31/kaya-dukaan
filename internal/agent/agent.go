@@ -51,6 +51,7 @@ type Agent struct {
 	tries     map[string][]time.Time
 	shopTries map[int64][]time.Time
 	su        signups
+	links     links
 
 	contactHits map[string][]time.Time
 	slowAt      map[int64]time.Time
@@ -68,8 +69,9 @@ type Agent struct {
 	Sender    Sender
 	SummaryAt string // when the daily summary goes out, HH:MM IST; "" is 21:00
 	SignupURL string // where a number that belongs to no shop is sent to sign up; "" leaves the link out
-	// SignupOnly lets a number with no shop in only with a sign-up code. Off, any number that
-	// messages Kaya starts a shop, as in a demo.
+	// SignupOnly answers a number with no shop with where to sign up, unless it sends a helper
+	// code: shops sign up on the website or the app. Off, any number that messages Kaya starts a
+	// shop, as in a demo.
 	SignupOnly bool
 	OnChange   func(shopID int64)
 	// OnHelperEntry is told when a helper writes an entry, so the owner can hear of it. It must not block.
@@ -88,6 +90,8 @@ type Input struct {
 	Source        string
 	// Member is who is talking. nil on the dashboard, which acts as the owner.
 	Member *store.Member
+	// Phone is the WhatsApp number it came from: the member's own, or the owner's linked one.
+	Phone string
 	// Shops is every shop the sender's number belongs to, active first. nil on the dashboard.
 	Shops []store.Membership
 	// Admitted is set when the caller already counted the message with Admit.

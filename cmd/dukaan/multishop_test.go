@@ -236,17 +236,17 @@ func TestAVoiceNoteGoesToTheShopItNames(t *testing.T) {
 	}
 }
 
-func TestASignUpCodeFromANumberWithTwoShopsSignsInToTheOpenOne(t *testing.T) {
+func TestACodeSignInFromANumberWithTwoShopsOpensTheActiveOne(t *testing.T) {
 	h := newHub(t)
-	h.openShop(ownerA, "Shree Ganesh Kirana")
+	shopA := h.openShop(ownerA, "Shree Ganesh Kirana")
 	shopB := h.secondShop(ownerA, "Balaji General Store")
-	start, err := h.ag.StartSignup(ownerA, time.Now())
-	if err != nil {
-		t.Fatal(err)
+	in := h.signUpOnWeb(ownerA, "hi")
+	if in.ShopID != shopB || in.New || in.Role != "owner" {
+		t.Fatalf("signed in as %+v, want shop B as its owner", in)
 	}
-	h.expect(ownerA, "KAYA "+start.Code, "*[Balaji General Store]*")
-	if got := h.ag.SignupStatus(start.Token, time.Now()); got.Status != "verified" || got.ShopID != shopB || got.New || got.Role != "owner" {
-		t.Fatalf("sign-in status %+v, want shop B as its owner", got)
+	h.expect(ownerA, "Shree Ganesh pe chalo", "Shree Ganesh Kirana")
+	if in := h.signInAt(ownerA, "hi", time.Now().Add(2*time.Minute)); in.ShopID != shopA || in.New {
+		t.Fatalf("after switching, signed in as %+v, want shop A", in)
 	}
 	if n := len(h.phoneShops(ownerA)); n != 2 {
 		t.Fatalf("signing in made a shop: %d shops", n)

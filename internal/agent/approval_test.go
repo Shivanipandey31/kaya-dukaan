@@ -40,7 +40,8 @@ func TestContactRepliesCarryOnlyTheShopName(t *testing.T) {
 // TestEverySendToAContactWaitsForTheOwner keeps the list of places in the agent and the WhatsApp
 // wiring (cmd/dukaan) that send a WhatsApp message short and known: reminders and orders after
 // the owner's haan, the cancel of an order the owner asked to undo, the queue of reminders the
-// owner already approved, notes to the owner and the owner's 9 pm summary. Replies to the sender
+// owner already approved, notes to the owner, notices to the owner's own numbers when a WhatsApp is
+// linked or unlinked, and the owner's 9 pm summary. Replies to the sender
 // of a message go back as the handler's return value, not through these. Anything new that sends
 // has to be added here on purpose.
 func TestEverySendToAContactWaitsForTheOwner(t *testing.T) {
@@ -53,6 +54,7 @@ func TestEverySendToAContactWaitsForTheOwner(t *testing.T) {
 		"helperJoined":   "to the shop's owner",
 		"toldRemoved":    "to a removed helper still in another shop: where their messages go now, shop names only",
 		"sendSummary":    "the owner's 9 pm summary",
+		"notify":         "to the owner's own numbers when a WhatsApp is linked or unlinked",
 	}
 	files, err := filepath.Glob("*.go")
 	if err != nil {
@@ -94,7 +96,7 @@ func TestEverySendToAContactWaitsForTheOwner(t *testing.T) {
 		}
 	}
 	slices.Sort(senders)
-	if want := []string{"FlushReminders", "helperJoined", "placeOrders", "sendReminders", "sendSummary", "tellOwner", "toldRemoved", "undo"}; !slices.Equal(slices.Compact(senders), want) {
+	if want := []string{"FlushReminders", "helperJoined", "notify", "placeOrders", "sendReminders", "sendSummary", "tellOwner", "toldRemoved", "undo"}; !slices.Equal(slices.Compact(senders), want) {
 		t.Fatalf("senders %v, want %v", slices.Compact(senders), want)
 	}
 }

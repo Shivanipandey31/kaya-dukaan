@@ -304,14 +304,48 @@ func applyDemoPhones(ctx context.Context, st *store.Store, demoID int64, log *sl
 	}
 }
 
-// handleWhatsApp answers one message to the Kaya number. The sender's number finds its shops, and
-// whether it is the owner or a helper in each. A message goes to the number's active shop, unless
-// it is about the shops themselves ("Balaji pe chalo") or names another of them ("Balaji mein
-// Suresh ne 100 diye"). A number no shop knows may send its sign-up code or a helper code, or be a
-// shop's customer or distributor answering a message Kaya sent them; with WHATSAPP_SIGNUP=code
-// anything else gets where to sign up and nothing is saved, and otherwise it starts a shop. Replies
-// to a number with more than one shop start with the shop's name.
+// handleWhatsApp answers one message to the Kaya number. The sender's number finds their shop and
+// whether they are its owner or a helper; a shop signed up on the website or the app goes on with
+// setup here. A number no shop knows may send a helper code, or be a shop's customer or distributor
+// answering a message Kaya sent them; with WHATSAPP_SIGNUP=code anything else gets where to sign up
+// and nothing is saved, and otherwise it starts a shop.
+//
+// A message with a link code from the website or the app first links the WhatsApp it comes from to
+// that shop's owner; its hello is then answered as the owner's message, after the line saying so.
 func handleWhatsApp(ctx context.Context, srv *web.Server, ag *agent.Agent, st *store.Store, owner string, in wa.Incoming) (*wa.Outgoing, error) {
+	if len(in.Audio) > 0 {
+		return answerWhatsApp(ctx, srv, ag, st, owner, in)
+	}
+	linked, greet, handled, err := ag.LinkWhatsApp(ctx, in.Phone, in.Text)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", wa.ErrTryAgain, err)
+	}
+	if !handled {
+		return answerWhatsApp(ctx, srv, ag, st, owner, in)
+	}
+	if greet == "" {
+		return &wa.Outgoing{Text: linked.Text}, nil
+	}
+	in.Text = greet
+	out, err := answerWhatsApp(ctx, srv, ag, st, owner, in)
+	if err != nil {
+		// The number is linked already; the hello can wait for the owner's next message.
+		srv.Log.Warn("whatsapp hello after linking", "phone", store.MaskPhone(in.Phone), "err", err)
+		return &wa.Outgoing{Text: linked.Text}, nil
+	}
+	if out == nil || out.Text == "" {
+		return &wa.Outgoing{Text: linked.Text}, nil
+	}
+	out.Text = linked.Text + "\n\n" + out.Text
+	return out, nil
+}
+
+// answerWhatsApp is handleWhatsApp for a message that links nothing. The sender's number finds its
+// shops, and whether it is the owner or a helper in each. A message goes to the number's active
+// shop, unless it is about the shops themselves ("Balaji pe chalo") or names another of them
+// ("Balaji mein Suresh ne 100 diye"). Replies to a number with more than one shop start with the
+// shop's name.
+func answerWhatsApp(ctx context.Context, srv *web.Server, ag *agent.Agent, st *store.Store, owner string, in wa.Incoming) (*wa.Outgoing, error) {
 	shops, err := st.PhoneShops(ctx, in.Phone)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", wa.ErrTryAgain, err)
@@ -338,21 +372,11 @@ func handleWhatsApp(ctx context.Context, srv *web.Server, ag *agent.Agent, st *s
 		}
 	}
 	if !voiceNote {
-		r, handled, err := ag.VerifySignup(ctx, in.Phone, in.Text, shop, member)
-		if err != nil {
-			return nil, err
-		}
-		if handled {
-			if r == nil {
-				return nil, nil
-			}
-			return labelled(ctx, st, in.Phone, &wa.Outgoing{Text: r.Text}, r.Lang)
-		}
 		var from int64
 		if shop != nil {
 			from = shop.ID
 		}
-		r, handled, err = ag.Join(ctx, in.Phone, in.Text, from)
+		r, handled, err := ag.Join(ctx, in.Phone, in.Text, from)
 		if err != nil {
 			return nil, err
 		}
@@ -421,7 +445,7 @@ func handleWhatsApp(ctx context.Context, srv *web.Server, ag *agent.Agent, st *s
 		}
 		return off, err
 	}
-	input := agent.Input{Text: in.Text, STTConfidence: -1, Source: "whatsapp", Member: member, Shops: shops, Admitted: true}
+	input := agent.Input{Text: in.Text, STTConfidence: -1, Source: "whatsapp", Member: member, Phone: in.Phone, Shops: shops, Admitted: true}
 	if ok, slow := ag.Admit(shop, input); !ok {
 		if slow == nil {
 			return nil, nil

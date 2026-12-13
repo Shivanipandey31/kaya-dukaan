@@ -41,7 +41,7 @@ func fill(t *testing.T, st *Store, pool *pgxpool.Pool, phone string) int64 {
 	ok(err)
 	_, err = st.NewJoinCode(ctx, shop, &owner.ID, time.Minute)
 	ok(err)
-	session, err := st.CreateSession(ctx, shop, helper.ID, "session-"+phone, "app", "", time.Now().Add(time.Hour))
+	session, err := st.CreateSession(ctx, shop, helper.ID, "session-"+phone, phone, "app", "", time.Now().Add(time.Hour))
 	ok(err)
 	_, err = pool.Exec(ctx, `INSERT INTO push_tokens (session_id, shop_id, member_id, token, platform) VALUES ($1, $2, $3, $4, 'android')`,
 		session, shop, helper.ID, "push-"+phone)

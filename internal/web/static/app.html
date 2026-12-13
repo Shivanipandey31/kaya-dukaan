@@ -31,10 +31,12 @@
         <button data-act="new" id="newItem" data-t="mNew">New shop (try onboarding)</button>
         <button data-act="reset" id="resetItem" data-t="mReset">Reset demo shop</button>
         <button data-act="signin" id="signinItem" data-t="mSignin">Sign in with WhatsApp</button>
+        <button data-act="wachat" id="waChatItem" data-t="mWaChat" hidden>Chat with Kaya on WhatsApp</button>
         <button data-act="devices" id="devicesItem" data-t="mDevices" hidden>Signed-in devices</button>
         <button data-act="logout" id="logoutItem" data-t="mLogout" hidden>Log out</button>
       </div>
       <div class="pop devices" id="devicesPop" hidden></div>
+      <div class="pop devices wachat" id="waChatPop" hidden></div>
     </div>
   </div>
 </header>
@@ -136,6 +138,13 @@
   </aside>
 </main>
 
+<div class="ask-back" id="askBack" hidden>
+  <div class="pop devices ask" role="alertdialog" aria-modal="true" aria-labelledby="askTitle" aria-describedby="askText">
+    <h2 id="askTitle"></h2>
+    <p class="sub" id="askText"></p>
+    <div class="ask-btns"><button type="button" id="askNo"></button><button type="button" class="danger" id="askYes"></button></div>
+  </div>
+</div>
 <div class="toast" id="toast" role="status" hidden></div>
 <script src="app.js"></script>
 </body>

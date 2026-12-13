@@ -12,7 +12,7 @@ func TestTheLandingPageIsAtTheRootAndTheDashboardAtApp(t *testing.T) {
 	for path, want := range map[string]string{
 		"/":           "The voice khata",
 		"/app":        `id="shopSelect"`,
-		"/login.html": `id="openShop"`,
+		"/login.html": `id="laterBtn"`,
 	} {
 		res, err := http.Get(ts.URL + path)
 		if err != nil {

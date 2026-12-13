@@ -260,7 +260,8 @@ DELETE FROM push_tokens WHERE member_id IN (SELECT id FROM gone)`, shopID, phone
 		case errors.Is(err, pgx.ErrNoRows):
 			_, err = tx.Exec(ctx, `INSERT INTO shop_members (shop_id, phone, role, active_at) VALUES ($1, $2, 'owner', clock_timestamp())`, shopID, phone)
 		case err == nil && owner != phone:
-			_, err = tx.Exec(ctx, `UPDATE shop_members SET phone = $2, active_at = clock_timestamp() WHERE shop_id = $1 AND role = 'owner' AND removed_at IS NULL`, shopID, phone)
+			_, err = tx.Exec(ctx, `UPDATE shop_members SET phone = $2, active_at = clock_timestamp(), wa_phone = NULL, wa_active_at = NULL
+WHERE shop_id = $1 AND role = 'owner' AND removed_at IS NULL`, shopID, phone)
 		}
 		return err
 	})

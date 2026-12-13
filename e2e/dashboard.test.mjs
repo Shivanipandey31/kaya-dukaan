@@ -437,6 +437,42 @@ for (const lang of ["hi-IN", "en-IN", "kn-IN", "ta-IN"]) {
   });
 }
 
+test("reset demo shop asks in Kaya's own popup, never the browser's; Cancel keeps the khata", async () => {
+  await freshDemo();
+  const resets = [];
+  const page = await openPage({
+    lang: "en-IN",
+    routes: (r, url) => {
+      if (url.pathname.endsWith("/reset")) resets.push(r.method());
+      return false;
+    },
+  });
+  const native = [];
+  page.on("dialog", (d) => (native.push(d.message()), d.dismiss()));
+  const askReset = async () => {
+    await page.click("#menuBtn");
+    await page.$eval("#resetItem", (b) => b.click());
+    await page.waitForSelector("#askBack:not([hidden])", { timeout: WAIT });
+  };
+  await askReset();
+  assert.equal(await page.$eval("#askTitle", (e) => e.textContent), "Reset the demo shop?");
+  assert.equal(await page.$eval("#askYes", (e) => e.textContent), "Reset");
+  await page.click("#askNo");
+  await page.waitForFunction(() => document.querySelector("#askBack").hidden, { timeout: WAIT });
+  await askReset();
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => document.querySelector("#askBack").hidden, { timeout: WAIT });
+  assert.deepEqual(resets, [], "reset without a yes");
+  await askReset();
+  // Wait for the reset to finish, so the next test finds the new demo shop.
+  const done = page.waitForResponse((r) => r.url().endsWith("/reset"), { timeout: WAIT });
+  await page.click("#askYes");
+  assert.equal((await done).status(), 200);
+  assert.deepEqual(resets, ["POST"]);
+  assert.deepEqual(native, [], "the browser's own dialog showed");
+  await close(page);
+});
+
 test("the stock tab adds awaited goods once and stops waiting for goods not coming", async () => {
   const id = await freshDemo();
   for (const text of ["aata ka order bhej do", "haan, bhej do", "pending rakho", "cheeni ka order bhej do", "haan, bhej do"]) await say(id, text);

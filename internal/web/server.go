@@ -71,7 +71,9 @@ type Server struct {
 	open       int
 	openBy     map[string]int
 	logins     loginLimiter
-	starts     startLimiter
+	codeSends  clientLimiter
+	codeChecks clientLimiter
+	linkCodes  clientLimiter
 
 	authMu         sync.Mutex
 	sessionsBefore int64
@@ -86,6 +88,7 @@ type WhatsApp interface {
 	PairCode(ctx context.Context, phone string) (string, error)
 	Connected() bool
 	SendVoice(ctx context.Context, phone string, out *wa.Outgoing) error
+	SendText(ctx context.Context, phone, text string) error
 }
 
 // init sets up the live-update state once. WhatsApp may call Notify before Routes, so the maps are

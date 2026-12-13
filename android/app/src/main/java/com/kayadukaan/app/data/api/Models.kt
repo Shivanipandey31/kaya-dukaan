@@ -25,6 +25,8 @@ data class ApiErrorBody(
     val error: String = "",
     val message: String? = null,
     val name: String? = null,
+    @SerialName("retry_after") val retryAfter: Long? = null,
+    @SerialName("tries_left") val triesLeft: Int? = null,
 )
 
 @Serializable
@@ -35,42 +37,47 @@ data class PushTokenRequest(
 )
 
 @Serializable
-data class StartRequest(val phone: String, val lang: String)
+data class OtpStartRequest(val phone: String, val lang: String)
 
+/** Kaya sent a code to the number on WhatsApp. */
 @Serializable
-data class StartResponse(
-    val token: String,
-    val code: String,
-    val phone: String,
-    @SerialName("expires_at") val expiresAt: String,
-    @SerialName("kaya_number") val kayaNumber: String,
-    val message: String,
-    @SerialName("wa_link") val waLink: String,
+data class OtpStartResponse(
+    val sent: Boolean = false,
+    val phone: String = "",
+    @SerialName("expires_at") val expiresAt: String = "",
+    @SerialName("resend_after") val resendAfter: Long = 60,
 )
 
 @Serializable
-data class StatusRequest(
-    val token: String,
+data class OtpVerifyRequest(
+    val phone: String,
+    val code: String,
     val client: String = "app",
     val device: String? = null,
 )
 
+/** A right code: who signed in, and the session the app keeps. */
 @Serializable
-data class StatusResponse(
-    val status: String,
+data class SignedIn(
+    @SerialName("signed_in") val signedIn: Boolean = false,
     @SerialName("shop_id") val shopId: Long = 0,
     @SerialName("member_id") val memberId: Long = 0,
     val role: String = "",
     val new: Boolean = false,
+    /** True only for an owner whose shop has no WhatsApp yet: sign-in then goes on to linking it. */
+    @SerialName("link_whatsapp") val linkWhatsApp: Boolean = false,
     val session: String? = null,
-    @SerialName("signed_in") val signedIn: Boolean = false,
-) {
-    companion object {
-        const val WAITING = "waiting"
-        const val VERIFIED = "verified"
-        const val EXPIRED = "expired"
-    }
-}
+)
+
+/** The owner's link code, and the wa.me link that fills in the line carrying it. */
+@Serializable
+data class LinkCode(
+    val code: String = "",
+    val message: String = "",
+    @SerialName("wa_link") val waLink: String = "",
+    @SerialName("kaya_number") val kayaNumber: String = "",
+    @SerialName("expires_at") val expiresAt: String = "",
+)
 
 @Serializable
 data class Me(
@@ -82,6 +89,9 @@ data class Me(
     val lang: String = "",
     val onboarded: Boolean = false,
     @SerialName("session_id") val sessionId: Long = 0,
+    @SerialName("whatsapp_chatted") val whatsappChatted: Boolean = false,
+    /** The last four digits of the owner's linked WhatsApp, "" for none (and for helpers). */
+    @SerialName("whatsapp_linked") val whatsappLinked: String = "",
 )
 
 @Serializable

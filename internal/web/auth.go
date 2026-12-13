@@ -243,9 +243,9 @@ func userCookieFor(r *http.Request, value string, maxAge int) *http.Cookie {
 }
 
 // startSession signs a verified member in: the app gets the token to keep, the website a cookie.
-func (s *Server) startSession(w http.ResponseWriter, r *http.Request, shopID, memberID int64, client, device string) (string, error) {
+func (s *Server) startSession(w http.ResponseWriter, r *http.Request, shopID, memberID int64, phone, client, device string) (string, error) {
 	token, hash := newSessionToken()
-	if _, err := s.Store.CreateSession(r.Context(), shopID, memberID, hash, client, device, time.Now().Add(sessionKeep)); err != nil {
+	if _, err := s.Store.CreateSession(r.Context(), shopID, memberID, hash, phone, client, device, time.Now().Add(sessionKeep)); err != nil {
 		return "", err
 	}
 	if client == "web" {
@@ -287,9 +287,26 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusUnauthorized, "login", "sign in first")
 		return
 	}
+	chatted, err := s.Store.ChattedOnWhatsApp(r.Context(), shop.ID)
+	if err != nil {
+		s.broke(w, "db", err)
+		return
+	}
+	linked := ""
+	if x.Role == store.RoleOwner {
+		m, err := s.Store.Member(r.Context(), shop.ID, x.MemberID)
+		if err != nil {
+			s.broke(w, "db", err)
+			return
+		}
+		if m != nil && m.WAPhone != "" && len(m.WAPhone) >= 4 {
+			linked = m.WAPhone[len(m.WAPhone)-4:]
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"shop_id": shop.ID, "member_id": x.MemberID, "role": x.Role, "session_id": x.ID,
 		"shop_name": shop.Name, "owner_name": shop.OwnerName, "lang": shop.Lang, "onboarded": shop.Onboarded,
+		"whatsapp_chatted": chatted, "whatsapp_linked": linked,
 	})
 }
 

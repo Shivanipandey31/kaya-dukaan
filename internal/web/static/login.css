@@ -95,6 +95,10 @@ body.signin {
 .signin .timer { display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--muted); font-size: 14px; margin: 18px 0 0; }
 .signin .timer .dot { width: 9px; height: 9px; border-radius: 50%; background: #2bb463; box-shadow: 0 0 0 0 rgba(43, 180, 99, .5); animation: kd-pulse 1.4s ease-out infinite; }
 #stepDone h1 { color: var(--brand); }
+.signin .otp input { text-align: center; font-size: 28px; letter-spacing: 10px; font-variant-numeric: tabular-nums; }
+.signin .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.signin .row2 .ghost { margin-top: 0; }
+.signin .ghost[disabled] { color: var(--muted); cursor: default; }
 
 @keyframes kd-ring { 0% { opacity: .9; transform: scale(.6); } 100% { opacity: 0; transform: scale(1.15); } }
 @keyframes kd-bar { 50% { transform: scaleY(.45); } }

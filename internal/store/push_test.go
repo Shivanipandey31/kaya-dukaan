@@ -37,7 +37,7 @@ func storedPushTokens(t *testing.T, st *Store) []string {
 
 func session(t *testing.T, st *Store, shopID, memberID int64, hash string) int64 {
 	t.Helper()
-	id, err := st.CreateSession(context.Background(), shopID, memberID, hash, "app", "", time.Now().Add(time.Hour))
+	id, err := st.CreateSession(context.Background(), shopID, memberID, hash, "", "app", "", time.Now().Add(time.Hour))
 	if err != nil {
 		t.Fatal(err)
 	}

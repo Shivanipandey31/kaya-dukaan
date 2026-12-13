@@ -16,11 +16,11 @@ func TestSessionsLiveEndAndExpire(t *testing.T) {
 	other, otherOwner := newShop(t, st, "919812345602")
 	now := time.Now()
 
-	id, err := st.CreateSession(ctx, shop.ID, owner.ID, "h1", "app", "Pixel 7", now.Add(time.Hour))
+	id, err := st.CreateSession(ctx, shop.ID, owner.ID, "h1", "", "app", "Pixel 7", now.Add(time.Hour))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.CreateSession(ctx, shop.ID, otherOwner.ID, "h2", "web", "", now.Add(time.Hour)); !errors.Is(err, ErrNotFound) {
+	if _, err := st.CreateSession(ctx, shop.ID, otherOwner.ID, "h2", "", "web", "", now.Add(time.Hour)); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("a session for another shop's member: %v", err)
 	}
 	got, err := st.SessionByToken(ctx, "h1", now, time.Minute, time.Hour)
@@ -74,7 +74,7 @@ func TestARemovedHelpersSessionsStop(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now()
-	if _, err := st.CreateSession(ctx, shop.ID, helper.ID, "hh", "app", "", now.Add(time.Hour)); err != nil {
+	if _, err := st.CreateSession(ctx, shop.ID, helper.ID, "hh", "", "app", "", now.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := st.SessionByToken(ctx, "hh", now, time.Minute, time.Hour); got == nil || got.Role != RoleHelper {
