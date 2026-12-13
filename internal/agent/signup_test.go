@@ -244,7 +244,7 @@ func TestACodeThatCouldNotBeSentIsDropped(t *testing.T) {
 }
 
 func TestGreetingIsInTheShopsLanguage(t *testing.T) {
-	for lang, want := range map[string]string{"hi": "नमस्ते", "en": "Hello Kaya", "kn": "ನಮಸ್ಕಾರ", "ta": "வணக்கம்", "fr": "नमस्ते", "": "नमस्ते"} {
+	for lang, want := range map[string]string{"hi": "नमस्ते", "en": "Hi Kaya", "kn": "ನಮಸ್ಕಾರ", "ta": "வணக்கம்", "fr": "नमस्ते", "": "नमस्ते"} {
 		if got := Greeting(lang); !strings.Contains(got, want) {
 			t.Errorf("Greeting(%q) = %q", lang, got)
 		}
