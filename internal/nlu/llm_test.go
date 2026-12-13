@@ -131,3 +131,55 @@ func TestLLMPromptCarriesPreviousTurn(t *testing.T) {
 		}
 	}
 }
+
+func TestLLMKeepsDecimalQuantitiesAndPackSizes(t *testing.T) {
+	in := parseWith(t, `{"intent":"stock_out","product":"Aata","qty":1.5,"unit":"kilo"}`, "dedh kilo aata bik gaya")
+	if in.Type != StockOut || in.Qty != 1.5 || in.Unit != "kilo" {
+		t.Fatalf("decimal quantity lost: %+v", in)
+	}
+	in = parseWith(t, `{"intent":"stock_out","product":"Aata","qty":0.33333333,"unit":"kilo"}`, "thoda aata bik gaya")
+	if in.Qty != 0.333333 {
+		t.Fatalf("quantity not kept to 6 decimals, as the database keeps it: %v", in.Qty)
+	}
+	in = parseWith(t, `{"intent":"set_pack","product":"Cheeni","pack":"bori","qty":50,"unit":"kilo"}`, "cheeni ki ek bori pachaas kilo ki hoti hai")
+	if in.Type != SetPack || in.Pack != "bori" || in.Qty != 50 || in.Unit != "kilo" {
+		t.Fatalf("pack size lost: %+v", in)
+	}
+	in = parseWith(t, `{"intent":"set_pack","product":"Cheeni","pack":"bori bori bori bori bori","qty":50,"unit":"kilo"}`, "cheeni ki bori")
+	if len(in.Pack) > 15 {
+		t.Fatalf("an over-long pack name was kept: %q", in.Pack)
+	}
+}
+
+func TestLLMPromptCarriesEachProductsUnitAndPacks(t *testing.T) {
+	f := &fakeChat{out: `{"intent":"stock_out"}`}
+	ctx := testCtx
+	ctx.Products = append([]Candidate{}, testCtx.Products...)
+	ctx.Products[0].Detail = "kilo; 1 bori = 50 kilo"
+	if _, err := (LLM{Client: f}).Parse(context.Background(), "2 kilo aata bik gaya", "hi", ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(f.user, "Aata (kilo; 1 bori = 50 kilo)") {
+		t.Errorf("prompt is missing the product's unit and packs:\n%s", f.user)
+	}
+	for _, want := range []string{"set_pack", "decimals allowed", `"pack"`, "Do not convert"} {
+		if !strings.Contains(f.system, want) {
+			t.Errorf("system prompt is missing %q", want)
+		}
+	}
+}
+
+func TestLLMKeepsAnAmountInTwoParts(t *testing.T) {
+	in := parseWith(t, `{"intent":"stock_in","product":"Cheeni","qty":1,"unit":"bori","qty_plus":48,"unit_plus":"kilo"}`, "1 bori 48 kilo cheeni aayi")
+	if in.QtyPlus != 48 || in.UnitPlus != "kilo" {
+		t.Fatalf("second part lost: %+v", in)
+	}
+	in = parseWith(t, `{"intent":"stock_in","product":"Cheeni","qty":0,"qty_plus":48,"unit_plus":"kilo"}`, "cheeni aayi")
+	if in.QtyPlus != 0 || in.UnitPlus != "" {
+		t.Fatalf("a second part with no first part was kept: %+v", in)
+	}
+	in = parseWith(t, `{"intent":"set_pack","product":"Cheeni","pack":"bori","qty":50000,"unit":"gram"}`, "cheeni ki 1 bori 50000 gram ki")
+	if in.Qty != 50000 {
+		t.Fatalf("a 50000 gram bori was capped: %v", in.Qty)
+	}
+}

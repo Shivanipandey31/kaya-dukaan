@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/dhananjay6561/kaya-dukaan/internal/store"
+	"github.com/dhananjay6561/kaya-dukaan/internal/units"
 )
 
 // Messages from Kaya's number to customers and distributors. They have never heard of Kaya, so
@@ -120,6 +121,6 @@ func orderText(f sentFor, distributor string, lines []string, replyHere bool) st
 }
 
 func cancelText(f sentFor, o *store.OrderInfo, replyHere bool) string {
-	return fmt.Sprintf("Namaste %s ji,\n%s ka pichla order cancel hai: %s, %d %s. Kripya na bhejein. Dhanyavaad!\n\n%s",
-		o.Distributor, f.from(), o.Product, o.Qty, o.Unit, f.footer(replyHere))
+	return fmt.Sprintf("Namaste %s ji,\n%s ka pichla order cancel hai: %s, %s %s. Kripya na bhejein. Dhanyavaad!\n\n%s",
+		o.Distributor, f.from(), o.Product, units.Num(o.Qty), o.Unit, f.footer(replyHere))
 }

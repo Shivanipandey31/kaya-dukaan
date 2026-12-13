@@ -55,9 +55,9 @@ CREATE TABLE IF NOT EXISTS products (
     name           TEXT NOT NULL,
     aliases        TEXT[] NOT NULL DEFAULT '{}',
     unit           TEXT NOT NULL DEFAULT '',
-    stock          INT NOT NULL DEFAULT 0,
-    reorder_level  INT NOT NULL DEFAULT 0,
-    reorder_qty    INT NOT NULL DEFAULT 0,
+    stock          NUMERIC(18,6) NOT NULL DEFAULT 0,
+    reorder_level  NUMERIC(18,6) NOT NULL DEFAULT 0,
+    reorder_qty    NUMERIC(18,6) NOT NULL DEFAULT 0,
     distributor_id BIGINT REFERENCES distributors(id) ON DELETE SET NULL
 );
 
@@ -66,7 +66,7 @@ CREATE TABLE IF NOT EXISTS orders (
     shop_id        BIGINT NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
     distributor_id BIGINT NOT NULL REFERENCES distributors(id) ON DELETE CASCADE,
     product_id     BIGINT REFERENCES products(id) ON DELETE SET NULL,
-    qty            INT NOT NULL,
+    qty            NUMERIC(18,6) NOT NULL,
     unit           TEXT NOT NULL DEFAULT '',
     message        TEXT NOT NULL,
     status         TEXT NOT NULL DEFAULT 'confirmed',
@@ -120,7 +120,7 @@ CREATE TABLE IF NOT EXISTS stock_moves (
     id          BIGSERIAL PRIMARY KEY,
     shop_id     BIGINT NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
     product_id  BIGINT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
-    delta       INT NOT NULL,
+    delta       NUMERIC(18,6) NOT NULL,
     transcript  TEXT NOT NULL DEFAULT '',
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
     undone_at   TIMESTAMPTZ
@@ -215,6 +215,8 @@ CREATE INDEX IF NOT EXISTS contact_state_expires ON contact_state (expires_at);
 
 -- A check is added NOT VALID so old rows never stop a start, then validated once they all pass.
 -- To change one, give it a new name and drop the old one.
+ALTER TABLE actions DROP CONSTRAINT IF EXISTS actions_ref_table_check;
+ALTER TABLE actions DROP CONSTRAINT IF EXISTS actions_ref_table_check2;
 DO $$
 DECLARE
     c record;
@@ -222,7 +224,7 @@ BEGIN
     FOR c IN SELECT * FROM (VALUES
         ('orders', 'orders_status_check', $q$status IN ('confirmed', 'sent')$q$),
         ('reminders', 'reminders_status_check', $q$status IN ('approved', 'sent', 'no_phone', 'expired', 'opted_out')$q$),
-        ('actions', 'actions_ref_table_check', $q$ref_table IN ('', 'customers', 'distributors', 'entries', 'orders', 'reminders', 'stock_moves', 'shop_members')$q$),
+        ('actions', 'actions_ref_table_check3', $q$ref_table IN ('', 'customers', 'distributors', 'entries', 'orders', 'reminders', 'stock_moves', 'shop_members', 'pack_changes')$q$),
         ('shops', 'shops_plan_check', $q$plan IN ('trial', 'paid')$q$),
         ('shops', 'shops_paid_has_end', $q$plan <> 'paid' OR paid_until IS NOT NULL$q$),
         ('entries', 'entries_amount_cap', $q$amount <= 1000000 OR undone_at IS NOT NULL$q$)
@@ -261,6 +263,31 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 CREATE INDEX IF NOT EXISTS sessions_member ON sessions (member_id) WHERE ended_at IS NULL;
 CREATE INDEX IF NOT EXISTS sessions_shop ON sessions (shop_id);
+
+DO $$
+BEGIN
+    IF (SELECT format_type(atttypid, atttypmod) FROM pg_attribute WHERE attrelid = 'products'::regclass AND attname = 'stock') = 'integer' THEN
+        ALTER TABLE products ALTER COLUMN stock TYPE NUMERIC(18,6), ALTER COLUMN reorder_level TYPE NUMERIC(18,6), ALTER COLUMN reorder_qty TYPE NUMERIC(18,6);
+    END IF;
+    IF (SELECT format_type(atttypid, atttypmod) FROM pg_attribute WHERE attrelid = 'orders'::regclass AND attname = 'qty') = 'integer' THEN
+        ALTER TABLE orders ALTER COLUMN qty TYPE NUMERIC(18,6);
+    END IF;
+    IF (SELECT format_type(atttypid, atttypmod) FROM pg_attribute WHERE attrelid = 'stock_moves'::regclass AND attname = 'delta') = 'integer' THEN
+        ALTER TABLE stock_moves ALTER COLUMN delta TYPE NUMERIC(18,6);
+    END IF;
+END $$;
+ALTER TABLE products ADD COLUMN IF NOT EXISTS packs JSONB NOT NULL DEFAULT '{}';
+
+CREATE TABLE IF NOT EXISTS pack_changes (
+    id          BIGSERIAL PRIMARY KEY,
+    shop_id     BIGINT NOT NULL REFERENCES shops(id) ON DELETE CASCADE,
+    product_id  BIGINT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
+    before      JSONB NOT NULL,
+    after       JSONB NOT NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    undone_at   TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS pack_changes_shop ON pack_changes (shop_id);
 
 CREATE TABLE IF NOT EXISTS shop_locks (
     shop_id     BIGINT PRIMARY KEY,

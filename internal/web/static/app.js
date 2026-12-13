@@ -615,7 +615,7 @@ function renderStock(products, orders) {
       const pct = Math.min(100, Math.round((p.stock / Math.max(1, p.reorder_level * 2)) * 100));
       const chip = p.stock === 0 ? `<span class="chip credit">${esc(t("out"))}</span>` : isLow ? `<span class="chip warn">${esc(t("low"))}</span>` : "";
       return `<li><span>${esc(p.name)} ${chip}<br><span class="sm">${esc(p.distributor_name)}</span></span>
-        <span class="right"><span class="bar"><i class="${isLow ? "low" : ""}" style="width:${pct}%"></i></span><span>${p.stock} ${esc(p.unit)}</span></span></li>`;
+        <span class="right"><span class="bar"><i class="${isLow ? "low" : ""}" style="width:${pct}%"></i></span><span>${esc(p.stock_text || `${p.stock} ${p.unit}`)}</span></span></li>`;
     })
     .join("");
   $("#ordersWrap").hidden = !orders.length;
@@ -747,7 +747,7 @@ function cardHTML(card) {
     case "status":
       return d && d.length ? `<div class="rc"><ul>${d.map((a) => `<li><span style="${a.undone_at ? "text-decoration:line-through" : ""}">${esc(a.summary)}</span><span class="muted">${ago(a.created_at)}</span></li>`).join("")}</ul></div>` : "";
     case "stock":
-      return d && d.product ? `<div class="rc"><div class="rc-row"><span class="lbl">${esc(d.product)}${d.delta ? ` · ${d.delta > 0 ? "+" : ""}${esc(d.delta)} ${esc(d.unit)}` : ""}</span><span class="amt ${d.stock <= d.reorder_level ? "credit" : ""}">${esc(d.stock)} ${esc(d.unit)}</span></div><div class="said">${esc(t("reorderAt", d.reorder_level + " " + d.unit))}</div></div>` : "";
+      return d && d.product ? `<div class="rc"><div class="rc-row"><span class="lbl">${esc(d.product)}${d.delta ? ` · ${d.delta > 0 ? "+" : "−"}${esc(d.delta_text || `${Math.abs(d.delta)} ${d.unit}`)}` : ""}</span><span class="amt ${d.stock <= d.reorder_level ? "credit" : ""}">${esc(d.stock_text || `${d.stock} ${d.unit}`)}</span></div><div class="said">${esc(t("reorderAt", d.reorder_text || `${d.reorder_level} ${d.unit}`))}</div></div>` : "";
     case "unclear":
       return d && d.heard ? `<div class="rc"><span class="lbl">${esc(t("heard"))}</span><div class="said">“${esc(d.heard)}”</div></div>` : "";
   }
