@@ -12,7 +12,7 @@ How to work in this repo. Read all of it before your first change, and follow it
 2. **Make small commits as you go** (rules below), and push after each one.
 3. **Run the checks locally** before opening the PR (see [Checks](#checks)).
 4. **Open the PR** with the body template below, assigned to yourself, with `dhananjay6561` as reviewer (leave the reviewer out if you are dhananjay6561).
-5. **Wait for CI.** All five checks must pass: Lint, Go tests, Govulncheck, Docker compose, Browser e2e.
+5. **Wait for CI.** All six checks must pass: Lint, Go tests, Govulncheck, Docker compose, Browser e2e, Android.
 6. **Run the review agent** on your PR (see [Review](#review)), post its review, and fix what it finds.
 7. **Keep the branch up to date** when `main` moves: `git fetch origin && git merge origin/main` (a merge commit). Do not rebase a pushed branch and never force-push.
 8. **Do not merge.** Only dhananjay6561 merges pull requests. When CI is green and every review finding is fixed or answered, leave a comment on the PR saying it is ready, and he squash-merges it into one commit on `main`. Keep making small commits on your branch anyway: they make the review easy to follow.
@@ -128,6 +128,7 @@ go vet ./...
 golangci-lint run              # v2, uses .golangci.yml
 govulncheck ./...
 KD_TEST_DB='postgres://postgres:pg@localhost:55432/postgres?sslmode=disable' go test -race -count=1 ./...
+(cd android && ./gradlew test lintDebug assembleDebug)   # JDK 17 and the Android SDK, see the README
 ```
 
 For the Go tests against Postgres, start a throwaway Postgres 16 once:

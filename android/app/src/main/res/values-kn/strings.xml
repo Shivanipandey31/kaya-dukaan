@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="splash_tagline">ನೀವು ಹೇಳಿ,\nಕಾಯಾ ಬರೆಯುತ್ತಾಳೆ.</string>
+    <string name="splash_skip">ಬಿಡಲು ಒತ್ತಿ</string>
+
+    <string name="lang_title">ನಿಮ್ಮ ಭಾಷೆಯನ್ನು ಆರಿಸಿ</string>
+    <string name="lang_subtitle">ಇದನ್ನು ನಂತರ ಸೆಟ್ಟಿಂಗ್ಸ್‌ನಲ್ಲಿ ಬದಲಾಯಿಸಬಹುದು.</string>
+    <string name="lang_continue">ಮುಂದುವರಿಸಿ</string>
+
+    <string name="login_title">ಲಾಗಿನ್ ಆಗಿ ಅಥವಾ ಹೊಸ ಅಂಗಡಿ ತೆರೆಯಿರಿ</string>
+    <string name="login_subtitle">ನಿಮ್ಮ WhatsApp ನಂಬರ್ ಹಾಕಿ. ಈಗಾಗಲೇ ಅಂಗಡಿ ಇದ್ದರೆ ಲಾಗಿನ್ ಆಗುತ್ತೀರಿ, ಇಲ್ಲದಿದ್ದರೆ ಹೊಸ ಅಂಗಡಿ ಆಗುತ್ತದೆ.</string>
+    <string name="login_phone_label">WhatsApp ನಂಬರ್</string>
+    <string name="login_phone_invalid">6, 7, 8 ಅಥವಾ 9 ರಿಂದ ಶುರುವಾಗುವ 10 ಅಂಕಿಯ ಮೊಬೈಲ್ ನಂಬರ್ ಹಾಕಿ</string>
+    <string name="login_send">WhatsApp ನಲ್ಲಿ ಕಳುಹಿಸಿ</string>
+    <string name="login_sending">ಕೋಡ್ ಪಡೆಯುತ್ತಿದ್ದೇವೆ…</string>
+    <string name="login_privacy">ನೀವು ದಿನಾ ಬಳಸುವ WhatsApp ನಿಂದಲೇ ಲಾಗಿನ್.</string>
+
+    <string name="waiting_title">ಈಗ ಕಾಯಾಗೆ ಕೋಡ್ ಕಳುಹಿಸಿ</string>
+    <string name="waiting_body">WhatsApp ತೆರೆದು ಕಾಯಾಗೆ ಮೆಸೇಜ್ ಸಿದ್ಧವಾಗಿರುತ್ತದೆ. Send ಒತ್ತಿದರೆ ಸಾಕು.</string>
+    <string name="waiting_message_label">ಮೆಸೇಜ್</string>
+    <string name="waiting_to">ಕಾಯಾಗೆ: +%1$s</string>
+    <string name="waiting_checking">ಕೋಡ್‌ಗಾಗಿ ಕಾಯುತ್ತಿದ್ದೇವೆ…</string>
+    <string name="waiting_time_left">%1$s ಉಳಿದಿದೆ</string>
+    <string name="waiting_offline">ಸರ್ವರ್ ಸಿಗುತ್ತಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸುತ್ತಿದ್ದೇವೆ…</string>
+    <string name="waiting_open_again">WhatsApp ಮತ್ತೆ ತೆರೆಯಿರಿ</string>
+    <string name="waiting_resend">ಹೊಸ ಕೋಡ್ ಪಡೆಯಿರಿ</string>
+    <string name="waiting_change_number">ನಂಬರ್ ಬದಲಿಸಿ</string>
+    <string name="waiting_no_whatsapp">ಈ ಫೋನ್‌ನಲ್ಲಿ WhatsApp ಇಲ್ಲ. ಈ ನಂಬರ್‌ನ WhatsApp ಇರುವ ಯಾವುದೇ ಫೋನ್‌ನಿಂದ ಮೇಲಿನ ಮೆಸೇಜ್ ಅನ್ನು +%1$s ಗೆ ಕಳುಹಿಸಿ.</string>
+    <string name="waiting_verified">ಪರಿಶೀಲನೆ ಆಯಿತು. ನಿಮ್ಮ ಖಾತೆ ತೆರೆಯುತ್ತಿದೆ…</string>
+    <string name="login_open_shop">ಅಂಗಡಿ ತೆರೆಯಿರಿ</string>
+    <string name="login_new_body">ಕಾಯಾ WhatsApp ನಲ್ಲಿ ನಿಮ್ಮ ಅಂಗಡಿಯ ಹೆಸರು ಕೇಳಿದ್ದಾಳೆ. ಅಲ್ಲಿ ಉತ್ತರಿಸಿ, 30 ಸೆಕೆಂಡಿನಲ್ಲಿ ಸೆಟಪ್ ಮುಗಿಯುತ್ತದೆ.</string>
+    <string name="login_new_title">ನಿಮ್ಮ ಅಂಗಡಿ ಸಿದ್ಧ 🎉</string>
+    <string name="waiting_expired_title">ಈ ಕೋಡ್‌ನ ಸಮಯ ಮುಗಿದಿದೆ</string>
+    <string name="waiting_expired_body">ಕೋಡ್ 10 ನಿಮಿಷ ಮಾತ್ರ ಕೆಲಸ ಮಾಡುತ್ತದೆ. ಹೊಸ ಕೋಡ್ ಪಡೆದು ಮತ್ತೆ ಕಳುಹಿಸಿ.</string>
+
+    <string name="error_bad_phone">10 ಅಂಕಿಯ ಮೊಬೈಲ್ ನಂಬರ್ ಹಾಕಿ, ಉದಾ: 98123 45678.</string>
+    <string name="error_too_many">ತುಂಬಾ ಕೋಡ್‌ಗಳನ್ನು ಕೇಳಲಾಗಿದೆ. ಸ್ವಲ್ಪ ಸಮಯದ ನಂತರ ಪ್ರಯತ್ನಿಸಿ.</string>
+    <string name="error_whatsapp_off">ಕಾಯಾದ WhatsApp ಈಗ ಸಂಪರ್ಕದಲ್ಲಿಲ್ಲ. ಸ್ವಲ್ಪ ಸಮಯದ ನಂತರ ಪ್ರಯತ್ನಿಸಿ.</string>
+    <string name="error_expired">ಕೋಡ್‌ನ ಸಮಯ ಮುಗಿದಿದೆ. ಹೊಸ ಕೋಡ್ ಪಡೆಯಿರಿ.</string>
+    <string name="error_no_session">ನಂಬರ್ ಪರಿಶೀಲನೆ ಆಯಿತು, ಆದರೆ ಲಾಗಿನ್ ಪೂರ್ತಿಯಾಗಲಿಲ್ಲ. ಹೊಸ ಕೋಡ್ ಪಡೆದು ಮತ್ತೆ ಕಳುಹಿಸಿ.</string>
+    <string name="error_network">ಕಾಯಾ ಸರ್ವರ್ ಸಿಗುತ್ತಿಲ್ಲ. ಇಂಟರ್ನೆಟ್ ಪರಿಶೀಲಿಸಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.</string>
+    <string name="error_server">ಏನೋ ತಪ್ಪಾಯಿತು. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.</string>
+    <string name="error_logged_out">ನೀವು ಲಾಗ್ ಔಟ್ ಆಗಿದ್ದೀರಿ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಲಾಗಿನ್ ಆಗಿ.</string>
+    <string name="error_not_your_shop">ಈ ಅಂಗಡಿ ನಿಮ್ಮದಲ್ಲ.</string>
+
+    <string name="home_settings">ಸೆಟ್ಟಿಂಗ್ಸ್</string>
+    <string name="home_live">ಲೈವ್</string>
+    <string name="home_offline">ಆಫ್‌ಲೈನ್</string>
+    <string name="home_new_shop">ಹೊಸ ಅಂಗಡಿ</string>
+    <string name="home_sub">ಅಂಗಡಿ ಸಹಾಯಕನಿಗೆ ಹೇಳುವಂತೆ ಮಾತನಾಡಿ.</string>
+    <string name="home_not_onboarded">ಅಂಗಡಿ ಇನ್ನೂ ಸೆಟಪ್ ಆಗಿಲ್ಲ. ಶುರು ಮಾಡಲು “ನಮಸ್ತೆ” ಹೇಳಿ.</string>
+    <string name="home_paused">ಕಾಯಾ ನಿಂತಿದ್ದಾಳೆ. ಮತ್ತೆ ಶುರು ಮಾಡಲು “chalu karo” ಹೇಳಿ.</string>
+    <string name="home_total">ಒಟ್ಟು ಬಾಕಿ</string>
+    <string name="home_today">ಇಂದಿನ ಸಾಲ</string>
+    <string name="home_paid">ಇಂದಿನ ಜಮಾ</string>
+    <plurals name="home_owe">
+        <item quantity="one">%d ಜನ ಬಾಕಿ</item>
+        <item quantity="other">%d ಜನ ಬಾಕಿ</item>
+    </plurals>
+    <plurals name="home_entries">
+        <item quantity="one">%d ನಮೂದು</item>
+        <item quantity="other">%d ನಮೂದುಗಳು</item>
+    </plurals>
+    <plurals name="home_payments">
+        <item quantity="one">%d ಪಾವತಿ</item>
+        <item quantity="other">%d ಪಾವತಿಗಳು</item>
+    </plurals>
+    <plurals name="home_unpaid">
+        <item quantity="one">%d ಜನ 14+ ದಿನಗಳಿಂದ ಪಾವತಿಸಿಲ್ಲ</item>
+        <item quantity="other">%d ಜನ 14+ ದಿನಗಳಿಂದ ಪಾವತಿಸಿಲ್ಲ</item>
+    </plurals>
+    <string name="tab_khata">ಖಾತೆ</string>
+    <string name="tab_ledger">ಲೆಡ್ಜರ್</string>
+    <string name="tab_chat">ಕಾಯಾ</string>
+    <string name="empty_customers">ಇನ್ನೂ ಗ್ರಾಹಕರಿಲ್ಲ. “ರಮೇಶ್ 200 ರೂಪಾಯಿ ಸಾಲ ತಗೊಂಡ್ರು” ಎಂದು ಹೇಳಿ, ಕಾಯಾ ಖಾತೆ ತೆರೆಯುತ್ತಾಳೆ.</string>
+    <string name="empty_ledger">ಇನ್ನೂ ಏನೂ ಬರೆದಿಲ್ಲ.</string>
+    <string name="empty_chat">ಮೈಕ್ ಒತ್ತಿ ಮಾತನಾಡಿ. ಕಾಯಾ ಖಾತೆ ಬರೆಯುತ್ತಾಳೆ, ಪ್ರತಿ ಮೊತ್ತವನ್ನು ಓದಿ ಹೇಳುತ್ತಾಳೆ, ಮತ್ತು ಬೇರೆಯವರಿಗೆ ಏನನ್ನಾದರೂ ಕಳುಹಿಸುವ ಮೊದಲು ಕೇಳುತ್ತಾಳೆ.</string>
+    <string name="empty_setup">ಅಂಗಡಿ ಹೊಂದಿಸಲು “ನಮಸ್ತೆ” ಹೇಳಿ.</string>
+    <string name="chip_credit">ಸಾಲ</string>
+    <string name="chip_paid">ಜಮಾ</string>
+    <string name="chip_overdue">14+ ದಿನ</string>
+    <string name="balance_clear">ಚುಕ್ತಾ</string>
+    <string name="balance_advance">%1$s ಮುಂಗಡ</string>
+    <string name="due">ಬಾಕಿ</string>
+    <string name="entry_undone">ರದ್ದಾಗಿದೆ</string>
+    <string name="via_whatsapp">WhatsApp</string>
+    <string name="kaya_name">ಕಾಯಾ</string>
+    <string name="customer_no_entries">ಇತ್ತೀಚಿನ ನಮೂದುಗಳಿಲ್ಲ.</string>
+
+    <string name="input_hint">ನಮೂದು ಟೈಪ್ ಮಾಡಿ, ಉದಾ: “ರಮೇಶ್ 200 ಸಾಲ”</string>
+    <string name="input_send">ಕಳುಹಿಸಿ</string>
+    <string name="input_type">ಟೈಪ್ ಮಾಡಿ</string>
+    <string name="mic_start">ಮಾತನಾಡಲು ಒತ್ತಿ</string>
+    <string name="mic_stop">ಕೇಳುತ್ತಿದ್ದೇನೆ… ಕಳುಹಿಸಲು ಮತ್ತೆ ಒತ್ತಿ</string>
+    <string name="mic_busy">ಕಾಯಾ ಬರೆಯುತ್ತಿದ್ದಾಳೆ…</string>
+    <string name="mic_permission">ನಮೂದುಗಳನ್ನು ಕೇಳಲು ಕಾಯಾಗೆ ಮೈಕ್ ಬೇಕು.</string>
+    <string name="mic_unavailable">ಈ ಫೋನ್‌ನಲ್ಲಿ ಧ್ವನಿ ಟೈಪಿಂಗ್ ಇಲ್ಲ. ನಮೂದನ್ನು ಟೈಪ್ ಮಾಡಿ.</string>
+    <string name="mic_failed">ರೆಕಾರ್ಡ್ ಆಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.</string>
+    <string name="voice_failed">ಧ್ವನಿ ಸಂದೇಶ ಅರ್ಥವಾಗಲಿಲ್ಲ. ಮತ್ತೆ ಹೇಳಿ ಅಥವಾ ಟೈಪ್ ಮಾಡಿ.</string>
+    <string name="voice_no_key">ಸರ್ವರ್ ಇನ್ನೂ ಧ್ವನಿ ಸಂದೇಶಗಳನ್ನು ಓದುವುದಿಲ್ಲ. ಫೋನ್‌ನ ಧ್ವನಿ ಟೈಪಿಂಗ್ ಬಳಸಲು ಮೈಕ್ ಅನ್ನು ಮತ್ತೆ ಒತ್ತಿ.</string>
+    <string name="load_failed">ಖಾತೆ ತೆರೆಯಲಾಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಲು ಕೆಳಗೆ ಎಳೆಯಿರಿ.</string>
+
+    <string name="settings_title">ಸೆಟ್ಟಿಂಗ್ಸ್</string>
+    <string name="settings_back">ಹಿಂದೆ</string>
+    <string name="settings_language">ಭಾಷೆ</string>
+    <string name="settings_shop">ಅಂಗಡಿ #%1$d</string>
+    <string name="role_owner">ಮಾಲೀಕರು</string>
+    <string name="role_helper">ಸಹಾಯಕರು</string>
+    <string name="settings_devices">ಲಾಗಿನ್ ಆಗಿರುವ ಸಾಧನಗಳು</string>
+    <string name="settings_devices_mock">ಸರ್ವರ್‌ನಲ್ಲಿ ಸಾಧನ ಲಾಗಿನ್ ಬರುವವರೆಗೆ ಈ ಫೋನ್ ಮಾತ್ರ ಕಾಣಿಸುತ್ತದೆ.</string>
+    <string name="settings_this_device">ಈ ಸಾಧನ</string>
+    <string name="settings_device_app">ಆ್ಯಪ್</string>
+    <string name="settings_device_web">ಬ್ರೌಸರ್</string>
+    <string name="settings_last_seen">ಕೊನೆಯ ಬಳಕೆ %1$s</string>
+    <string name="settings_remove_device">ಈ ಸಾಧನದಿಂದ ಲಾಗ್ ಔಟ್ ಮಾಡಿ</string>
+    <string name="settings_devices_failed">ಸಾಧನಗಳನ್ನು ತೋರಿಸಲಾಗಲಿಲ್ಲ.</string>
+    <string name="settings_logout">ಲಾಗ್ ಔಟ್</string>
+    <string name="settings_logout_confirm">ಈ ಫೋನ್‌ನಲ್ಲಿ ಕಾಯಾದಿಂದ ಲಾಗ್ ಔಟ್ ಆಗಬೇಕೇ?</string>
+    <string name="settings_cancel">ಬೇಡ</string>
+    <string name="settings_server">ಸರ್ವರ್ URL</string>
+    <string name="settings_server_note">ಡೀಬಗ್ ಬಿಲ್ಡ್‌ನಲ್ಲಿ ಮಾತ್ರ. ಎಮ್ಯುಲೇಟರ್: http://10.0.2.2:3000. ನಿಜವಾದ ಫೋನ್: http://&lt;ನಿಮ್ಮ ಕಂಪ್ಯೂಟರ್‌ನ LAN IP&gt;:3000.</string>
+    <string name="settings_server_save">ಉಳಿಸಿ</string>
+    <string name="settings_server_saved">ಸರ್ವರ್ ಉಳಿಸಲಾಗಿದೆ</string>
+    <string name="settings_server_invalid">http:// ಅಥವಾ https:// ನಿಂದ ಶುರುವಾಗುವ URL ಹಾಕಿ</string>
+    <string name="settings_version">ಆವೃತ್ತಿ %1$s</string>
+    <string name="settings_close">ಮುಚ್ಚಿ</string>
+    <string name="settings_licences_body">ಕಾಯಾ Anek Project Authors ಅವರ Anek ಫಾಂಟ್‌ಗಳನ್ನು SIL Open Font License 1.1 ಅಡಿಯಲ್ಲಿ ಬಳಸುತ್ತದೆ.</string>
+    <string name="settings_licences">ಫಾಂಟ್‌ಗಳು ಮತ್ತು ಪರವಾನಗಿಗಳು</string>
+</resources>

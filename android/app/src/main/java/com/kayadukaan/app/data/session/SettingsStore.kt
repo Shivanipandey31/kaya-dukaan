@@ -1,0 +1,24 @@
+package com.kayadukaan.app.data.session
+
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+/** Plain app settings: none of these are secret. */
+class SettingsStore(private val store: DataStore<Preferences>, private val defaultServer: String) {
+    private val langChosen = booleanPreferencesKey("lang_chosen")
+    private val introSeen = booleanPreferencesKey("intro_seen")
+    private val server = stringPreferencesKey("server_url")
+
+    val languageChosen: Flow<Boolean> = store.data.map { it[langChosen] ?: false }
+    val introPlayed: Flow<Boolean> = store.data.map { it[introSeen] ?: false }
+    val serverUrl: Flow<String> = store.data.map { it[server] ?: defaultServer }
+
+    suspend fun setLanguageChosen() = store.edit { it[langChosen] = true }
+    suspend fun setIntroPlayed() = store.edit { it[introSeen] = true }
+    suspend fun setServerUrl(url: String) = store.edit { it[server] = url }
+}
