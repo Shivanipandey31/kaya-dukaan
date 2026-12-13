@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="splash_tagline">आप बोलिए,\nकाया लिखेगी।</string>
+    <string name="splash_skip">छोड़ने के लिए टैप करें</string>
+
+    <string name="lang_title">अपनी भाषा चुनें</string>
+    <string name="lang_subtitle">बाद में सेटिंग्स में बदल सकते हैं।</string>
+    <string name="lang_continue">आगे बढ़ें</string>
+
+    <string name="login_title">लॉगिन या नई दुकान खोलिए</string>
+    <string name="login_subtitle">अपना WhatsApp नंबर डालिए। पहले से दुकान है तो लॉगिन होगा, नहीं तो नई दुकान बन जाएगी।</string>
+    <string name="login_phone_label">WhatsApp नंबर</string>
+    <string name="login_phone_invalid">10 अंकों का मोबाइल नंबर डालें जो 6, 7, 8 या 9 से शुरू हो</string>
+    <string name="login_send">WhatsApp पर भेजें</string>
+    <string name="login_sending">आपका कोड आ रहा है…</string>
+    <string name="login_privacy">जो WhatsApp आप रोज़ चलाते हैं, उसी से लॉगिन।</string>
+
+    <string name="waiting_title">WhatsApp पर मैसेज भेजें</string>
+    <string name="waiting_body">WhatsApp में काया के लिए मैसेज लिखा हुआ खुलेगा। बस Send दबाइए।</string>
+    <string name="waiting_message_label">मैसेज</string>
+    <string name="waiting_to">काया को: +%1$s</string>
+    <string name="waiting_checking">आपके मैसेज का इंतज़ार है…</string>
+    <string name="waiting_time_left">कोड %1$s और चलेगा</string>
+    <string name="waiting_offline">सर्वर से जुड़ नहीं पा रहे। कोशिश जारी है…</string>
+    <string name="waiting_open_again">WhatsApp फिर से खोलें</string>
+    <string name="waiting_resend">नया कोड लें</string>
+    <string name="waiting_change_number">नंबर बदलें</string>
+    <string name="waiting_no_whatsapp">WhatsApp इंस्टॉल नहीं है। ऊपर वाला मैसेज इसी नंबर के WhatsApp से +%1$s पर भेजें।</string>
+    <string name="waiting_verified">नंबर पक्का हो गया। आपका खाता खुल रहा है…</string>
+    <string name="login_open_shop">दुकान खोलिए</string>
+    <string name="login_new_body">काया ने WhatsApp पर आपकी दुकान का नाम पूछा है। वहाँ जवाब दीजिए, 30 सेकंड में सेटअप हो जाएगा।</string>
+    <string name="login_new_title">आपकी दुकान बन गई 🎉</string>
+    <string name="waiting_expired_title">यह कोड पुराना हो गया</string>
+    <string name="waiting_expired_body">कोड 10 मिनट चलता है। नया कोड लेकर फिर से भेजें।</string>
+
+    <string name="error_bad_phone">यह भारत का मोबाइल नंबर नहीं लगता। जाँच कर फिर कोशिश करें।</string>
+    <string name="error_too_many">बहुत सारे कोड माँगे गए। थोड़ी देर बाद कोशिश करें।</string>
+    <string name="error_whatsapp_off">काया का WhatsApp अभी जुड़ा नहीं है। कुछ मिनट बाद कोशिश करें।</string>
+    <string name="error_expired">कोड पुराना हो गया। नया कोड लें।</string>
+    <string name="error_no_session">नंबर की जाँच हो गई, पर लॉगिन पूरा नहीं हुआ। नया कोड लें और फिर से भेजें।</string>
+    <string name="error_network">काया के सर्वर से जुड़ नहीं पा रहे। इंटरनेट देखकर फिर कोशिश करें।</string>
+    <string name="error_server">सर्वर पर कुछ गड़बड़ हुई। फिर कोशिश करें।</string>
+    <string name="error_logged_out">आप लॉग आउट हो गए। फिर से लॉग इन करें।</string>
+    <string name="error_not_your_shop">यह दुकान किसी और खाते की है।</string>
+
+    <string name="home_settings">सेटिंग्स</string>
+    <string name="home_live">लाइव</string>
+    <string name="home_offline">ऑफ़लाइन</string>
+    <string name="home_new_shop">नई दुकान</string>
+    <string name="home_sub">वैसे ही बोलिए जैसे काउंटर पर हेल्पर से बोलते हैं।</string>
+    <string name="home_not_onboarded">दुकान अभी सेट नहीं है। शुरू करने के लिए “नमस्ते” बोलिए।</string>
+    <string name="home_paused">दुकान रुकी है। फिर से चलाने के लिए “चालू करो” बोलिए।</string>
+    <string name="home_total">कुल बाकी</string>
+    <string name="home_today">आज उधार</string>
+    <string name="home_paid">आज जमा</string>
+    <plurals name="home_owe">
+        <item quantity="one">%d ग्राहक पर बाकी</item>
+        <item quantity="other">%d लोगों पर बाकी</item>
+    </plurals>
+    <plurals name="home_entries">
+        <item quantity="one">%d एंट्री</item>
+        <item quantity="other">%d एंट्री</item>
+    </plurals>
+    <plurals name="home_payments">
+        <item quantity="one">%d भुगतान</item>
+        <item quantity="other">%d भुगतान</item>
+    </plurals>
+    <plurals name="home_unpaid">
+        <item quantity="one">%d ने 14+ दिन से नहीं चुकाया</item>
+        <item quantity="other">%d लोगों ने 14+ दिन से नहीं चुकाया</item>
+    </plurals>
+    <string name="tab_khata">खाता</string>
+    <string name="tab_ledger">लेजर</string>
+    <string name="tab_chat">काया</string>
+    <string name="empty_customers">अभी कोई ग्राहक नहीं। “रमेश ने 200 उधार लिया” बोलिए, काया खाता खोल देगी।</string>
+    <string name="empty_ledger">अभी कुछ नहीं लिखा।</string>
+    <string name="empty_chat">माइक दबाइए और बोलिए। काया खाता लिखती है, हर रकम पढ़कर सुनाती है, और किसी और को कुछ भेजने से पहले पूछती है।</string>
+    <string name="empty_setup">दुकान सेट करने के लिए “नमस्ते” बोलिए।</string>
+    <string name="chip_credit">उधार</string>
+    <string name="chip_paid">जमा</string>
+    <string name="chip_overdue">14+ दिन</string>
+    <string name="balance_clear">साफ़</string>
+    <string name="balance_advance">%1$s एडवांस</string>
+    <string name="due">बाकी</string>
+    <string name="entry_undone">हटाई गई</string>
+    <string name="via_whatsapp">WhatsApp</string>
+    <string name="kaya_name">काया</string>
+    <string name="customer_no_entries">हाल की कोई एंट्री नहीं।</string>
+
+    <string name="input_hint">एंट्री लिखें, जैसे “रमेश 200 उधार”</string>
+    <string name="input_send">भेजें</string>
+    <string name="input_type">लिखकर डालें</string>
+    <string name="mic_start">बोलने के लिए टैप करें</string>
+    <string name="mic_stop">सुन रही हूँ… भेजने के लिए टैप करें</string>
+    <string name="mic_busy">काया लिख रही है…</string>
+    <string name="mic_permission">एंट्री सुनने के लिए काया को माइक चाहिए।</string>
+    <string name="mic_unavailable">इस फ़ोन पर बोलकर लिखना उपलब्ध नहीं है। एंट्री टाइप कर दीजिए।</string>
+    <string name="mic_failed">रिकॉर्ड नहीं हो पाया। फिर कोशिश करें।</string>
+    <string name="voice_failed">आवाज़ समझ नहीं आई। फिर से बोलें या टाइप करें।</string>
+    <string name="voice_no_key">सर्वर अभी वॉइस नोट नहीं पढ़ सकता। फ़ोन से बोलकर लिखने के लिए माइक फिर दबाइए।</string>
+    <string name="load_failed">खाता लोड नहीं हुआ। फिर कोशिश के लिए नीचे खींचें।</string>
+
+    <string name="settings_title">सेटिंग्स</string>
+    <string name="settings_back">वापस</string>
+    <string name="settings_language">भाषा</string>
+    <string name="settings_shop">दुकान #%1$d</string>
+    <string name="role_owner">मालिक</string>
+    <string name="role_helper">हेल्पर</string>
+    <string name="settings_devices">लॉग इन वाले डिवाइस</string>
+    <string name="settings_devices_mock">जब तक सर्वर पर डिवाइस लॉग इन नहीं आता, यहाँ सिर्फ़ यह फ़ोन दिखेगा।</string>
+    <string name="settings_this_device">यह डिवाइस</string>
+    <string name="settings_device_app">ऐप</string>
+    <string name="settings_device_web">ब्राउज़र</string>
+    <string name="settings_last_seen">आख़िरी बार %1$s</string>
+    <string name="settings_remove_device">इस डिवाइस से लॉग आउट करें</string>
+    <string name="settings_devices_failed">डिवाइस लोड नहीं हो पाए।</string>
+    <string name="settings_logout">लॉग आउट</string>
+    <string name="settings_logout_confirm">इस फ़ोन पर काया से लॉग आउट करें?</string>
+    <string name="settings_cancel">रहने दें</string>
+    <string name="settings_server">सर्वर URL</string>
+    <string name="settings_server_note">सिर्फ़ डिबग बिल्ड में। एमुलेटर: http://10.0.2.2:3000। असली फ़ोन: http://&lt;आपके कंप्यूटर का LAN IP&gt;:3000।</string>
+    <string name="settings_server_save">सेव करें</string>
+    <string name="settings_server_saved">सर्वर सेव हो गया</string>
+    <string name="settings_server_invalid">http:// या https:// से शुरू होने वाला URL डालें</string>
+    <string name="settings_version">वर्ज़न %1$s</string>
+    <string name="settings_close">बंद करें</string>
+    <string name="settings_licences_body">काया में Anek Project Authors के Anek फ़ॉन्ट हैं, SIL Open Font License 1.1 के तहत।</string>
+    <string name="settings_licences">फ़ॉन्ट और लाइसेंस</string>
+</resources>
