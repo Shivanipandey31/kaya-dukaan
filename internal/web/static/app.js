@@ -39,6 +39,7 @@ async function api(path, opts = {}) {
     const err = new Error((body && body.message) || res.statusText);
     err.code = body && body.error;
     err.status = res.status;
+    if (err.code === "not_your_shop" && S.me) lostShop();
     throw err;
   }
   return body;
@@ -69,6 +70,7 @@ const clock = (ts) => new Date(ts).toLocaleTimeString(S.lang, { hour: "numeric",
 
 const T = {
   "hi-IN": {
+    mAddShop: "➕ नई दुकान जोड़ें", pickTitle: "कौन सी दुकान खोलें?", pickSub: "इस नंबर की सारी दुकानें। बाद में ऊपर दुकान के नाम पर दबाकर बदल सकते हैं।", roleOwner: "मालिक", waOpen: "WhatsApp पर खुली", shopOff: "बंद है", switchShop: "दुकान बदलें", addTitle: "नई दुकान जोड़ें", addSub: "बस दुकान का नाम लिखिए। भाषा और मालिक का नाम इसी दुकान से ले लेंगे।", addPh: "जैसे: बालाजी किराना", addGo: "दुकान बनाओ", addDone: "नई दुकान {n} बन गई। माइक दबाकर पहली एंट्री बोलिए, जैसे “रमेश ने 200 उधार लिया”।", nameEmpty: "दुकान का नाम लिखिए।", nameLong: "नाम 60 अक्षरों तक ही हो सकता है।", nameBad: "नाम में < > { } जैसे निशान या लिंक नहीं चलेंगे।", nameTaken: "इस नाम की दुकान पहले से है।", tooManyShops: "5 से ज़्यादा दुकानें नहीं जोड़ सकते।", addSlow: "बहुत बार कोशिश हुई। थोड़ी देर बाद फिर कीजिए।", shopGone: "अब आप उस दुकान में नहीं हैं। कोई दूसरी दुकान चुनिए।",
     lblCredit: "उधार लिखा", lblPaid: "जमा हुआ", baaki: "बाकी", reorderAt: "दोबारा ऑर्डर: {n} या कम पर", chipCredit: "उधार", chipPaid: "जमा", low: "कम", out: "खत्म", overdue: "14+ दिन", stockNote: "“आटा खत्म हो रहा है” बोलिए, काया ऑर्डर तैयार करेगी। आपके “हाँ” के बाद ही जाएगा।", ledgerNote: "हर एंट्री के साथ उसकी आवाज़ और शब्द सेव हैं। सुनने के लिए ▶ दबाइए।", reminders: "रिमाइंडर", orders: "ऑर्डर", summaryBtn: "आज का हिसाब", orderDraft: "ऑर्डर तैयार · आपके “हाँ” का इंतज़ार", tapCustomer: "ग्राहक पर टैप करें, उनकी एंट्री दिखेंगी", unpaid: "{n} लोगों ने 14+ दिन से नहीं चुकाया", clear: "साफ़", advance: "एडवांस",
     emptyBig: "माइक दबाइए और बोलिए।", emptySetup: "दुकान सेट करने के लिए “नमस्ते” बोलिए।", emptyText: "काया खाता लिखती है, हर रकम पढ़कर सुनाती है, और किसी और को कुछ भेजने से पहले पूछती है।",
     speakIn: "बोलने की भाषा", hold: "बोलने के लिए दबाए रखें", hint: "या स्पेस बार दबाए रखें", ideas: "क्या बोल सकते हैं?",
@@ -101,6 +103,7 @@ const T = {
     waAdminOnly: "काया का WhatsApp अभी जुड़ा नहीं है।", waAdminOnlyText: "इसे काया के एडमिन जोड़ते हैं। यहाँ खाता चलता रहेगा।",
   },
   "en-IN": {
+    mAddShop: "➕ Add a new shop", pickTitle: "Which shop?", pickSub: "All the shops of this number. You can switch later by tapping the shop name at the top.", roleOwner: "Owner", waOpen: "Open on WhatsApp", shopOff: "Switched off", switchShop: "Switch shop", addTitle: "Add a new shop", addSub: "Just type the shop's name. The language and owner's name come from this shop.", addPh: "e.g. Balaji Kirana", addGo: "Create shop", addDone: "{n} is ready. Hold the mic and say a first entry, like “Ramesh ne 200 udhaar liya”.", nameEmpty: "Type the shop's name.", nameLong: "The name can be at most 60 letters.", nameBad: "The name can't have symbols like < > { } or a link.", nameTaken: "You already have a shop with this name.", tooManyShops: "You can't add more than 5 shops.", addSlow: "Too many tries. Please try again in a while.", shopGone: "You're no longer in that shop. Pick another one.",
     lblCredit: "Credit written", lblPaid: "Payment", baaki: "due", reorderAt: "reorder at {n} or less", chipCredit: "credit", chipPaid: "paid", low: "low", out: "out", overdue: "14+ days", stockNote: "Say “atta is running out” and Kaya drafts the order. It goes out only after your “yes”.", ledgerNote: "Every entry keeps the words and the voice note it came from. Tap ▶ to hear it.", reminders: "Reminders", orders: "Orders", summaryBtn: "Today’s summary", orderDraft: "Order draft · waiting for your “yes”", tapCustomer: "tap a customer for their entries", unpaid: "{n} unpaid for 14+ days", clear: "clear", advance: "advance",
     emptyBig: "Hold the mic and speak.", emptySetup: "Say “namaste” to set up the shop.", emptyText: "Kaya writes the khata, reads every amount back, and asks before anything goes to another person.",
     speakIn: "You speak", hold: "Hold to speak", hint: "or hold the space bar", ideas: "What can I say?",
@@ -133,6 +136,7 @@ const T = {
     waAdminOnly: "Kaya's WhatsApp is not linked right now.", waAdminOnlyText: "The Kaya admin links it. The khata here keeps working.",
   },
   "kn-IN": {
+    mAddShop: "➕ ಹೊಸ ಅಂಗಡಿ ಸೇರಿಸಿ", pickTitle: "ಯಾವ ಅಂಗಡಿ ತೆರೆಯಬೇಕು?", pickSub: "ಈ ನಂಬರ್‌ನ ಎಲ್ಲಾ ಅಂಗಡಿಗಳು. ನಂತರ ಮೇಲಿನ ಅಂಗಡಿ ಹೆಸರನ್ನು ಒತ್ತಿ ಬದಲಾಯಿಸಬಹುದು.", roleOwner: "ಮಾಲೀಕರು", waOpen: "WhatsApp ನಲ್ಲಿ ತೆರೆದಿದೆ", shopOff: "ಸ್ಥಗಿತವಾಗಿದೆ", switchShop: "ಅಂಗಡಿ ಬದಲಿಸಿ", addTitle: "ಹೊಸ ಅಂಗಡಿ ಸೇರಿಸಿ", addSub: "ಅಂಗಡಿಯ ಹೆಸರನ್ನು ಮಾತ್ರ ಬರೆಯಿರಿ. ಭಾಷೆ ಮತ್ತು ಮಾಲೀಕರ ಹೆಸರು ಈ ಅಂಗಡಿಯಿಂದಲೇ ಬರುತ್ತದೆ.", addPh: "ಉದಾ: ಬಾಲಾಜಿ ಕಿರಾಣಿ", addGo: "ಅಂಗಡಿ ಮಾಡಿ", addDone: "{n} ಸಿದ್ಧವಾಗಿದೆ. ಮೈಕ್ ಒತ್ತಿ ಮೊದಲ ನಮೂದು ಹೇಳಿ, ಉದಾ “ರಮೇಶ್ 200 ಸಾಲ ತೆಗೆದುಕೊಂಡರು”.", nameEmpty: "ಅಂಗಡಿಯ ಹೆಸರು ಬರೆಯಿರಿ.", nameLong: "ಹೆಸರು 60 ಅಕ್ಷರಗಳವರೆಗೆ ಮಾತ್ರ ಇರಬಹುದು.", nameBad: "ಹೆಸರಿನಲ್ಲಿ < > { } ನಂತಹ ಚಿಹ್ನೆಗಳು ಅಥವಾ ಲಿಂಕ್ ಇರಬಾರದು.", nameTaken: "ಈ ಹೆಸರಿನ ಅಂಗಡಿ ಈಗಾಗಲೇ ಇದೆ.", tooManyShops: "5 ಕ್ಕಿಂತ ಹೆಚ್ಚು ಅಂಗಡಿಗಳನ್ನು ಸೇರಿಸಲಾಗುವುದಿಲ್ಲ.", addSlow: "ತುಂಬಾ ಪ್ರಯತ್ನಗಳಾಗಿವೆ. ಸ್ವಲ್ಪ ಸಮಯದ ನಂತರ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.", shopGone: "ನೀವು ಈಗ ಆ ಅಂಗಡಿಯಲ್ಲಿ ಇಲ್ಲ. ಬೇರೆ ಅಂಗಡಿ ಆರಿಸಿ.",
     lblCredit: "ಸಾಲ ಬರೆಯಲಾಗಿದೆ", lblPaid: "ಜಮಾ", baaki: "ಬಾಕಿ", reorderAt: "{n} ಅಥವಾ ಕಡಿಮೆ ಆದಾಗ ಮರು ಆರ್ಡರ್", chipCredit: "ಸಾಲ", chipPaid: "ಜಮಾ", low: "ಕಡಿಮೆ", out: "ಖಾಲಿ", overdue: "14+ ದಿನ", stockNote: "ಸ್ಟಾಕ್ ಖಾಲಿಯಾಗುತ್ತಿದೆ ಎಂದು ಹೇಳಿ, ಕಾಯಾ ಆರ್ಡರ್ ಸಿದ್ಧಪಡಿಸುತ್ತಾಳೆ. ನಿಮ್ಮ ಒಪ್ಪಿಗೆಯ ನಂತರವೇ ಹೋಗುತ್ತದೆ.", ledgerNote: "ಪ್ರತಿ ನಮೂದು ತನ್ನ ಧ್ವನಿಯನ್ನು ಇಟ್ಟುಕೊಳ್ಳುತ್ತದೆ. ಕೇಳಲು ▶ ಒತ್ತಿ.", reminders: "ನೆನಪಿನ ಸಂದೇಶಗಳು", orders: "ಆರ್ಡರ್\u200cಗಳು", summaryBtn: "ಇಂದಿನ ಲೆಕ್ಕ", orderDraft: "ಆರ್ಡರ್ ಸಿದ್ಧ · ನಿಮ್ಮ ಒಪ್ಪಿಗೆಗಾಗಿ", tapCustomer: "ನಮೂದುಗಳಿಗಾಗಿ ಗ್ರಾಹಕರ ಮೇಲೆ ಒತ್ತಿ", unpaid: "{n} ಜನ 14+ ದಿನಗಳಿಂದ ಪಾವತಿಸಿಲ್ಲ", clear: "ಚುಕ್ತಾ", advance: "ಮುಂಗಡ",
     emptyBig: "ಮೈಕ್ ಒತ್ತಿ ಮಾತನಾಡಿ.", emptySetup: "ಅಂಗಡಿ ಹೊಂದಿಸಲು “ನಮಸ್ತೆ” ಹೇಳಿ.", emptyText: "ಕಾಯಾ ಖಾತೆ ಬರೆಯುತ್ತಾಳೆ, ಪ್ರತಿ ಮೊತ್ತವನ್ನು ಓದಿ ಹೇಳುತ್ತಾಳೆ, ಮತ್ತು ಬೇರೆಯವರಿಗೆ ಏನನ್ನಾದರೂ ಕಳುಹಿಸುವ ಮೊದಲು ಕೇಳುತ್ತಾಳೆ.",
     speakIn: "ಮಾತನಾಡುವ ಭಾಷೆ", hold: "ಮಾತನಾಡಲು ಒತ್ತಿ ಹಿಡಿಯಿರಿ", hint: "ಅಥವಾ ಸ್ಪೇಸ್ ಬಾರ್ ಒತ್ತಿ ಹಿಡಿಯಿರಿ", ideas: "ಏನು ಹೇಳಬಹುದು?",
@@ -166,6 +170,7 @@ const T = {
     waAdminOnly: "ಕಾಯಾದ WhatsApp ಈಗ ಜೋಡಣೆ ಆಗಿಲ್ಲ.", waAdminOnlyText: "ಕಾಯಾ ಅಡ್ಮಿನ್ ಅದನ್ನು ಜೋಡಿಸುತ್ತಾರೆ. ಇಲ್ಲಿ ಖಾತೆ ಕೆಲಸ ಮಾಡುತ್ತಲೇ ಇರುತ್ತದೆ.",
   },
   "ta-IN": {
+    mAddShop: "➕ புதிய கடையைச் சேர்", pickTitle: "எந்தக் கடையைத் திறக்க வேண்டும்?", pickSub: "இந்த எண்ணின் எல்லாக் கடைகளும். பிறகு மேலே உள்ள கடைப் பெயரை அழுத்தி மாற்றலாம்.", roleOwner: "உரிமையாளர்", waOpen: "WhatsApp-ல் திறந்துள்ளது", shopOff: "நிறுத்தப்பட்டுள்ளது", switchShop: "கடையை மாற்று", addTitle: "புதிய கடையைச் சேர்", addSub: "கடையின் பெயரை மட்டும் எழுதுங்கள். மொழியும் உரிமையாளர் பெயரும் இந்தக் கடையிலிருந்தே வரும்.", addPh: "எ.கா: பாலாஜி மளிகை", addGo: "கடையை உருவாக்கு", addDone: "{n} தயார். மைக்கை அழுத்தி முதல் பதிவைச் சொல்லுங்கள், எ.கா “ரமேஷ் 200 கடன் வாங்கினார்”.", nameEmpty: "கடையின் பெயரை எழுதுங்கள்.", nameLong: "பெயர் 60 எழுத்துகள் வரை மட்டுமே இருக்கலாம்.", nameBad: "பெயரில் < > { } போன்ற குறிகளோ இணைப்போ இருக்கக் கூடாது.", nameTaken: "இந்தப் பெயரில் ஏற்கனவே ஒரு கடை உள்ளது.", tooManyShops: "5-க்கு மேல் கடைகளைச் சேர்க்க முடியாது.", addSlow: "பல முறை முயன்றீர்கள். சிறிது நேரம் கழித்து மீண்டும் முயலுங்கள்.", shopGone: "நீங்கள் இப்போது அந்தக் கடையில் இல்லை. வேறு கடையைத் தேர்ந்தெடுங்கள்.",
     lblCredit: "கடன் எழுதப்பட்டது", lblPaid: "வரவு", baaki: "பாக்கி", reorderAt: "{n} அல்லது குறைவானால் மீண்டும் ஆர்டர்", chipCredit: "கடன்", chipPaid: "வரவு", low: "குறைவு", out: "காலி", overdue: "14+ நாள்", stockNote: "சரக்கு தீர்கிறது என்று சொல்லுங்கள், காயா ஆர்டர் தயாரிப்பாள். உங்கள் சம்மதத்திற்குப் பிறகே அனுப்பப்படும்.", ledgerNote: "ஒவ்வொரு பதிவும் அதன் குரலைச் சேமிக்கிறது. கேட்க ▶ அழுத்தவும்.", reminders: "நினைவூட்டல்கள்", orders: "ஆர்டர்கள்", summaryBtn: "இன்றைய கணக்கு", orderDraft: "ஆர்டர் தயார் · உங்கள் சம்மதத்திற்காக", tapCustomer: "பதிவுகளுக்கு வாடிக்கையாளரை அழுத்தவும்", unpaid: "{n} பேர் 14+ நாட்களாக செலுத்தவில்லை", clear: "தீர்ந்தது", advance: "முன்பணம்",
     emptyBig: "மைக்கை அழுத்திப் பேசுங்கள்.", emptySetup: "கடையை அமைக்க “நமஸ்தே” என்று சொல்லுங்கள்.", emptyText: "காயா கணக்கு எழுதுவாள், ஒவ்வொரு தொகையையும் படித்துச் சொல்வாள், வேறொருவருக்கு அனுப்பும் முன் கேட்பாள்.",
     speakIn: "பேசும் மொழி", hold: "பேச அழுத்திப் பிடிக்கவும்", hint: "அல்லது ஸ்பேஸ் பாரை அழுத்திப் பிடிக்கவும்", ideas: "என்ன சொல்லலாம்?",
@@ -236,8 +241,16 @@ async function boot() {
   await loadShops();
   const remembered = Number(store.get("kd.shop"));
   const demo = S.shops.find((s) => s.is_demo);
-  S.shopId = S.me ? S.me.shop_id : S.shops.some((s) => s.id === remembered) ? remembered : demo ? demo.id : S.shops[0]?.id;
+  if (S.me) {
+    S.shopId = await firstShop(remembered);
+    if (!S.shopId) return;
+    store.set("kd.shop", String(S.shopId));
+    await loadMe();
+  } else {
+    S.shopId = S.shops.some((s) => s.id === remembered) ? remembered : demo ? demo.id : S.shops[0]?.id;
+  }
   $("#shopSelect").value = String(S.shopId);
+  renderShopBtn();
   await loadState(true);
   if (needsLink() && S.cfg.login !== "required") showTab("whatsapp");
   live();
@@ -256,6 +269,11 @@ function applyLogin() {
   $("#devicesItem").hidden = !S.me;
   $("#waChatItem").hidden = !S.me || S.me.role !== "owner";
   $("#logoutItem").hidden = !S.me;
+  // A signed-in number switches between its own shops from the shop name at the top.
+  $("#addShopItem").hidden = !S.me;
+  if (S.me) $("#newItem").hidden = true;
+  $("#shopSelect").hidden = !!S.me;
+  $("#shopWrap").hidden = !S.me;
   for (const id of ["#newItem", "#resetItem"]) if (required) $(id).hidden = true;
   // A helper's session can't hear the daily summary, as on WhatsApp.
   $('[data-act="summary"]').hidden = !!S.me && S.me.role !== "owner";
@@ -268,7 +286,7 @@ function applyLogin() {
 let devicesSeq = 0;
 async function showDevices() {
   const seq = ++devicesSeq;
-  const [list, me] = await Promise.all([api("/api/auth/sessions"), api("/api/me").catch(() => null)]);
+  const [list, me] = await Promise.all([api(withShop("/api/auth/sessions")), api(withShop("/api/me")).catch(() => null)]);
   if (seq !== devicesSeq) return;
   if (me) S.me = me;
   const pop = $("#devicesPop");
@@ -286,7 +304,7 @@ async function showDevices() {
 // showWaChat opens Kaya's chat on WhatsApp with a link code, so whichever WhatsApp sends it becomes
 // the one Kaya chats with for this shop.
 async function showWaChat() {
-  const r = await api("/api/auth/whatsapp/link-code", { method: "POST" });
+  const r = await api(withShop("/api/auth/whatsapp/link-code"), { method: "POST" });
   const pop = $("#waChatPop");
   pop.innerHTML = `<h2>${esc(t("mWaChat"))}</h2><p class="sub">${esc(t("waChatSub"))}</p>
     <a class="wa-go" href="${esc(r.wa_link)}" target="_blank" rel="noopener">${esc(t("mWaChat"))}</a>
@@ -306,11 +324,148 @@ function needsLink() {
 }
 
 async function loadShops() {
-  S.shops = await api("/api/shops");
+  if (S.me) {
+    S.mine = await api("/api/auth/shops");
+    S.shops = S.mine.shops;
+  } else {
+    S.shops = await api("/api/shops");
+  }
   renderShops();
 }
 
+// withShop asks for path as the open shop, so a number in several shops gets its role there.
+function withShop(path) {
+  if (!S.me || !S.shopId) return path;
+  return path + (path.includes("?") ? "&" : "?") + "shop=" + S.shopId;
+}
+
+async function loadMe() {
+  S.me = await api(withShop("/api/me"));
+  applyLogin();
+}
+
+// firstShop is the shop a signed-in page opens: the only one, the one this device opened last if
+// the number is still in it, or the one picked on the "which shop?" screen.
+async function firstShop(remembered) {
+  if (S.shops.length === 0) {
+    location.replace("/login.html");
+    return 0;
+  }
+  if (S.shops.length === 1) return S.shops[0].id;
+  if (S.shops.some((s) => s.id === remembered)) return remembered;
+  return pickShop();
+}
+
+function shopItemHTML(s, attrs) {
+  const off = s.billing && s.billing.status === "suspended";
+  const chips = [`<span class="chip ${s.role === "owner" ? "ok" : "grey"}">${esc(s.role === "owner" ? t("roleOwner") : t("devHelper"))}</span>`];
+  if (s.whatsapp_active) chips.push(`<span class="chip ok">${esc(t("waOpen"))}</span>`);
+  if (off) chips.push(`<span class="chip warn">${esc(t("shopOff"))}</span>`);
+  return `<button type="button" class="shop-item" data-shop="${s.id}" ${attrs}><b>${esc(s.name || t("shopUnset"))}</b><span class="chips">${chips.join("")}</span></button>`;
+}
+
+let picking = null;
+// pickShop shows the "which shop?" screen over everything and resolves with the shop tapped.
+function pickShop() {
+  document.body.classList.remove("booting");
+  $("#pickList").innerHTML = S.shops.map((s) => shopItemHTML(s, "")).join("");
+  $("#pickBack").hidden = false;
+  $("#pickList button")?.focus();
+  return new Promise((resolve) => (picking = resolve));
+}
+
+$("#pickList").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-shop]");
+  if (!b || !picking) return;
+  $("#pickBack").hidden = true;
+  const done = picking;
+  picking = null;
+  done(Number(b.dataset.shop));
+});
+
+function renderShopBtn() {
+  const s = S.shops.find((x) => x.id === S.shopId);
+  $("#shopBtnName").textContent = s ? s.name || t("shopUnset") : "";
+  $("#shopBtn").setAttribute("aria-label", t("switchShop") + ": " + $("#shopBtnName").textContent);
+}
+
+// renderShopPop draws the switcher only when the list changed, so a refresh never swaps a row
+// from under a finger.
+let shopPopSig = "";
+function renderShopPop() {
+  const sig = JSON.stringify([S.shopId, S.shops.map((s) => [s.id, s.name, s.role, s.whatsapp_active, s.billing && s.billing.status])]);
+  if (sig === shopPopSig && $("#shopPop").childElementCount) return;
+  shopPopSig = sig;
+  $("#shopPop").innerHTML = S.shops.map((s) => shopItemHTML(s, s.id === S.shopId ? 'aria-current="true"' : "")).join("") +
+    `<button type="button" class="shop-add" data-addshop>${esc(t("mAddShop"))}</button>`;
+}
+
+let losing = false;
+// lostShop takes the page off a shop its number was taken out of: to its only other shop, or to
+// the "which shop?" screen, or to sign-in when it has none.
+async function lostShop() {
+  if (losing) return;
+  losing = true;
+  try {
+    toast(t("shopGone"));
+    store.set("kd.shop", "");
+    await loadShops();
+    const id = await firstShop(0);
+    if (id) await switchShop(id);
+  } catch (err) {
+    toast(err.message);
+  } finally {
+    losing = false;
+  }
+}
+
+const addErrors = { name_empty: "nameEmpty", name_long: "nameLong", name_bad: "nameBad", name_taken: "nameTaken", too_many_shops: "tooManyShops", too_many: "addSlow" };
+let addBefore = null;
+// openAddShop asks only the new shop's name, in Kaya's own popup. Closing it makes nothing.
+function openAddShop() {
+  closePops();
+  addBefore = document.activeElement;
+  $("#addName").value = "";
+  $("#addName").placeholder = t("addPh");
+  $("#addErr").hidden = true;
+  $("#addYes").disabled = false;
+  $("#addBack").hidden = false;
+  $("#addName").focus();
+}
+
+function closeAddShop() {
+  $("#addBack").hidden = true;
+  const to = addBefore && addBefore.offsetParent !== null ? addBefore : $("#menuBtn");
+  if (to && typeof to.focus === "function") to.focus();
+}
+
+async function addShop() {
+  const name = $("#addName").value.trim();
+  const err = (key) => {
+    $("#addErr").textContent = t(key);
+    $("#addErr").hidden = false;
+    $("#addName").focus();
+  };
+  if (!name) return err("nameEmpty");
+  $("#addYes").disabled = true;
+  try {
+    const shop = await api(withShop("/api/auth/shops"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) });
+    $("#addBack").hidden = true;
+    await loadShops();
+    await switchShop(shop.id);
+    showTab("khata");
+    toast(t("addDone", shop.name), 6000);
+  } catch (e) {
+    if (addErrors[e.code]) err(addErrors[e.code]);
+    else { $("#addErr").textContent = e.message; $("#addErr").hidden = false; }
+  } finally {
+    $("#addYes").disabled = false;
+  }
+}
+
 function renderShops() {
+  renderShopBtn();
+  if (!$("#shopPop").hidden) renderShopPop();
   $("#shopSelect").innerHTML = S.shops
     .map((s) => `<option value="${s.id}">${esc(s.name || t("shopUnset"))}${s.is_demo ? " · " + esc(t("demo")) : s.phone && !s.phone.startsWith("web-") ? " · WhatsApp" : ""}</option>`)
     .join("");
@@ -503,6 +658,7 @@ async function resync() {
     await loadShops();
   } catch { return; }
   if (!S.shops.some((s) => s.id === S.shopId)) {
+    if (S.me) return lostShop();
     const demo = S.shops.find((s) => s.is_demo) || S.shops[0];
     if (demo) S.shopId = demo.id;
   }
@@ -1303,7 +1459,7 @@ function ask(text, yes) {
 }
 
 function closePops(except) {
-  [["#statusPop", "#statusBtn"], ["#menuPop", "#menuBtn"]].forEach(([pop, btn]) => {
+  [["#statusPop", "#statusBtn"], ["#menuPop", "#menuBtn"], ["#shopPop", "#shopBtn"]].forEach(([pop, btn]) => {
     if (pop === except) return;
     $(pop).hidden = true;
     $(btn).setAttribute("aria-expanded", "false");
@@ -1323,6 +1479,8 @@ async function switchShop(id) {
   store.set("kd.shop", String(id));
   $("#shopSelect").value = String(id);
   S.openCustomer = null;
+  renderShopBtn();
+  if (S.me) await loadMe();
   await loadState(true);
 }
 
@@ -1353,6 +1511,32 @@ function bindUI() {
   $("#statusBtn").addEventListener("click", (e) => { e.stopPropagation(); togglePop("#statusPop", "#statusBtn"); });
   $("#waBanner").addEventListener("click", () => showTab("whatsapp"));
   $("#menuBtn").addEventListener("click", (e) => { e.stopPropagation(); togglePop("#menuPop", "#menuBtn"); });
+  $("#shopBtn").addEventListener("click", (e) => {
+    e.stopPropagation();
+    renderShopPop();
+    togglePop("#shopPop", "#shopBtn");
+    if (!$("#shopPop").hidden) loadShops().catch(() => {});
+  });
+  $("#shopPop").addEventListener("click", (e) => {
+    if (e.target.closest("[data-addshop]")) return openAddShop();
+    const b = e.target.closest("[data-shop]");
+    if (!b) return;
+    closePops();
+    const id = Number(b.dataset.shop);
+    if (id !== S.shopId) switchShop(id).catch((err) => toast(err.message));
+  });
+  $("#addForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    addShop();
+  });
+  $("#addNo").addEventListener("click", closeAddShop);
+  $("#addBack").addEventListener("click", (e) => { if (e.target === $("#addBack")) closeAddShop(); });
+  $("#addBack").addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      e.stopPropagation();
+      closeAddShop();
+    }
+  });
   $("#ideasBtn").addEventListener("click", (e) => { e.stopPropagation(); togglePop("#sheet", "#ideasBtn"); });
   $("#typeBtn").addEventListener("click", () => {
     const f = $("#typeForm");
@@ -1369,6 +1553,8 @@ function bindUI() {
         showTab("khata");
         await loadState(false);
         speak(res.reply.speak, res.reply.lang);
+      } else if (act === "addshop") {
+        openAddShop();
       } else if (act === "new") {
         const shop = await api("/api/shops", { method: "POST" });
         await loadShops();
@@ -1384,6 +1570,8 @@ function bindUI() {
         if (!(await ask(t("logoutAsk"), t("mLogout")))) return;
         await api("/api/auth/logout", { method: "POST" });
         store.set("kd.signedIn", "");
+        // The next sign-in asks again which shop to open.
+        store.set("kd.shop", "");
         location.replace(S.cfg.login === "required" ? "/login.html" : "/app");
       } else if (act === "reset") {
         if (!(await ask(t("resetAsk"), t("resetBtn")))) return;
@@ -1430,7 +1618,7 @@ function bindUI() {
     if (e.target.closest("[data-unlink]")) {
       if (!(await ask(t("waUnlinkAsk"), t("waUnlink")))) return;
       try {
-        await api("/api/auth/whatsapp/link", { method: "DELETE" });
+        await api(withShop("/api/auth/whatsapp/link"), { method: "DELETE" });
         S.me.whatsapp_linked = "";
         await showDevices();
         toast(t("waUnlinked"));
@@ -1440,7 +1628,7 @@ function bindUI() {
     const end = e.target.closest("[data-end]");
     if (!end) return;
     try {
-      await api(`/api/auth/sessions/${end.dataset.end}`, { method: "DELETE" });
+      await api(withShop(`/api/auth/sessions/${end.dataset.end}`), { method: "DELETE" });
       await showDevices();
       toast(t("devEnded"));
     } catch (err) { toast(err.message); }

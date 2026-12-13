@@ -16,6 +16,10 @@
   <div class="brand">
     <span class="wordmark"><svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#17633d"/><path d="M7 9h18v3.5a3 3 0 0 1-4.5 2.6 3 3 0 0 1-4.5 0 3 3 0 0 1-4.5 0A3 3 0 0 1 7 12.5Z" fill="#fff"/><path d="M9 17.5V24h14v-6.5" fill="none" stroke="#fff" stroke-width="2"/><path d="M14 24v-4h4v4" fill="#fff"/></svg><span class="wm">Kaya Dukaan</span></span>
     <select id="shopSelect" aria-label="Shop" data-t-label="shop"></select>
+    <div class="pop-wrap shop-wrap" id="shopWrap" hidden>
+      <button class="shop-btn" id="shopBtn" aria-expanded="false" aria-controls="shopPop" aria-haspopup="true"><span id="shopBtnName"></span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5"/></svg></button>
+      <div class="pop shops" id="shopPop" hidden></div>
+    </div>
   </div>
   <div class="top-right">
     <div class="pop-wrap">
@@ -28,6 +32,7 @@
       </button>
       <div class="pop menu" id="menuPop" hidden>
         <button data-act="summary" data-t="mSummary">Play today's summary</button>
+        <button data-act="addshop" id="addShopItem" data-t="mAddShop" hidden>➕ Add a new shop</button>
         <button data-act="new" id="newItem" data-t="mNew">New shop (try onboarding)</button>
         <button data-act="reset" id="resetItem" data-t="mReset">Reset demo shop</button>
         <button data-act="signin" id="signinItem" data-t="mSignin">Sign in with WhatsApp</button>
@@ -144,6 +149,22 @@
     <p class="sub" id="askText"></p>
     <div class="ask-btns"><button type="button" id="askNo"></button><button type="button" class="danger" id="askYes"></button></div>
   </div>
+</div>
+<div class="ask-back pick-back" id="pickBack" hidden>
+  <div class="pop devices ask pick" role="dialog" aria-modal="true" aria-labelledby="pickTitle">
+    <h2 id="pickTitle" data-t="pickTitle">Which shop?</h2>
+    <p class="sub" data-t="pickSub"></p>
+    <div class="pick-list" id="pickList"></div>
+  </div>
+</div>
+<div class="ask-back" id="addBack" hidden>
+  <form class="pop devices ask add-shop" id="addForm" role="dialog" aria-modal="true" aria-labelledby="addTitle" novalidate>
+    <h2 id="addTitle" data-t="addTitle">Add a new shop</h2>
+    <p class="sub" data-t="addSub"></p>
+    <input id="addName" maxlength="80" autocomplete="off" aria-labelledby="addTitle">
+    <p class="add-err" id="addErr" role="alert" hidden></p>
+    <div class="ask-btns"><button type="button" id="addNo" data-t="cancel">Cancel</button><button type="submit" class="go" id="addYes" data-t="addGo">Create shop</button></div>
+  </form>
 </div>
 <div class="toast" id="toast" role="status" hidden></div>
 <script src="app.js"></script>
