@@ -8,12 +8,10 @@ import (
 	"unicode"
 )
 
-// The sign-up and sign-in replies are laid out like the welcome: emojis and one thought per line
+// The reply to a number with no shop is laid out like the welcome: emojis and one thought per line
 // on screen, plain sentences for the voice.
-func TestSignInRepliesAreLaidOutForChatAndPlainForVoice(t *testing.T) {
+func TestSignUpRepliesAreLaidOutForChatAndPlainForVoice(t *testing.T) {
 	replies := map[string]rich{
-		"signed in":     rSignedIn,
-		"stale code":    rSignupStale,
 		"not signed up": rNotSignedUp.then(rSignupAt.shows("https://kaya.example/app")),
 	}
 	for name, r := range replies {
@@ -75,7 +73,7 @@ func TestAStrangersVoiceHasNoLink(t *testing.T) {
 
 func TestATranslatedReplyKeepsItsLayoutAndSpeaksPlain(t *testing.T) {
 	a := &Agent{Translate: fakeTranslator{"ಸಂಖ್ಯೆ ✅\nಹೋಗಿ ⋯ → ಸಾಧನಗಳು https://kaya.example/app"}}
-	r := sayRich(rSignedIn, "kn")
+	r := sayRich(rNotSignedUp.then(rSignupAt.shows("https://kaya.example/app")), "kn")
 	a.finish(context.Background(), r)
 	if !strings.Contains(r.Text, "✅\n") {
 		t.Fatalf("the shown text should keep its emoji and lines: %q", r.Text)
