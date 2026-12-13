@@ -108,6 +108,7 @@ func (s *Server) Routes() http.Handler {
 	mux := http.NewServeMux()
 	sub, _ := fs.Sub(static, "static")
 	mux.Handle("GET /", http.FileServerFS(sub))
+	mux.HandleFunc("GET /app", func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, sub, "app.html") })
 	mux.HandleFunc("GET /api/config", s.config)
 	mux.HandleFunc("GET /api/shops", s.shops)
 	mux.HandleFunc("POST /api/shops", s.newShop)
