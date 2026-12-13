@@ -84,6 +84,8 @@ type Input struct {
 	Source        string
 	// Member is who is talking. nil on the dashboard, which acts as the owner.
 	Member *store.Member
+	// Phone is the WhatsApp number it came from: the member's own, or the owner's linked one.
+	Phone string
 	// Shops is every shop the sender's number belongs to, active first. nil on the dashboard.
 	Shops []store.Membership
 	// Admitted is set when the caller already counted the message with Admit.

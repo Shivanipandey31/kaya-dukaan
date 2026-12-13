@@ -435,7 +435,7 @@ func answerWhatsApp(ctx context.Context, srv *web.Server, ag *agent.Agent, st *s
 		}
 		return off, err
 	}
-	input := agent.Input{Text: in.Text, STTConfidence: -1, Source: "whatsapp", Member: member, Shops: shops, Admitted: true}
+	input := agent.Input{Text: in.Text, STTConfidence: -1, Source: "whatsapp", Member: member, Phone: in.Phone, Shops: shops, Admitted: true}
 	if ok, slow := ag.Admit(shop, input); !ok {
 		if slow == nil {
 			return nil, nil
