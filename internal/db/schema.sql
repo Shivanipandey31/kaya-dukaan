@@ -130,6 +130,7 @@ ALTER TABLE shops ADD COLUMN IF NOT EXISTS paid_until TIMESTAMPTZ;
 ALTER TABLE shops ADD COLUMN IF NOT EXISTS plan TEXT NOT NULL DEFAULT 'trial';
 ALTER TABLE shops ADD COLUMN IF NOT EXISTS admin_paused BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE shops ADD COLUMN IF NOT EXISTS due_warned_at TIMESTAMPTZ;
+ALTER TABLE shops ADD COLUMN IF NOT EXISTS summary_on DATE;
 
 CREATE INDEX IF NOT EXISTS customers_shop ON customers (shop_id);
 CREATE INDEX IF NOT EXISTS products_shop ON products (shop_id);
@@ -138,6 +139,9 @@ CREATE INDEX IF NOT EXISTS orders_shop_created ON orders (shop_id, created_at DE
 CREATE INDEX IF NOT EXISTS reminders_shop_created ON reminders (shop_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS actions_shop_id ON actions (shop_id, id DESC);
 CREATE INDEX IF NOT EXISTS audio_shop ON audio (shop_id);
+CREATE INDEX IF NOT EXISTS audio_shop_created ON audio (shop_id, created_at);
+CREATE INDEX IF NOT EXISTS messages_audio ON messages (audio_id) WHERE audio_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS entries_audio ON entries (audio_id) WHERE audio_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS stock_moves_shop ON stock_moves (shop_id);
 
 CREATE TABLE IF NOT EXISTS shop_members (
@@ -222,7 +226,8 @@ BEGIN
         ('reminders', 'reminders_status_check', $q$status IN ('approved', 'sent', 'no_phone', 'expired', 'opted_out')$q$),
         ('actions', 'actions_ref_table_check', $q$ref_table IN ('', 'customers', 'entries', 'orders', 'reminders', 'stock_moves', 'shop_members')$q$),
         ('shops', 'shops_plan_check', $q$plan IN ('trial', 'paid')$q$),
-        ('shops', 'shops_paid_has_end', $q$plan <> 'paid' OR paid_until IS NOT NULL$q$)
+        ('shops', 'shops_paid_has_end', $q$plan <> 'paid' OR paid_until IS NOT NULL$q$),
+        ('entries', 'entries_amount_cap', $q$amount <= 1000000 OR undone_at IS NOT NULL$q$)
     ) v(tbl, name, def) LOOP
         IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = c.tbl::regclass AND conname = c.name) THEN
             EXECUTE format('ALTER TABLE %I ADD CONSTRAINT %I CHECK (%s) NOT VALID', c.tbl, c.name, c.def);
@@ -266,3 +271,9 @@ BEGIN
     END IF;
 END $$;
 ALTER TABLE shop_members ADD COLUMN IF NOT EXISTS active_at TIMESTAMPTZ;
+
+CREATE TABLE IF NOT EXISTS shop_locks (
+    shop_id     BIGINT PRIMARY KEY,
+    holder      TEXT NOT NULL,
+    until       TIMESTAMPTZ NOT NULL
+);

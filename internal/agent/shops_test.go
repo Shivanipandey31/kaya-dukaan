@@ -9,12 +9,12 @@ import (
 	"github.com/dhananjay6561/kaya-dukaan/internal/store"
 )
 
-// modelSays stands in for the model, always reading the same intent.
-type modelSays nlu.Intent
+// modelReads stands in for the model, always reading the same intent.
+type modelReads nlu.Intent
 
-func (modelSays) Name() string { return "groq-llm" }
+func (modelReads) Name() string { return "groq-llm" }
 
-func (m modelSays) Parse(context.Context, string, string, nlu.Context) (nlu.Intent, error) {
+func (m modelReads) Parse(context.Context, string, string, nlu.Context) (nlu.Intent, error) {
 	in := nlu.Intent(m)
 	in.Engine, in.Confidence = "groq-llm", 0.9
 	return in, nil
@@ -58,7 +58,7 @@ func (r *rig) on(m *store.Member, shops []store.Membership, text string) *Reply 
 func TestTheModelSwitchesShops(t *testing.T) {
 	r := newRig(t)
 	owner, shops := r.twoShops()
-	r.a.Parser = modelSays{Type: nlu.SwitchShop, Shop: "Balaji Stores"}
+	r.a.Parser = modelReads{Type: nlu.SwitchShop, Shop: "Balaji Stores"}
 	if rep := r.on(owner, shops, "mujhe Balaji wale khaate mein le chalo"); rep.Text != "अब Balaji Stores का खाता खुला है।" {
 		t.Fatalf("got %q", rep.Text)
 	}
@@ -66,7 +66,7 @@ func TestTheModelSwitchesShops(t *testing.T) {
 	if err != nil || now[0].Shop.Name != "Balaji Stores" {
 		t.Fatalf("the active shop is %+v (err %v)", now[0].Shop, err)
 	}
-	r.a.Parser = modelSays{Type: nlu.ListShops}
+	r.a.Parser = modelReads{Type: nlu.ListShops}
 	if rep := r.on(owner, now, "kitni dukaan hain meri"); !strings.Contains(rep.Text, "आपकी दुकानें: Balaji Stores") {
 		t.Fatalf("got %q", rep.Text)
 	}
@@ -76,7 +76,7 @@ func TestTheModelSwitchesShops(t *testing.T) {
 func TestTheDashboardPointsToWhatsAppForShops(t *testing.T) {
 	r := newRig(t)
 	for _, kind := range []string{nlu.NewShop, nlu.SwitchShop, nlu.ListShops} {
-		r.a.Parser = modelSays{Type: kind}
+		r.a.Parser = modelReads{Type: kind}
 		r.expect("dusri dukaan kholo", "व्हाट्सऐप पर बोलिए: दुकान बदलो, या नई दुकान जोड़ो।")
 	}
 	if n, err := r.st.Shops(context.Background()); err != nil || len(n) != 1 {
@@ -91,7 +91,7 @@ func TestAnEntryForTheOtherShopIsNotWrittenHere(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r.a.Parser = modelSays{Type: nlu.AddCredit, Customer: "Ramesh", Amount: 200, Shop: "Balaji Stores"}
+	r.a.Parser = modelReads{Type: nlu.AddCredit, Customer: "Ramesh", Amount: 200, Shop: "Balaji Stores"}
 	rep := r.on(owner, shops, "Balaji wali dukaan ke Ramesh ko 200 ka udhaar")
 	if rep.Text != "ये Balaji Stores के लिए है? पहले बोलिए: Balaji Stores पे चलो, फिर दोबारा बोलिए।" {
 		t.Fatalf("got %q", rep.Text)
@@ -99,7 +99,7 @@ func TestAnEntryForTheOtherShopIsNotWrittenHere(t *testing.T) {
 	if after, err := r.st.EntriesEver(context.Background(), r.shop); err != nil || after != before {
 		t.Fatalf("entries went from %d to %d (err %v)", before, after, err)
 	}
-	r.a.Parser = modelSays{Type: nlu.AddCredit, Customer: "Ramesh Yadav", Amount: 200, Shop: shops[0].Shop.Name}
+	r.a.Parser = modelReads{Type: nlu.AddCredit, Customer: "Ramesh Yadav", Amount: 200, Shop: shops[0].Shop.Name}
 	if rep := r.on(owner, shops, "Ramesh Yadav ko 200 ka udhaar"); !strings.Contains(rep.Text, "₹200") {
 		t.Fatalf("naming this shop got %q", rep.Text)
 	}
@@ -112,7 +112,7 @@ func TestTheModelsNewShopIsNamedByTheNextMessage(t *testing.T) {
 	ctx := context.Background()
 	owner, shops := r.twoShops()
 	rules := r.a.Parser
-	r.a.Parser = modelSays{Type: nlu.NewShop}
+	r.a.Parser = modelReads{Type: nlu.NewShop}
 	if rep := r.on(owner, shops, "mujhe ek naya outlet kholna hai"); rep.Text != "नई दुकान जोड़ूँ? हाँ बोलिए तो जोड़ दूँगी।" {
 		t.Fatalf("got %q", rep.Text)
 	}
@@ -135,7 +135,7 @@ func TestTheModelsNewShopIsNamedByTheNextMessage(t *testing.T) {
 func TestTheModelsSwitchIsKeptInTheShopItOpens(t *testing.T) {
 	r := newRig(t)
 	owner, shops := r.twoShops()
-	r.a.Parser = modelSays{Type: nlu.SwitchShop, Shop: "Balaji Stores"}
+	r.a.Parser = modelReads{Type: nlu.SwitchShop, Shop: "Balaji Stores"}
 	r.on(owner, shops, "mujhe Balaji wale khaate mein le chalo")
 	msgs, err := r.st.Messages(context.Background(), shops[1].Shop.ID, 10)
 	if err != nil || len(msgs) == 0 || msgs[len(msgs)-1].Text != "अब Balaji Stores का खाता खुला है।" {

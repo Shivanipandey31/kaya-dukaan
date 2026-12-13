@@ -184,7 +184,8 @@ func PickShop(text string, shops []Candidate) int64 {
 	return shops[int(nums[0].Value)-1].ID
 }
 
-// YesNo reads a short yes or no ("haan", "haan jodo", "nahi rehne do").
+// YesNo reads a short yes or no ("haan", "haan jodo", "nahi rehne do"). Adding a shop sends
+// nothing outside the shop, so a bare "ok" counts as yes, as it does for a new khata.
 func YesNo(text string) (yes, no bool) {
 	toks := Tokens(text)
 	canon := make([]string, len(toks))
@@ -197,7 +198,7 @@ func YesNo(text string) (yes, no bool) {
 	if countIn(canon, noWords) > 0 {
 		return false, true
 	}
-	return countIn(canon, yesWords) > 0, false
+	return countIn(canon, yesWords)+countIn(canon, ackWords) > 0, false
 }
 
 // shopNames is a shop's name as words, then shorter by the words names end in, longest first.

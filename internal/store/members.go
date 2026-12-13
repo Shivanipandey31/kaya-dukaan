@@ -13,6 +13,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/dhananjay6561/kaya-dukaan/internal/billing"
 )
 
 const (
@@ -180,6 +182,10 @@ WHERE id = $2 AND shop_id = $1 AND role = 'helper' AND removed_at IS NULL`, shop
 var (
 	ErrBadCode       = errors.New("join code is wrong, used or expired")
 	ErrAlreadyMember = errors.New("this number is already in the shop")
+	ErrShopOff       = errors.New("the code's shop is suspended")
+	// ErrHeldEntries means the number's own shop, still in setup, holds entries Kaya promised to
+	// write; JoinDroppingHeld joins once the person agrees to lose them.
+	ErrHeldEntries = errors.New("the number's shop holds entries said during setup")
 )
 
 func codeHash(code string) string {
@@ -211,11 +217,21 @@ ON CONFLICT (shop_id) DO UPDATE SET code_hash = EXCLUDED.code_hash, created_by =
 }
 
 // Join adds phone to the shop whose live code this is, as a helper, makes it the number's active
-// shop, and uses the code up. The number may belong to other shops too. When the number's only shop
-// is one it just started (setup not done, nothing written, as when a helper says hello first), that
-// shop is deleted. A number already in the shop gets ErrAlreadyMember and the code stays live for
-// the right phone.
+// shop, and uses the code up. The number may belong to other shops too. A suspended shop gets
+// ErrShopOff and keeps its code. When the number's only shop is one it just started (setup not
+// done, nothing written, as when a helper says hello first), that shop is deleted, unless it holds
+// entries said during setup (ErrHeldEntries). A number already in the shop gets ErrAlreadyMember
+// and the code stays live for the right phone.
 func (s *Store) Join(ctx context.Context, phone, code string) (*Shop, *Member, error) {
+	return s.join(ctx, phone, code, false)
+}
+
+// JoinDroppingHeld is Join for a number that agreed to lose the entries it said during setup.
+func (s *Store) JoinDroppingHeld(ctx context.Context, phone, code string) (*Shop, *Member, error) {
+	return s.join(ctx, phone, code, true)
+}
+
+func (s *Store) join(ctx context.Context, phone, code string, dropHeld bool) (*Shop, *Member, error) {
 	var shop *Shop
 	var m *Member
 	err := s.inSystem(ctx, func(tx pgx.Tx) error {
@@ -229,14 +245,29 @@ func (s *Store) Join(ctx context.Context, phone, code string) (*Shop, *Member, e
 		if err != nil {
 			return err
 		}
+		if sh, err := s.scanShop(tx.QueryRow(ctx, `SELECT `+shopCols+` FROM shops WHERE id = $1`, shopID)); err != nil {
+			return err
+		} else if sh == nil || sh.Billing.Status == billing.Suspended {
+			return ErrShopOff
+		}
+		const started = `shop_members m WHERE m.phone = $1 AND m.role = 'owner' AND m.removed_at IS NULL AND s.id = m.shop_id AND s.id <> $2
+  AND NOT s.onboarded AND NOT s.is_demo AND s.paid_until IS NULL AND NOT EXISTS (SELECT 1 FROM entries e WHERE e.shop_id = s.id)
+  AND NOT EXISTS (SELECT 1 FROM shop_members o WHERE o.phone = $1 AND o.removed_at IS NULL AND o.shop_id <> s.id)`
+		if !dropHeld {
+			var held bool
+			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM shops s, `+started+` AND EXISTS (SELECT 1 FROM pending p
+  WHERE p.shop_id = s.id AND p.kind = 'onboard' AND jsonb_typeof(p.payload->'held') = 'array' AND p.payload->'held' <> '[]'::jsonb))`,
+				phone, shopID).Scan(&held); err != nil {
+				return err
+			}
+			if held {
+				return ErrHeldEntries
+			}
+		}
 		if _, err := tx.Exec(ctx, `DELETE FROM join_codes WHERE shop_id = $1`, shopID); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `
-DELETE FROM shops s USING shop_members m
-WHERE m.phone = $1 AND m.role = 'owner' AND m.removed_at IS NULL AND s.id = m.shop_id AND s.id <> $2
-  AND NOT s.onboarded AND NOT s.is_demo AND s.paid_until IS NULL AND NOT EXISTS (SELECT 1 FROM entries e WHERE e.shop_id = s.id)
-  AND NOT EXISTS (SELECT 1 FROM shop_members o WHERE o.phone = $1 AND o.removed_at IS NULL AND o.shop_id <> s.id)`, phone, shopID); err != nil {
+		if _, err := tx.Exec(ctx, `DELETE FROM shops s USING `+started, phone, shopID); err != nil {
 			return err
 		}
 		m, err = scanMember(tx.QueryRow(ctx, `INSERT INTO shop_members (shop_id, phone, role, added_by, active_at) VALUES ($1, $2, 'helper', $3, clock_timestamp()) RETURNING `+memberCols,

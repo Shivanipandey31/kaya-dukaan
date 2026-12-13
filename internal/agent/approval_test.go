@@ -52,7 +52,7 @@ func TestEverySendToAContactWaitsForTheOwner(t *testing.T) {
 		"tellOwner":      "to the shop's owner",
 		"helperJoined":   "to the shop's owner",
 		"toldRemoved":    "to a removed helper still in another shop: where their messages go now, shop names only",
-		"dailySummaries": "the owner's 9 pm summary",
+		"sendSummary":    "the owner's 9 pm summary",
 	}
 	files, err := filepath.Glob("*.go")
 	if err != nil {
@@ -94,7 +94,7 @@ func TestEverySendToAContactWaitsForTheOwner(t *testing.T) {
 		}
 	}
 	slices.Sort(senders)
-	if want := []string{"FlushReminders", "dailySummaries", "helperJoined", "placeOrders", "sendReminders", "tellOwner", "toldRemoved", "undo"}; !slices.Equal(slices.Compact(senders), want) {
+	if want := []string{"FlushReminders", "helperJoined", "placeOrders", "sendReminders", "sendSummary", "tellOwner", "toldRemoved", "undo"}; !slices.Equal(slices.Compact(senders), want) {
 		t.Fatalf("senders %v, want %v", slices.Compact(senders), want)
 	}
 }

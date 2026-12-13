@@ -3,11 +3,10 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -280,32 +279,46 @@ func TestTheOwnerHearsWhichShopAHelperJoined(t *testing.T) {
 
 func TestOneSummaryPerOwner(t *testing.T) {
 	h := newHub(t)
+	link := &linkedWA{}
+	h.srv.WA = link
 	shopA := h.openShop(ownerA, "Shree Ganesh Kirana")
 	h.expect(ownerA, "Ramesh ne 500 udhaar liya", "₹500")
 	h.secondShop(ownerA, "Balaji General Store")
 	h.expect(ownerA, "Suresh ne 200 udhaar liya", "₹200")
 	h.openShop(ownerB, "Verma Stores")
-	shops, err := h.st.Shops(context.Background())
-	if err != nil {
-		t.Fatal(err)
+	h.backdate()
+	var spoken []string
+	var mu sync.Mutex
+	speak := func(_ context.Context, text string) ([]byte, uint32) {
+		mu.Lock()
+		defer mu.Unlock()
+		spoken = append(spoken, text)
+		return nil, 0
 	}
-	done := map[int64]string{}
-	phones, notes := ownerSummaries(context.Background(), h.ag, shops, done, "2026-12-12", slog.New(slog.NewTextHandler(io.Discard, nil)))
-	if len(phones) != 2 || phones[0] != ownerA || phones[1] != ownerB {
-		t.Fatalf("summaries go to %v", phones)
+	h.summaries("00:00", speak).run(context.Background(), time.Now())
+	if link.sent(ownerA) != 1 || link.sent(ownerB) != 1 {
+		t.Fatalf("summaries sent: %d to the owner of two shops, %d to the owner of one; want 1 each", link.sent(ownerA), link.sent(ownerB))
 	}
-	a := notes[ownerA].text
+	a := link.texts[ownerA][0]
 	if !strings.HasPrefix(a, "*[Shree Ganesh Kirana]*\n") || !strings.Contains(a, "\n\n*[Balaji General Store]*\n") || !strings.Contains(a, "₹500") || !strings.Contains(a, "₹200") {
 		t.Fatalf("the owner of two shops gets %q", a)
 	}
-	if !strings.Contains(notes[ownerA].speak, "Balaji General Store. ") || strings.Contains(notes[ownerA].speak, "*") {
-		t.Fatalf("the spoken summary is %q", notes[ownerA].speak)
+	if strings.Contains(link.texts[ownerB][0], "*[") {
+		t.Fatalf("the owner of one shop gets a label: %q", link.texts[ownerB][0])
 	}
-	if strings.Contains(notes[ownerB].text, "*[") {
-		t.Fatalf("the owner of one shop gets a label: %q", notes[ownerB].text)
+	joined := false
+	for _, sp := range spoken {
+		if strings.Contains(sp, "*") {
+			t.Fatalf("the spoken summary is %q", sp)
+		}
+		joined = joined || strings.Contains(sp, "Balaji General Store. ")
 	}
-	if again, _ := ownerSummaries(context.Background(), h.ag, shops, done, "2026-12-12", slog.New(slog.NewTextHandler(io.Discard, nil))); len(again) != 0 {
-		t.Fatalf("a second run the same day sent to %v", again)
+	if !joined {
+		t.Fatalf("no spoken summary names the second shop: %q", spoken)
+	}
+	h.summaries("00:00", speak).run(context.Background(), time.Now().Add(time.Minute))
+	if link.sent(ownerA) != 1 {
+		t.Fatalf("a second run the same day sent again: %d", link.sent(ownerA))
 	}
 	if msgs, err := h.st.Messages(context.Background(), shopA, 100); err != nil || !strings.Contains(msgs[len(msgs)-1].Text, "₹500") {
 		t.Fatalf("shop A's chat does not end with its own summary (err %v)", err)

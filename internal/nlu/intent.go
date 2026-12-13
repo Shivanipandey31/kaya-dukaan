@@ -24,6 +24,7 @@ const (
 	Status    = "status"
 	Yes       = "yes"
 	No        = "no"
+	Ack       = "ack"
 	Greeting  = "greeting"
 	Help      = "help"
 	Unknown   = "unknown"
@@ -66,6 +67,10 @@ type Intent struct {
 	Helper     string  `json:"helper,omitempty"`
 	Shop       string  `json:"shop,omitempty"`
 	Engine     string  `json:"engine"`
+	// AmountTooBig and QtyTooBig are set when an amount or quantity was said but is above the cap,
+	// so it was dropped.
+	AmountTooBig bool `json:"-"`
+	QtyTooBig    bool `json:"-"`
 }
 
 // AskChoose is Context.Asking while Kaya waits for the owner to pick one of the options she offered.
