@@ -392,3 +392,34 @@ func TestANewOrderIsNotTakenForTheDistributorsNumber(t *testing.T) {
 		t.Fatalf("sent %v", r.sender.messages())
 	}
 }
+
+// A short "haa" heard unclearly while Kaya waits for a yes keeps the question and offers the buttons,
+// in Hindi even in an English shop; it never sends the order on its own.
+func TestAnUnclearShortYesKeepsTheQuestionAndOffersButtons(t *testing.T) {
+	r := newRig(t)
+	r.sender.setConnected(true)
+	if err := r.st.SetPhone(context.Background(), r.shop, r.distributor("Gupta Traders").ID, "919800000316"); err != nil {
+		t.Fatal(err)
+	}
+	r.expect("aata ka order bhej do", "Gupta Traders को 10 bori Aata का ऑर्डर भेजूँ?")
+	rep, err := r.a.Handle(context.Background(), r.shop, Input{Text: "Haa", Lang: "en", STTConfidence: 0.2, Source: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(rep.Text, "\"Haa\" सुना") || len(rep.Options) != 2 || len(r.orders()) != 0 {
+		t.Fatalf("reply %q options %v orders %v", rep.Text, rep.Options, r.orders())
+	}
+	r.expect("haan, bhej do", "Gupta Traders को")
+	if len(r.orders()) != 1 {
+		t.Fatalf("orders %v", r.orders())
+	}
+
+	// With no question waiting it is the usual "say it again".
+	rep, err = r.a.Handle(context.Background(), r.shop, Input{Text: "Haa", STTConfidence: 0.2, Source: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(rep.Text, "सुना") || len(rep.Options) != 0 {
+		t.Fatalf("no question: %q %v", rep.Text, rep.Options)
+	}
+}
