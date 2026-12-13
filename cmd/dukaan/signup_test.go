@@ -26,11 +26,17 @@ func newCodeHub(t *testing.T) *hub {
 // signUpOnWeb signs phone in on the website with the code Kaya sends it, and returns who it is.
 func (h *hub) signUpOnWeb(phone, lang string) *agent.SignIn {
 	h.t.Helper()
-	o, err := h.ag.StartOTP(phone, lang, time.Now())
+	return h.signInAt(phone, lang, time.Now())
+}
+
+// signInAt is signUpOnWeb at a given time, for a number that asked for a code a minute before.
+func (h *hub) signInAt(phone, lang string, now time.Time) *agent.SignIn {
+	h.t.Helper()
+	o, err := h.ag.StartOTP(phone, lang, now)
 	if err != nil {
 		h.t.Fatal(err)
 	}
-	in, err := h.ag.VerifyOTP(context.Background(), phone, o.Code, time.Now(), func(agent.SignIn) error { return nil })
+	in, err := h.ag.VerifyOTP(context.Background(), phone, o.Code, now, func(agent.SignIn) error { return nil })
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -215,6 +221,24 @@ func TestTheSummaryGoesToTheLinkedNumber(t *testing.T) {
 	}
 }
 
+func TestAnOwnerOfTwoShopsGetsEachSummaryWhereThatShopIsRead(t *testing.T) {
+	h := newHub(t)
+	link := &linkedWA{}
+	h.srv.WA = link
+	h.openShop(ownerA, "Shree Ganesh Kirana")
+	shopB := h.secondShop(ownerA, "Balaji General Store")
+	in := h.signUpOnWeb(ownerA, "hi")
+	if in.ShopID != shopB {
+		t.Fatalf("signed in to %d, want the active shop %d", in.ShopID, shopB)
+	}
+	h.expect(business, h.linkLine(in, "hi"), "WhatsApp जुड़ गया ✅")
+	h.backdate()
+	h.summaries("00:00", nil).run(context.Background(), time.Now())
+	if link.sent(business) != 1 || link.sent(ownerA) != 1 {
+		t.Fatalf("summaries: %d to the number linked to shop B, %d to the sign-in number; want 1 each", link.sent(business), link.sent(ownerA))
+	}
+}
+
 func TestAWrongExpiredOrUsedLinkCodeChangesNothing(t *testing.T) {
 	h := newCodeHub(t)
 	in := h.signUpOnWeb(ownerA, "en")
@@ -243,22 +267,41 @@ func TestAWrongExpiredOrUsedLinkCodeChangesNothing(t *testing.T) {
 	}
 }
 
-func TestANumberOfAnotherShopCannotBeLinked(t *testing.T) {
+func TestANumberOfAnotherShopIsLinkedAsOneMoreShop(t *testing.T) {
 	h := newCodeHub(t)
 	shopB := h.openShopByCode(ownerB, "Balaji Stores")
 	in := h.signUpOnWeb(ownerA, "en")
-	h.addHelper(ownerB, helperA)
-	line := h.linkLine(in, "en")
-	h.expect(ownerB, line, "already belongs to a shop")
-	h.expect(helperA, line, "already belongs to a shop")
-	if shop, _ := h.whoIs(ownerB); shop == nil || shop.ID != shopB {
-		t.Fatalf("the other shop's owner now finds %+v", shop)
+	h.expect(ownerB, h.linkLine(in, "en"), "WhatsApp linked ✅")
+	list := h.phoneShops(ownerB)
+	if len(list) != 2 || list[0].Shop.ID != in.ShopID || !list[0].Member.IsOwner() || list[1].Shop.ID != shopB {
+		t.Fatalf("the linked number has %+v, want the new shop first and its own shop kept", list)
 	}
-	h.expect(business, line, "WhatsApp linked ✅")
-	if shop, _ := h.whoIs(business); shop == nil || shop.ID != in.ShopID {
-		t.Fatalf("the free number finds %+v", shop)
+	h.expect(ownerB, "Shree Ganesh Kirana", "Shree Ganesh Kirana")
+	h.expect(ownerB, "Sharma ji", "Sharma ji")
+	h.expect(ownerB, "Balaji pe chalo", "Balaji Stores")
+	if shop, m := h.whoIs(ownerB); shop == nil || shop.ID != shopB || !m.IsOwner() || m.WAPhone != "" {
+		t.Fatalf("after switching back the number finds %+v as %+v", shop, m)
 	}
-	h.expect(business, h.code(ownerB), "पहले से")
+	if shop, _ := h.whoIs(ownerA); shop == nil || shop.ID != in.ShopID {
+		t.Fatalf("the sign-in number finds %+v", shop)
+	}
+}
+
+func TestAHelperOfTheShopCannotBeItsOwnersWhatsApp(t *testing.T) {
+	h := newCodeHub(t)
+	in := h.signUpOnWeb(ownerA, "en")
+	h.expect(business, h.linkLine(in, "en"), "WhatsApp linked ✅")
+	h.send(business, "Shree Ganesh Kirana")
+	h.expect(business, "Sharma ji", "Sharma ji")
+	h.expect(helperA, h.code(business), "You are now a helper")
+	h.expect(helperA, h.linkLine(in, "en"), "already a helper in this shop")
+	if shop, m := h.whoIs(helperA); shop == nil || shop.ID != in.ShopID || !m.IsHelper() {
+		t.Fatalf("the helper now finds %+v as %+v", shop, m)
+	}
+	if shop, m := h.whoIs(business); shop == nil || m.WAPhone != business {
+		t.Fatalf("the refused link replaced the old one: %+v as %+v", shop, m)
+	}
+	h.expect(business, h.code(business), "पहले से इस दुकान में")
 }
 
 func TestTheOldSendTheCodeToKayaPathIsGone(t *testing.T) {

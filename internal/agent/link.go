@@ -197,7 +197,7 @@ func (a *Agent) LinkWhatsApp(ctx context.Context, phone, text string) (r *Reply,
 		return linkReply(linkBad, lang), "", true, nil
 	}
 	old, err := a.Store.LinkWhatsApp(ctx, c.shopID, owner.ID, phone)
-	if errors.Is(err, store.ErrPhoneTaken) {
+	if errors.Is(err, store.ErrAlreadyMember) {
 		a.links.release(c, false)
 		return linkReply(linkTaken, lang), "", true, nil
 	}

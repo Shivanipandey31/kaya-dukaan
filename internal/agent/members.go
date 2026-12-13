@@ -275,17 +275,48 @@ func (t *turn) dropHelper(ctx context.Context, h store.Member) (*Reply, error) {
 	if err := t.record(ctx, "helper", "Helper hataya: "+m, "shop_members", h.ID); err != nil {
 		return nil, err
 	}
+	t.a.toldRemoved(ctx, h.Phone, t.shop)
 	r := sayRich(numbers(lHelperRemoved, []string{m}), t.lang)
 	r.Saved = true
 	return r.with("helper_removed", map[string]any{"member_id": h.ID, "phone": m}), nil
 }
 
-// Join answers a 6-digit helper code sent to Kaya from phone, which belongs to fromShop (0 for a
-// number no shop knows). A number no shop knows joins the shop the code belongs to; a number that
-// belongs to a shop is refused, and so is a code of a suspended shop. handled is false when the
-// message is not a code to act on, so it goes on as a normal message: any message for a known
-// number or a shop's customer or distributor whose code matches nothing ("100000" may be an
-// amount), or once the number or its shop has made too many wrong tries.
+// toldRemoved tells a removed helper that is still in another shop where their messages go now,
+// on WhatsApp and in that shop's chat, so they do not write into it thinking they are still in
+// the shop they left. The helper is removed already, so a failure here is only logged.
+func (a *Agent) toldRemoved(ctx context.Context, phone string, from *store.Shop) {
+	shops, err := a.Store.PhoneShops(ctx, phone)
+	if err != nil || len(shops) == 0 {
+		if err != nil {
+			a.Log.Warn("removed helper", "shop", from.ID, "err", err)
+		}
+		return
+	}
+	now := shops[0]
+	r := say(lRemovedGoTo.fl(shopName(from), shopName(now.Shop)), replyLang(now.Shop.Lang, ""))
+	a.finish(ctx, r)
+	if _, err := a.Store.AddMessage(ctx, now.Shop.ID, store.Message{Role: "kaya", Text: r.Text, Speak: r.Speak, Lang: r.Lang, Source: "whatsapp", MemberID: memberID(now.Member)}); err != nil {
+		a.Log.Warn("removed helper", "shop", now.Shop.ID, "err", err)
+	}
+	a.changed(now.Shop.ID)
+	if strings.HasPrefix(phone, "web-") || a.Sender == nil || !a.Sender.Connected() {
+		return
+	}
+	text, err := a.Labelled(ctx, phone, now.Shop, r.Text, r.Lang)
+	if err == nil {
+		err = a.Sender.SendText(ctx, phone, text)
+	}
+	if err != nil {
+		a.Log.Warn("removed helper", "shop", from.ID, "err", err)
+	}
+}
+
+// Join answers a 6-digit helper code sent to Kaya from phone, whose active shop is fromShop (0 for a
+// number no shop knows). The number joins the shop the code belongs to, keeping any shops it is
+// already in; a number already in that shop is refused, and so is a code of a suspended shop.
+// handled is false when the message is not a code to act on, so it goes on as a normal message: any
+// message for a known number or a shop's customer or distributor whose code matches nothing
+// ("100000" may be an amount), or once the number or its shop has made too many wrong tries.
 func (a *Agent) Join(ctx context.Context, phone, text string, fromShop int64) (r *Reply, handled bool, err error) {
 	known := fromShop != 0
 	code := nlu.JoinCode(text)
@@ -310,12 +341,15 @@ func (a *Agent) Join(ctx context.Context, phone, text string, fromShop int64) (r
 		}
 		return say(lCodeWait, lang).with("join", nil), true, nil
 	}
-	var started int64
-	held := 0
+	var before []store.Membership
 	if known {
-		if started, held, err = a.startedBeforeJoining(ctx, phone); err != nil {
+		if before, err = a.Store.PhoneShops(ctx, phone); err != nil {
 			return nil, false, err
 		}
+	}
+	started, held, err := a.startedBeforeJoining(ctx, before)
+	if err != nil {
+		return nil, false, err
 	}
 	shop, m, err := a.Store.Join(ctx, phone, code)
 	if errors.Is(err, store.ErrHeldEntries) {
@@ -333,9 +367,9 @@ func (a *Agent) Join(ctx context.Context, phone, text string, fromShop int64) (r
 		return say(lBadCode, lang).with("join", nil), true, nil
 	case errors.Is(err, store.ErrShopOff):
 		return suspendedLine(lang), true, nil
-	case errors.Is(err, store.ErrPhoneTaken):
+	case errors.Is(err, store.ErrAlreadyMember):
 		a.codeTried(phone, fromShop, time.Now())
-		return say(lCodeTaken, lang).with("join", nil), true, nil
+		return say(lAlreadyMember, lang).with("join", nil), true, nil
 	case err != nil:
 		return nil, false, err
 	}
@@ -354,6 +388,12 @@ func (a *Agent) Join(ctx context.Context, phone, text string, fromShop int64) (r
 	l := lJoinWelcome.fl(name)
 	if held > 0 {
 		l = l.join(lJoinDropped.f(held))
+	}
+	for _, b := range before {
+		if b.Shop.ID != started && b.Shop.Name != "" {
+			l = l.join(lJoinGoBack.f(b.Shop.Name))
+			break
+		}
 	}
 	r = say(l, lang).with("joined", map[string]any{"shop": shop.Name, "dropped": held})
 	a.finish(ctx, r)
@@ -385,23 +425,28 @@ func (a *Agent) askedToDrop(phone string, now time.Time) bool {
 
 const joinAskFor = 10 * time.Minute
 
-// startedBeforeJoining is the shop a number was still setting up, which joining deletes, and the
-// entries said during that setup, so the helper can be told to say them again and the dashboards
-// can drop the shop.
-func (a *Agent) startedBeforeJoining(ctx context.Context, phone string) (shopID int64, held int, err error) {
-	shop, _, err := a.Store.MemberByPhone(ctx, phone)
-	if err != nil || shop == nil || shop.Onboarded {
-		return 0, 0, err
+// startedBeforeJoining is the number's only shop when it was still setting it up, which joining
+// deletes, and the entries said during that setup, so the helper can be told to say them again and
+// the dashboards can drop the shop.
+func (a *Agent) startedBeforeJoining(ctx context.Context, shops []store.Membership) (shopID int64, held int, err error) {
+	if len(shops) != 1 || !shops[0].Member.IsOwner() || shops[0].Shop.Onboarded {
+		return 0, 0, nil
 	}
-	p, err := a.Store.GetPending(ctx, shop.ID)
+	held, err = a.heldInSetup(ctx, shops[0].Shop.ID)
+	return shops[0].Shop.ID, held, err
+}
+
+// heldInSetup is how many entries said during a shop's setup are waiting for it to finish.
+func (a *Agent) heldInSetup(ctx context.Context, shopID int64) (int, error) {
+	p, err := a.Store.GetPending(ctx, shopID)
 	if err != nil || p == nil || pendingKind(p.Kind) != pendOnboard {
-		return shop.ID, 0, err
+		return 0, err
 	}
 	var s setupState
 	if err := json.Unmarshal(p.Payload, &s); err != nil {
-		return shop.ID, 0, err
+		return 0, err
 	}
-	return shop.ID, len(s.Held), nil
+	return len(s.Held), nil
 }
 
 // helperJoined tells the owner, on WhatsApp and in the shop's chat. The helper has joined already,
@@ -421,7 +466,11 @@ func (a *Agent) helperJoined(ctx context.Context, shop *store.Shop, m *store.Mem
 		a.Log.Warn("helper joined", "shop", shop.ID, "err", err)
 	}
 	if owner != nil && !strings.HasPrefix(owner.Phone, "web-") && a.Sender != nil && a.Sender.Connected() {
-		if err := a.Sender.SendText(ctx, owner.ChatPhone(), r.Text); err != nil {
+		text, err := a.Labelled(ctx, owner.ChatPhone(), shop, r.Text, r.Lang)
+		if err == nil {
+			err = a.Sender.SendText(ctx, owner.ChatPhone(), text)
+		}
+		if err != nil {
 			a.Log.Warn("helper joined", "shop", shop.ID, "err", err)
 		}
 	}

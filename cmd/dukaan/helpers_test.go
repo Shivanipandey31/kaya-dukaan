@@ -163,7 +163,7 @@ func TestOwnerAddsAHelperWithACode(t *testing.T) {
 	}
 	h.expect(ownerA, "Helpers dikhao", "आपके हेल्पर: 98xxxx12")
 	h.expect("919855550056", code, "कोड सही नहीं है")
-	h.expect(helperA, h.code(ownerA), "पहले से एक दुकान से जुड़ा है")
+	h.expect(helperA, h.code(ownerA), "ये नंबर पहले से इस दुकान में है")
 }
 
 func TestWrongExpiredAndUsedCodesMakeNoShop(t *testing.T) {
@@ -203,18 +203,28 @@ func (h *hub) addHelper2(code, phone string) {
 	h.expect(phone, "Code: "+code[:3]+" "+code[3:], "में हेल्पर हैं")
 }
 
-func TestACodeFromAnotherShopsNumberIsRefused(t *testing.T) {
+func TestAnotherShopsOwnerJoinsAsAHelperAndKeepsTheirShop(t *testing.T) {
 	h := newHub(t)
 	shopA := h.openShop(ownerA, "Shree Ganesh Kirana")
 	shopB := h.openShop(ownerB, "Balaji Stores")
 	code := h.code(ownerA)
-	h.expect(ownerB, code, "ये नंबर पहले से एक दुकान से जुड़ा है")
-	if shop, m := h.whoIs(ownerB); shop.ID != shopB || !m.IsOwner() {
-		t.Fatalf("shop B's owner moved to %d as %+v", shop.ID, m)
+	h.expect(ownerB, code, "*[Shree Ganesh Kirana]* नमस्ते! अब आप Shree Ganesh Kirana में हेल्पर हैं", "Balaji Stores पे चलो")
+	if shop, m := h.whoIs(ownerB); shop.ID != shopA || !m.IsHelper() {
+		t.Fatalf("after joining, shop B's owner writes to %d as %+v", shop.ID, m)
 	}
-	h.expect(helperA, code, "Shree Ganesh Kirana में हेल्पर हैं")
-	if shop, _ := h.whoIs(helperA); shop.ID != shopA {
-		t.Fatalf("the refused try used up the code: the helper is in %d", shop.ID)
+	h.expect(ownerB, "Ramesh ne 200 udhaar liya", "*[Shree Ganesh Kirana]*", "₹200")
+	h.expect(ownerB, "Helper add karo", "*[Shree Ganesh Kirana]* ये सिर्फ़ मालिक कर सकते हैं।")
+	h.expect(ownerB, "Balaji Stores pe chalo", "*[Balaji Stores]* अब Balaji Stores का खाता खुला है।")
+	if shop, m := h.whoIs(ownerB); shop.ID != shopB || !m.IsOwner() {
+		t.Fatalf("back in shop B as %d, %+v", shop.ID, m)
+	}
+	h.expect(ownerB, "Helper add karo", "*[Balaji Stores]*", "हेल्पर के फ़ोन से")
+	h.expect(ownerA, h.code(ownerA), "ये नंबर पहले से इस दुकान में है")
+	if got := h.balance(shopA, "Ramesh"); got != 200 {
+		t.Fatalf("Ramesh owes %d in shop A, want the helper's 200", got)
+	}
+	if got := h.balance(shopB, "Ramesh"); got != 0 {
+		t.Fatalf("Ramesh owes %d in shop B, want nothing", got)
 	}
 }
 

@@ -176,6 +176,7 @@ function nameCell(s) {
   if (s.is_demo) tags.push(h("span", { class: "tag" }, "demo"));
   if (!s.onboarded) tags.push(h("span", { class: "tag warn" }, "in setup"));
   if (s.paused) tags.push(h("span", { class: "tag" }, "owner paused Kaya"));
+  if (s.owner_shops > 1) tags.push(h("span", { class: "tag", title: "This owner's number owns " + s.owner_shops + " shops. Each one pays on its own." }, `${s.owner_shops} shops on this number`));
   return h("td", { class: "name-cell" },
     h("div", { class: "shop-name" + (s.name ? "" : " unnamed") }, s.name || "No name yet"),
     h("div", { class: "owner" }, s.owner_name ? s.owner_name : `shop #${s.id}`),

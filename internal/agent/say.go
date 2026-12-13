@@ -17,11 +17,6 @@ type line struct {
 	hi, hiSpeak, en string
 }
 
-// is reports whether r says l, in any language.
-func (r *Reply) is(l line) bool {
-	return r != nil && (r.Text == l.hi || r.Text == l.hiSpeak || r.Text == l.en)
-}
-
 func (l line) f(args ...any) line {
 	return line{fmt.Sprintf(l.hi, args...), fmt.Sprintf(l.hiSpeak, args...), fmt.Sprintf(l.en, args...)}
 }
@@ -134,7 +129,8 @@ var (
 	lHelperCode     = line{"Helper ke phone se mujhe ye code bhejiye: %s. Ye 10 minute chalega.", "हेल्पर के फ़ोन से मुझे ये कोड भेजिए: %s। ये दस मिनट चलेगा।", "From your helper's phone, send me this code: %s. It works for 10 minutes."}
 	lJoinWelcome    = line{"Namaste! Ab aap %s mein helper hain. Udhaar aur jama likhwa sakte hain, aur baaki ya stock pooch sakte hain.", "नमस्ते! अब आप %s में हेल्पर हैं। उधार और जमा लिखवा सकते हैं, और बाकी या स्टॉक पूछ सकते हैं।", "Namaste! You are now a helper at %s. You can write credit and payments, and ask about balances or stock."}
 	lBadCode        = line{"Ye code sahi nahi hai ya purana ho gaya. Malik se naya code mangiye.", "ये कोड सही नहीं है या पुराना हो गया। मालिक से नया कोड माँगिए।", "That code is wrong or has expired. Please ask the owner for a new one."}
-	lCodeTaken      = line{"Ye number pehle se ek dukaan se juda hai, isliye helper nahi ban sakta.", "ये नंबर पहले से एक दुकान से जुड़ा है, इसलिए हेल्पर नहीं बन सकता।", "This number already belongs to a shop, so it can't join as a helper."}
+	lAlreadyMember  = line{"Ye number pehle se is dukaan mein hai.", "ये नंबर पहले से इस दुकान में है।", "This number is already in that shop."}
+	lJoinGoBack     = line{"Pichhli dukaan par wapas jaane ke liye boliye: %s pe chalo.", "पिछली दुकान पर वापस जाने के लिए बोलिए: %s पे चलो।", "To go back to the shop you were in, say: switch to %s."}
 	lCodeWait       = line{"Bahut galat code aaye. Thodi der baad koshish kijiye.", "बहुत गलत कोड आए। थोड़ी देर बाद कोशिश कीजिए।", "Too many wrong codes. Please try again later."}
 	lNoHelpers      = line{"Abhi koi helper nahi hai. Jodne ke liye 'Helper add karo' boliye.", "अभी कोई हेल्पर नहीं है। जोड़ने के लिए 'हेल्पर ऐड करो' बोलिए।", "You have no helpers yet. Say 'add a helper' to add one."}
 	lHelpers        = line{"Aapke helper: %s.", "आपके हेल्पर: %s।", "Your helpers: %s."}
@@ -145,6 +141,24 @@ var (
 	lJoinAskHeld    = line{"Setup ke dauraan boli %d entry abhi likhi nahi gayi. Helper banne par wo hat jayengi. Phir bhi judna hai to code ek baar aur bhejiye.", "सेटअप के दौरान बोली %d एंट्री अभी लिखी नहीं गई। हेल्पर बनने पर वो हट जाएँगी। फिर भी जुड़ना है तो कोड एक बार और भेजिए।", "The %d entries you said during setup are not written yet. Joining as a helper drops them. To join anyway, send the code once more."}
 	lJoinDropped    = line{"Judne se pehle boli %d entry nahi likhi gayi, unhe phir se boliye.", "जुड़ने से पहले बोली %d एंट्री नहीं लिखी गई, उन्हें फिर से बोलिए।", "The %d entries you said before joining were not written. Please say them again."}
 	lNoSuchHelper   = line{"%s wala koi helper nahi mila. Aapke helper: %s.", "%s वाला कोई हेल्पर नहीं मिला। आपके हेल्पर: %s।", "No helper matches %s. Your helpers: %s."}
+	lNewShopName    = line{"Nayi dukaan ka naam boliye.", "नई दुकान का नाम बोलिए।", "Tell me the new shop's name."}
+	lSetupPending   = line{"Ek nayi dukaan ka setup baaki hai. Uska naam boliye.", "एक नई दुकान का सेटअप बाकी है। उसका नाम बोलिए।", "A new shop is still being set up. Tell me its name."}
+	lTooManyShops   = line{"Ek number par %d dukaan tak ho sakti hain.", "एक नंबर पर %d दुकानें तक हो सकती हैं।", "One number can have up to %d shops."}
+	lSwitched       = line{"Ab %s ka khata khula hai.", "अब %s का खाता खुला है।", "%s's khata is open now."}
+	lAlreadyIn      = line{"Aap abhi %s mein hi hain.", "आप अभी %s में ही हैं।", "You're already in %s."}
+	lOnlyOneShop    = line{"Aapki ek hi dukaan hai. Nayi jodne ke liye boliye: nayi dukaan jodo.", "आपकी एक ही दुकान है। नई जोड़ने के लिए बोलिए: नई दुकान जोड़ो।", "You have just one shop. To add another, say: add a new shop."}
+	lWhichShop      = line{"Kaun si dukaan? %s. Naam ya number boliye.", "कौन सी दुकान? %s। नाम या नंबर बोलिए।", "Which shop? %s. Say its name or number."}
+	lAskNewShop     = line{"Nayi dukaan jodun? Haan boliye to jod dungi.", "नई दुकान जोड़ूँ? हाँ बोलिए तो जोड़ दूँगी।", "Add a new shop? Say yes and I'll add it."}
+	lNoNewShop      = line{"Theek hai, nayi dukaan nahi jodi.", "ठीक है, नई दुकान नहीं जोड़ी।", "OK, no new shop added."}
+	lNewShopDropped = line{"Nayi dukaan nahi jodi. Ab %s ka khata khula hai.", "नई दुकान नहीं जोड़ी। अब %s का खाता खुला है।", "The new shop was not added. %s's khata is open now."}
+	lHeldNotKept    = line{"(Setup ke beech kahi %d entry nahi likhi. Unhe yahan dobara boliye.)", "(सेटअप के बीच कही %d एंट्री नहीं लिखी। उन्हें यहाँ दोबारा बोलिए।)", "(%d entries said during setup were not written. Please say them again here.)"}
+	lShopNameTaken  = line{"%s naam ki dukaan pehle se hai. Ise alag naam dijiye, jaise ilaake ka naam jodkar.", "%s नाम की दुकान पहले से है। इसे अलग नाम दीजिए, जैसे इलाके का नाम जोड़कर।", "You already have a shop called %s. Give this one another name, such as with its area."}
+	lOtherShopOff   = line{"%s ki service abhi band hai, isliye wahan kuch nahi likha. Aap abhi %s mein hain.", "%s की सर्विस अभी बंद है, इसलिए वहाँ कुछ नहीं लिखा। आप अभी %s में हैं।", "%s is switched off right now, so nothing was written there. You're still in %s."}
+	lRemovedGoTo    = line{"Aapko %s se hata diya gaya hai. Ab aapke message %s mein jayenge.", "आपको %s से हटा दिया गया है। अब आपके मैसेज %s में जाएँगे।", "You were removed from %s. Your messages now go to %s."}
+	lShopsList      = line{"Aapki dukaanein: %s. Abhi %s khuli hai.", "आपकी दुकानें: %s। अभी %s खुली है।", "Your shops: %s. %s is open now."}
+	lOtherShop      = line{"Ye %s ke liye hai? Pehle boliye: %s pe chalo, phir dobara boliye.", "ये %s के लिए है? पहले बोलिए: %s पे चलो, फिर दोबारा बोलिए।", "Is this for %s? First say: switch to %s, then say it again."}
+	lShopsOnPhone   = line{"Dukaan badalne ya nayi jodne ke liye WhatsApp par boliye: dukaan badlo, ya nayi dukaan jodo.", "दुकान बदलने या नई जोड़ने के लिए व्हाट्सऐप पर बोलिए: दुकान बदलो, या नई दुकान जोड़ो।", "To switch shops or add one, say it on WhatsApp: switch shop, or add a new shop."}
+	lUnnamedShop    = line{"nayi dukaan", "नई दुकान", "new shop"}
 )
 
 // speakable drops what a voice cannot say from a chat reply (emojis, circled numbers, card and
@@ -386,31 +400,31 @@ var linkLines = map[linkKind]map[string]string{
 	linkDone: {
 		"hi": "WhatsApp जुड़ गया ✅\nअब इसी चैट में काया से बात कीजिए 💬",
 		"en": "WhatsApp linked ✅\nChat with Kaya right here from now on 💬",
-		"kn": "WhatsApp ಜೋಡಣೆ ಆಯಿತು ✅\nಇನ್ನು ಮುಂದೆ ಇದೇ ಚಾಟ್‌ನಲ್ಲಿ ಕಾಯಾ ಜೊತೆ ಮಾತಾಡಿ 💬",
+		"kn": "WhatsApp ಜೋಡಣೆ ಆಯಿತು ✅\nಇನ್ನು ಮುಂದೆ ಇದೇ ಚಾಟ್\u200cನಲ್ಲಿ ಕಾಯಾ ಜೊತೆ ಮಾತಾಡಿ 💬",
 		"ta": "WhatsApp இணைந்தது ✅\nஇனி இந்த உரையாடலிலேயே காயாவிடம் பேசுங்கள் 💬",
 	},
 	linkBad: {
 		"hi": "ये लिंक कोड नहीं चला ❌\nगलत है, पुराना हो गया या पहले ही इस्तेमाल हो चुका।\n👉 वेबसाइट या ऐप में \"WhatsApp पर काया से बात करें\" फिर से दबाइए।",
 		"en": "That link code didn't work ❌\nIt's wrong, expired or already used.\n👉 Tap \"Chat with Kaya on WhatsApp\" again on the website or in the app.",
-		"kn": "ಈ ಲಿಂಕ್ ಕೋಡ್ ಕೆಲಸ ಮಾಡಲಿಲ್ಲ ❌\nತಪ್ಪಾಗಿದೆ, ಹಳೆಯದಾಗಿದೆ ಅಥವಾ ಈಗಾಗಲೇ ಬಳಸಲಾಗಿದೆ.\n👉 ವೆಬ್‌ಸೈಟ್ ಅಥವಾ ಆ್ಯಪ್‌ನಲ್ಲಿ \"WhatsApp ನಲ್ಲಿ ಕಾಯಾ ಜೊತೆ ಮಾತಾಡಿ\" ಮತ್ತೆ ಒತ್ತಿ.",
+		"kn": "ಈ ಲಿಂಕ್ ಕೋಡ್ ಕೆಲಸ ಮಾಡಲಿಲ್ಲ ❌\nತಪ್ಪಾಗಿದೆ, ಹಳೆಯದಾಗಿದೆ ಅಥವಾ ಈಗಾಗಲೇ ಬಳಸಲಾಗಿದೆ.\n👉 ವೆಬ್\u200cಸೈಟ್ ಅಥವಾ ಆ್ಯಪ್\u200cನಲ್ಲಿ \"WhatsApp ನಲ್ಲಿ ಕಾಯಾ ಜೊತೆ ಮಾತಾಡಿ\" ಮತ್ತೆ ಒತ್ತಿ.",
 		"ta": "இந்த இணைப்புக் குறியீடு வேலை செய்யவில்லை ❌\nதவறானது, காலாவதியானது அல்லது ஏற்கனவே பயன்படுத்தப்பட்டது.\n👉 இணையதளத்தில் அல்லது ஆப்பில் \"WhatsApp-ல் காயாவிடம் பேசுங்கள்\" மீண்டும் அழுத்துங்கள்.",
 	},
 	linkTaken: {
-		"hi": "ये WhatsApp नंबर पहले से किसी दुकान से जुड़ा है ⚠️\nइसलिए इसे यहाँ नहीं जोड़ा।\n👉 जो WhatsApp किसी दुकान से नहीं जुड़ा, उससे कोड भेजिए।",
-		"en": "This WhatsApp number already belongs to a shop ⚠️\nSo it wasn't linked.\n👉 Send the code from a WhatsApp that isn't part of any shop.",
-		"kn": "ಈ WhatsApp ನಂಬರ್ ಈಗಾಗಲೇ ಒಂದು ಅಂಗಡಿಗೆ ಸೇರಿದೆ ⚠️\nಹಾಗಾಗಿ ಜೋಡಿಸಲಿಲ್ಲ.\n👉 ಯಾವ ಅಂಗಡಿಗೂ ಸೇರದ WhatsApp ನಿಂದ ಕೋಡ್ ಕಳುಹಿಸಿ.",
-		"ta": "இந்த WhatsApp எண் ஏற்கனவே ஒரு கடையில் உள்ளது ⚠️\nஅதனால் இணைக்கவில்லை.\n👉 எந்தக் கடையிலும் இல்லாத WhatsApp-லிருந்து குறியீட்டை அனுப்புங்கள்.",
+		"hi": "ये WhatsApp नंबर इस दुकान में पहले से हेल्पर है ⚠️\nइसलिए इसे मालिक के WhatsApp की तरह नहीं जोड़ा।\n👉 दूसरे WhatsApp से कोड भेजिए, या पहले इस नंबर को हेल्पर से हटाइए।",
+		"en": "This WhatsApp number is already a helper in this shop ⚠️\nSo it wasn't linked as the owner's WhatsApp.\n👉 Send the code from another WhatsApp, or remove this number as a helper first.",
+		"kn": "ಈ WhatsApp ನಂಬರ್ ಈಗಾಗಲೇ ಈ ಅಂಗಡಿಯಲ್ಲಿ ಸಹಾಯಕರಾಗಿದೆ ⚠️\nಹಾಗಾಗಿ ಮಾಲೀಕರ WhatsApp ಆಗಿ ಜೋಡಿಸಲಿಲ್ಲ.\n👉 ಬೇರೆ WhatsApp ನಿಂದ ಕೋಡ್ ಕಳುಹಿಸಿ, ಅಥವಾ ಮೊದಲು ಈ ನಂಬರನ್ನು ಸಹಾಯಕರಿಂದ ತೆಗೆದುಹಾಕಿ.",
+		"ta": "இந்த WhatsApp எண் ஏற்கனவே இந்தக் கடையில் உதவியாளராக உள்ளது ⚠️\nஅதனால் உரிமையாளரின் WhatsApp ஆக இணைக்கவில்லை.\n👉 வேறு WhatsApp-லிருந்து குறியீட்டை அனுப்புங்கள், அல்லது முதலில் இந்த எண்ணை உதவியாளரிலிருந்து நீக்குங்கள்.",
 	},
 	linkWait: {
 		"hi": "बहुत गलत कोड आए ⏳\nथोड़ी देर बाद कोशिश कीजिए।",
 		"en": "Too many wrong codes ⏳\nPlease try again later.",
-		"kn": "ತುಂಬಾ ತಪ್ಪು ಕೋಡ್‌ಗಳು ಬಂದಿವೆ ⏳\nಸ್ವಲ್ಪ ಸಮಯದ ನಂತರ ಪ್ರಯತ್ನಿಸಿ.",
+		"kn": "ತುಂಬಾ ತಪ್ಪು ಕೋಡ್\u200cಗಳು ಬಂದಿವೆ ⏳\nಸ್ವಲ್ಪ ಸಮಯದ ನಂತರ ಪ್ರಯತ್ನಿಸಿ.",
 		"ta": "பல தவறான குறியீடுகள் வந்தன ⏳\nசிறிது நேரம் கழித்து முயலுங்கள்.",
 	},
 	linkNotice: {
 		"hi": "🔗 WhatsApp …%s अब आपकी Kaya Dukaan दुकान से जुड़ गया है।\nआपने नहीं किया? वेबसाइट के ⋯ मेन्यू या ऐप की सेटिंग्स में लॉगिन वाले डिवाइस खोलकर इसे हटाइए।",
 		"en": "🔗 WhatsApp …%s is now linked to your Kaya Dukaan shop.\nNot you? Open the signed-in devices in the website's ⋯ menu or the app's Settings and unlink it.",
-		"kn": "🔗 WhatsApp …%s ಈಗ ನಿಮ್ಮ Kaya Dukaan ಅಂಗಡಿಗೆ ಜೋಡಣೆಯಾಗಿದೆ.\nನೀವಲ್ಲವೇ? ವೆಬ್‌ಸೈಟ್‌ನ ⋯ ಮೆನು ಅಥವಾ ಆ್ಯಪ್‌ನ ಸೆಟ್ಟಿಂಗ್ಸ್‌ನಲ್ಲಿ ಲಾಗಿನ್ ಆಗಿರುವ ಸಾಧನಗಳನ್ನು ತೆರೆದು ಅದನ್ನು ತೆಗೆದುಹಾಕಿ.",
+		"kn": "🔗 WhatsApp …%s ಈಗ ನಿಮ್ಮ Kaya Dukaan ಅಂಗಡಿಗೆ ಜೋಡಣೆಯಾಗಿದೆ.\nನೀವಲ್ಲವೇ? ವೆಬ್\u200cಸೈಟ್\u200cನ ⋯ ಮೆನು ಅಥವಾ ಆ್ಯಪ್\u200cನ ಸೆಟ್ಟಿಂಗ್ಸ್\u200cನಲ್ಲಿ ಲಾಗಿನ್ ಆಗಿರುವ ಸಾಧನಗಳನ್ನು ತೆರೆದು ಅದನ್ನು ತೆಗೆದುಹಾಕಿ.",
 		"ta": "🔗 WhatsApp …%s இப்போது உங்கள் Kaya Dukaan கடையுடன் இணைக்கப்பட்டுள்ளது.\nநீங்கள் இல்லையா? இணையதளத்தின் ⋯ மெனுவில் அல்லது ஆப்பின் அமைப்புகளில் உள்நுழைந்த சாதனங்களைத் திறந்து அதை நீக்குங்கள்.",
 	},
 	linkGone: {

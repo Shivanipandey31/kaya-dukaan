@@ -32,7 +32,7 @@ var (
 	ErrBadCode   = errors.New("the code is 6 digits")
 	ErrOTPWait   = errors.New("a code was just sent to this number, wait a minute before asking again")
 	ErrOTPDaily  = errors.New("too many codes for this number today, try again later")
-	ErrBusy      = errors.New("Kaya is sending too many codes right now, try again later")
+	ErrBusy      = errors.New("kaya is sending too many codes right now, try again later")
 	ErrOTPNone   = errors.New("this code has expired or was never sent, get a new one")
 	ErrOTPWrong  = errors.New("wrong code")
 	ErrOTPLocked = errors.New("too many wrong codes, get a new one")
