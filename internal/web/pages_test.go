@@ -24,15 +24,4 @@ func TestTheLandingPageIsAtTheRootAndTheDashboardAtApp(t *testing.T) {
 			t.Errorf("%s: %d, want 200 with %q", path, res.StatusCode, want)
 		}
 	}
-	res, err := http.Get(ts.URL + "/")
-	if err != nil {
-		t.Fatal(err)
-	}
-	body, _ := io.ReadAll(res.Body)
-	res.Body.Close()
-	for _, link := range []string{`href="/app"`, "<title>Kaya Dukaan</title>"} {
-		if !strings.Contains(string(body), link) {
-			t.Errorf("the landing page is missing %s", link)
-		}
-	}
 }

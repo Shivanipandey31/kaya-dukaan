@@ -47,7 +47,7 @@ cd kaya-dukaan
 docker compose up --build
 ```
 
-Open **http://localhost:3000/app** for the dashboard. No keys and no `.env` are needed. The site's landing page is at **http://localhost:3000**, and its **Try the demo** button opens the dashboard too.
+Open **http://localhost:3000/app** for the dashboard. No keys and no `.env` are needed. The site's landing page is at **http://localhost:3000**.
 
 - The app starts with a seeded demo shop: 10 customers, 3 distributors, a few weeks of khata, and stock that is running low.
 - Hold the mic button (or the space bar), speak, and let go.
